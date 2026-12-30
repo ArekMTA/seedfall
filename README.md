@@ -23,3 +23,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `index.html#debug` turns shader error checking on. It is off in play, because checking makes loading wait.
 - Auto graphics remembers what it settled on (`prefs.found`), ignores start-up, and tries one step up after a minute of easy running. `prefs.fps` limits fast screens to about 60 pictures a second.
 - `Ground.sortRocks` gives far boulders a simple shape. Portraits are collected later through a pixel buffer (`Studio.collect`). `MiniMap.paint` runs only when the land has changed.
+
+## Playing it as an app
+- With GitHub Pages on (Settings > Pages > branch `main`, folder `/ (root)`), the game is at https://arekmta.github.io/seedfall/ and can be added to a home screen.
+- `manifest.json` holds the app's name and colours. The icon is drawn in `icon.svg`; the PNG sizes are made from it.
