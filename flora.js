@@ -1896,6 +1896,31 @@ if(uScan>.5)vC=mix(vC,vec3(dot(vC,vec3(.33)))*vec3(1.05,1.,.95),.55);`,
     frag: 'if(vK.x<.5||(vK.x>2.5&&vK.x<3.5)){vec4 t=texture2D(uAtlas,vUv);float px=length(fwidth(vUv))*512.;float a=t.a*(1.+clamp(px-1.,0.,4.)*.22);alpha=clamp((a-.45)/max(fwidth(a),.04)+.5,0.,1.);if(alpha<.1)discard;alb*=t.rgb*t.rgb*1.18;}if(uScan>.5)alpha*=.45;',
   });
 }
+/* Beyond the 3D shapes, every plant is a picture of itself: one upright card that turns to face you. Two triangles each, so all of them
+   can be drawn, right out to the horizon. The light still comes from the real sun, falling across the card as it would across the plant. */
+function cardMaterial(F, l) {
+  return farMaterial({
+    side: THREE.DoubleSide,
+    alphaToCoverage: true,
+    uniforms: { uPic: { value: null }, uFall: { value: F.fall || 0 } },
+    head: 'varying float vFall,vMoss;uniform float uFall;\n',
+    vert: `vC=vec3(1.);
+#ifdef USE_INSTANCING_COLOR
+vC=instanceColor;
+#endif
+{vec3 root=M[3].xyz;vec2 d=cameraPosition.xz-root.xz;d/=max(length(d),.01);vec3 rt=vec3(d.y,0.,-d.x);float wide=length(M[0].xyz),tall=M[1].y;
+// Some are mirrored, so a stand of them doesn't repeat itself
+float flip=fract(root.x*7.31+root.z*3.17)<.5?-1.:1.;
+w=vec4(root+rt*position.x*wide*flip+vec3(0.,position.y*tall,0.)+vec3(d.x,0.,d.y)*normal.x*wide*.6,1.);
+wn=normalize(rt*(uv.x-.5)*1.5*flip+vec3(d.x,0.,d.y)*.55+vec3(0.,.25+uv.y*.6,0.));}
+ao=.55+.35*uv.y;through=${['.5', '.5', '.55'][l]};soft=.5;vFall=0.;vMoss=${l === 2 ? 'smoothstep(.3,.8,texture2D(uLive,M[3].xz/uSize+.5).g)*.75' : '0.'};
+if(uFall>0.){float q=nz(w.xz*.013).r;vFall=smoothstep(q*.7,q*.7+.35,uAutumn*uFall)*.9;}`,
+    fhead: 'varying float vFall,vMoss;uniform sampler2D uPic;uniform float uScan;',
+    frag: `vec4 t=texture2D(uPic,vUv);float px=length(fwidth(vUv))*${CARD}.;alpha=clamp((t.a*(1.+clamp(px-1.,0.,6.)*.03)-.5)/max(fwidth(t.a),.25)+.5,0.,1.);if(alpha<.1)discard;
+vec3 p=t.rgb/max(t.a,.02);p*=p;float l=dot(p,vec3(.3,.6,.1));p=mix(p,l*mix(vec3(2.5,1.4,.3),vec3(2.6,.9,.28),fract(vC.r*37.)),vFall*smoothstep(.0,.03,p.g-p.r*.9));p=mix(p,vec3(.10,.155,.04),vMoss*(1.-smoothstep(-.02,.01,p.g-p.r*.9)));alb*=p;
+if(uScan>.5){alb=mix(alb,vec3(dot(alb,vec3(.33)))*vec3(1.05,1.,.95),.55);alpha*=.45;}`,
+  });
+}
 function plantMaterial(F, tree) {
   return litMaterial({
     vertexColors: true,
@@ -1949,7 +1974,8 @@ plantDepth.onBeforeCompile = (sh) => {
 
 /* Draws every plant with instancing. Each species comes in three shapes, and each plant has its own spot, size, lean and tint.
    A few species are refreshed per frame, and sizes ease in, so growth looks alive. */
-const SHAPES = 3;
+const SHAPES = 3,
+  CARD = 256; // pixels across the picture of a far plant
 class Plants {
   constructor(scene) {
     this.next = 0;
@@ -1979,15 +2005,70 @@ class Plants {
       // Up close, middle and far for the first shape, then up close and middle for the others
       const lod = [model(1, 0, 0), model(0.3, 1, 0), model(0.1, 2, 0)];
       for (let v = 1; v < SHAPES; v++) lod.push(model(1, 0, v), model(0.3, 1, v));
+      // And last, the picture. Its size and texture come from takePictures.
+      const card = new THREE.InstancedMesh(new THREE.BufferGeometry(), cardMaterial(F, l), N);
+      card.setColorAt(0, col('#fff'));
+      card.count = 0;
+      card.visible = card.frustumCulled = false;
+      scene.add(card);
+      lod.push(card);
       return { s, k, lod };
     });
+  }
+  // One picture of each species, from the side and a little above, holding its plain colours without any light
+  takePictures(gl) {
+    const mat = new THREE.ShaderMaterial({
+        side: THREE.DoubleSide,
+        vertexColors: true,
+        uniforms: { uAtlas: { value: atlas }, uTree: { value: 0 }, uTop: { value: 1 } }, // a tree's crown shades its own trunk
+        vertexShader:
+          'attribute vec3 aK;varying vec3 vK,vC;varying vec2 vUv;uniform float uTree,uTop;void main(){vK=aK;vC=color;if(aK.x>.5&&aK.x<1.5)vC*=mix(.9,.55,uTree);if(aK.x>6.5)vC*=.8;vC*=mix(1.,.62+.38*smoothstep(uTop*.35,uTop*.85,position.y),uTree);vC*=.52+.56*(dot(normalize(normal),vec3(.30,.84,.45))*.5+.5);vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        fragmentShader:
+          'varying vec3 vK,vC;varying vec2 vUv;uniform sampler2D uAtlas;void main(){vec3 c=vC;if(vK.x<.5||(vK.x>2.5&&vK.x<3.5)){vec4 t=texture2D(uAtlas,vUv);float px=length(fwidth(vUv))*512.;if(t.a*(1.+clamp(px-1.,0.,4.)*.22)<.45)discard;c*=t.rgb*t.rgb*1.18;}gl_FragColor=vec4(sqrt(c*(.7+.3*vK.z)),1.);}',
+      }),
+      stage = new THREE.Scene(),
+      model = new THREE.Mesh(undefined, mat),
+      up = 0.14, // how far above the side view, in radians
+      was = gl.getClearColor(new THREE.Color()),
+      wasA = gl.getClearAlpha();
+    model.frustumCulled = false;
+    stage.add(model);
+    gl.setClearColor(0, 0);
+    for (const { s, lod } of this.kinds) {
+      model.geometry = lod[0].geometry;
+      model.geometry.computeBoundingBox();
+      const b = model.geometry.boundingBox,
+        R = Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z) * 1.04,
+        lo = Math.max(b.min.y, -0.1) * Math.cos(up) - R * Math.sin(up),
+        hi = b.max.y * Math.cos(up) + R * Math.sin(up),
+        cam = new THREE.OrthographicCamera(-R, R, hi, lo, 0.1, 200),
+        pic = new THREE.WebGLRenderTarget(CARD, CARD, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+      cam.position.set(0, Math.sin(up) * 100, Math.cos(up) * 100);
+      cam.lookAt(0, 0, 0);
+      mat.uniforms.uTree.value = +(s.layer === 2 && !s.id.match(/saguaro|joshua/));
+      mat.uniforms.uTop.value = b.max.y;
+      gl.setRenderTarget(pic);
+      gl.clear();
+      gl.render(stage, cam);
+      const card = lod[lod.length - 1],
+        g = card.geometry,
+        put = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), s));
+      put('position', [-R, lo, 0, R, lo, 0, R, hi, 0, -R, hi, 0], 3);
+      put('normal', [R, 0, 0, R, 0, 0, R, 0, 0, R, 0, 0], 3); // the plant's reach, so the card can stand at its near side
+      put('uv', [0, 0, 1, 0, 1, 1, 0, 1], 2);
+      g.setIndex([0, 1, 2, 0, 2, 3]);
+      card.material.uniforms.uPic.value = pic.texture;
+    }
+    gl.setRenderTarget(null);
+    gl.setClearColor(was, wasA);
+    mat.dispose();
   }
   // A plant just sown. It comes up softly once its seed has landed.
   sow(l, i, wait) {
     this.born.set(l * N + i, performance.now() + wait * 1000);
     this.shown[l][i] = 0.05;
   }
-  // Three versions of each plant by distance, listed nearest first so what they hide is never painted
+  // Three shapes of each plant by distance, listed nearest first so what they hide is never painted. Then pictures for all the rest.
   refresh(k, world, ground, eye, q) {
     const { s, lod } = this.kinds[k],
       l = s.layer,
@@ -2005,12 +2086,15 @@ class Plants {
       M = lod.map((m) => m.instanceMatrix.array),
       K = lod.map((m) => m.instanceColor.array),
       L = (this.list ||= []),
+      P = (this.rest ||= []),
+      CARDS = lod.length - 1,
       now = performance.now(),
       tilt = [0.22, 0.2, 0.1][l] * (s.id === 'saguaro' ? 0.4 : 1),
       range = [0.5, 0.46, 0.34][l],
       V = this.view,
       keep = ([7, 12, 26][l] / T) ** 2;
-    let c0 = 0; // out of sight, and too far off to throw a shadow into view: not drawn
+    let c0 = 0,
+      c1 = 0; // out of sight, and too far off to throw a shadow into view: not drawn
     for (let i = 0; i < N; i++) {
       if (sp[i] !== k + 1) {
         if (!sp[i]) show[i] = was[i] = 0;
@@ -2028,9 +2112,11 @@ class Plants {
         if (a * V.x + b * V.z < V.c * Math.sqrt(a * a + b * b)) continue;
       }
       if (d < far) L[c0++] = Math.round(d * 8) * N + i;
+      else P[c1++] = Math.round(d * 8) * N + i;
     }
     L.length = c0;
     L.sort((a, b) => a - b);
+    for (let j = 0; j < c1; j++) L.push(P[j]); // these need no order
     for (const e0 of L) {
       const i = e0 % N,
         d = (e0 - i) / N / 8,
@@ -2041,7 +2127,7 @@ class Plants {
       if (l && X * X + Z * Z < 5.8) continue; // nothing tall comes up through the lander
       const id = (hash(i + l * N, (world.sx[l][i] + 128) * 256 + world.sy[l][i] + 128) * 1e9) | 0,
         v = (hash(id, 1) * SHAPES) | 0;
-      let o = d < near ? (v ? 1 + v * 2 : 0) : d < mid ? (v ? 2 + v * 2 : 1) : 2;
+      let o = d < near ? (v ? 1 + v * 2 : 0) : d < mid ? (v ? 2 + v * 2 : 1) : d < far ? 2 : CARDS;
       if (n[o] >= lod[o].instanceMatrix.count) o = 2;
       let up = smooth(0, 0.045, show[i]);
       if (this.born.size) {

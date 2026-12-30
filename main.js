@@ -56,6 +56,7 @@
       sound = new Sound();
     sound.vol = { music: prefs.music, world: prefs.sound };
     ground.use(world);
+    plants.takePictures(gl);
     stones.build(world, ground);
     home.place();
     plants.settle(world);
@@ -84,7 +85,9 @@
       goalSeen = world.goal,
       owed = 0,
       hour = data?.hour ?? 16.6;
-    let notes = { found: {}, seen: {}, finds: {}, fresh: {}, ...(data?.notes || {}) },
+    // late: this planet was begun before plantings were counted
+    const openNotes = (n) => ({ found: {}, seen: {}, finds: {}, fresh: {}, planted: {}, late: !!n && !n.planted, ...n });
+    let notes = openNotes(data?.notes),
       can = data?.can ?? 1,
       touch = false,
       quality = QUALITY.high,
@@ -144,15 +147,37 @@
     $('#layers').innerHTML = [['land', 'Land'], ['fit', 'Seed fit'], ...LAYERS.map((l) => [l.id, l.name])]
       .map(([i, n]) => `<button data-l="${i}">${n}</button>`)
       .join('');
-    $('#sorts').innerHTML = SORTS.map(([i, n]) => `<button data-sort="${i}">${n}</button>`).join('');
+    $('#sorts').innerHTML =
+      [
+        ['stage', 'All'],
+        ['ready', 'Ready here'],
+        ['none', 'Not planted'],
+      ]
+        .map(([i, n]) => `<button data-sort="${i}">${n}</button>`)
+        .join('') +
+      `<select aria-label="Best plants for a job"><option value="">Best for\u2026</option>${EFFECTS.map((e) => `<option value="${e.id}">${e.name}</option>`).join('')}</select>`;
+    $('#sorts select').addEventListener('change', (e) => sortBy(e.target.value || 'stage'));
     const packets = SPECIES.map((s, k) => {
       const b = document.createElement('button');
       b.className = 'seed';
       b.dataset.k = k;
       b.append(photo(k));
-      b.insertAdjacentHTML('beforeend', `<span>${s.name}</span><u hidden><i></i></u><em></em>`);
+      b.insertAdjacentHTML('beforeend', `<b hidden></b><span>${s.name}</span><u hidden><i></i></u><em></em>`);
       return b;
     });
+    // How many of each plant are growing now, whoever sowed them
+    const living = () => {
+      const n = SPECIES.map(() => 0);
+      for (const layer of world.sp) for (const k of layer) if (k) n[k - 1]++;
+      return n;
+    };
+    // How much of the map each seed could live on. Counted once a week at most, as it looks at every tile.
+    const shares = { week: -1, world: null, of: [] };
+    const share = (k) => {
+      if (shares.week !== world.week || shares.world !== world) Object.assign(shares, { week: world.week, world, of: [] });
+      const p = (shares.of[k] ??= world.share(k) * 100);
+      return p === 0 ? '0%' : p < 1 ? 'under 1%' : Math.round(p) + '%';
+    };
     const press = (sel, key, val) =>
       $$(sel).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[key]) === String(val)));
     const said = [];
@@ -185,19 +210,22 @@
       target = () => (aim ? aim.i : spot()),
       amount = (n, v) => (n.id === 'wind' ? v.toFixed(1) : v.toFixed(0)) + n.factor.unit;
     // A seed that is still asleep: what the planet has to become first
-    function asleep(k) {
+    function asleep(k, best) {
       const s = SPECIES[k],
-        c = waiting(world, k),
-        place = (n) => (n ? `${n} ${n === 1 ? 'tile has' : 'tiles have'} it` : 'nowhere yet'),
-        v = (n) => (n.factor.id === 'wind' ? n.aim.toFixed(1) : n.aim.toFixed(0)) + n.factor.unit;
+        c = waiting(world, k);
       return (
-        `<p class="note">${s.note}</p><p class="verdict asleep">Still asleep</p>` +
-        `<p>It wakes when ${ROOM} tiles anywhere on the planet suit it. Now: ${c.tiles}.</p><div class="gives one"><div><i style="width:${clamp(c.tiles / ROOM) * 100}%"></i></div></div>` +
+        `<p class="note">${s.note}</p>${best}<p class="verdict asleep">Still asleep</p>` +
+        `<p class="fine">${c.tiles} of the ${ROOM} tiles it needs</p><div class="gives one"><div><i style="width:${clamp(c.tiles / ROOM) * 100}%"></i></div></div>` +
         (c.short.length
-          ? `<ul class="lacks">${c.short.map((n) => `<li class="poor"><b>Needs ${n.want}</b> <span>${v(n)} or ${n.side === 'low' ? 'more' : 'less'}, ${place(n.tiles)}</span><p>${n.fix}</p>${n.helps ? `<button data-sort="${n.helps}">Show plants that help</button>` : ''}</li>`).join('')}</ul>`
-          : `<p class="fine">Everything it needs exists somewhere, but not yet all in the same place.</p>`) +
-        (c.met.length ? `<p class="fine">Ready for it: ${c.met.map((n) => n.factor.name.toLowerCase()).join(', ')}</p>` : '') +
-        `<h4>What it does for the land</h4>${gives(s)}<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p>`
+          ? `<ul class="lacks">${c.short
+              .slice(0, 2)
+              .map(
+                (n, j) =>
+                  `<li class="poor"><b>Needs ${n.want}</b><p>${n.fix}</p>${n.helps && !j ? `<button data-sort="${n.helps}">Show plants that help</button>` : ''}</li>`,
+              )
+              .join('')}</ul>`
+          : `<p>Everything it needs exists somewhere, but not yet all in the same place.</p>`) +
+        `<details><summary>More about this plant</summary>${c.met.length ? `<p class="fine">Ready for it: ${c.met.map((n) => n.factor.name.toLowerCase()).join(', ')}</p>` : ''}<h4>What it does for the land</h4>${gives(s)}<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p></details>`
       );
     }
     const gives = (s) =>
@@ -206,18 +234,17 @@
         .join('')}</div>${costs(s)
         .map((t) => `<p class="fine">${t}</p>`)
         .join('')}`;
-    function overview(k, i, full) {
+    function overview(k, i) {
       const s = SPECIES[k],
         c = checkup(world, k, i);
       return (
         `<p class="note">${s.note}</p><p class="verdict ${c.state}">${world.wall[i] ? 'A wall stands here' : c.word}</p>` +
         (c.missing.length
-          ? `<ul class="lacks">${c.missing.map((n) => `<li class="${n.state}"><b>${n.wrong}</b> <span>${amount(n, n.v)}, wants ${amount(n, n.aim)} or ${n.side === 'low' ? 'more' : 'less'}</span>${full ? `<p>${n.fix}</p>${n.helps ? `<button data-sort="${n.helps}">Show plants that help</button>` : ''}` : ''}</li>`).join('')}</ul>`
+          ? `<ul class="lacks">${c.missing.map((n) => `<li class="${n.state}"><b>${n.wrong}</b> <span>${amount(n, n.v)}, wants ${amount(n, n.aim)} or ${n.side === 'low' ? 'more' : 'less'}</span></li>`).join('')}</ul>`
           : '') +
         (c.good.length ? `<p class="fine">Fine here: ${c.good.map((n) => n.factor.name.toLowerCase()).join(', ')}</p>` : '') +
         `<h4>What it does for the land</h4>${gives(s)}` +
-        `<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p>` +
-        (full ? `<h4>The ground here</h4>${mixBar(world.rock[i], world.soil[i])}` : '')
+        `<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p>`
       );
     }
     const prefsSave = () => Store.write(PREFS, prefs);
@@ -380,19 +407,32 @@
         if (world.awake[seed]) packets[seed].querySelector('em').textContent = 'Awake';
         label();
       }
+      const n = living()[seed],
+        planted = notes.planted[s.id] || 0,
+        cell = (a, b) => `<div><b>${a}</b><span>${b}</span></div>`,
+        top = `<h2>${s.name}</h2><p class="fine">${STAGES[s.stage]}</p><div class="facts">${cell(share(seed), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div>`,
+        best = `<div class="chips">${effects(s)
+          .slice()
+          .sort((a, b) => b.level - a.level)
+          .slice(0, 3)
+          .map((e) => `<span>${e.name}</span>`)
+          .join('')}</div>`;
       if (!world.awake[seed]) {
-        $('#seed').innerHTML = `<h2>${s.name}</h2><p class="fine">${STAGES[s.stage]}</p>${asleep(seed)}`;
+        $('#seed').innerHTML = top + asleep(seed, best);
         $('#seed').scrollTop = 0;
         $('#pick span').innerHTML = `<b>${s.name}</b>Still asleep`;
         $('#pick').classList.add('no');
         return;
       }
       $('#pick').classList.remove('no');
-      let c = 0;
-      for (let n = 0; n < N; n += 3) c += world.fit(seed, n) > 0.5;
-      const pc = ((c * 3) / N) * 100;
+      const c = checkup(world, seed, i),
+        lacks = (list, full) =>
+          `<ul class="lacks">${list.map((n, j) => `<li class="${n.state}"><b>${n.wrong}</b> ${full ? `<span>${amount(n, n.v)}, wants ${amount(n, n.aim)} or ${n.side === 'low' ? 'more' : 'less'}</span>` : `<p>${n.fix}</p>${n.helps && !j ? `<button data-sort="${n.helps}">Show plants that help</button>` : ''}`}</li>`).join('')}</ul>`;
       $('#seed').innerHTML =
-        `<h2>${s.name}</h2><p class="fine">${STAGES[s.stage]}. Suits ${pc && pc < 1 ? 'less than 1' : Math.round(pc)}% of the planet right now</p>${overview(seed, i, true)}<details><summary>Every condition in detail</summary>` +
+        top +
+        `<p class="note">${s.note}</p>${best}<p class="verdict ${c.state}">${world.wall[i] ? 'A wall stands here' : c.word}</p>` +
+        (c.missing.length ? lacks(c.missing.slice(0, 2)) : '') +
+        `<details><summary>More about this plant</summary>${c.missing.length ? `<h4>What is wrong here</h4>${lacks(c.missing, true)}` : ''}<h4>What it does for the land</h4>${gives(s)}<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p><h4>The ground here</h4>${mixBar(world.rock[i], world.soil[i])}<h4>Every condition</h4>` +
         Object.entries({ ...s.needs, ...s.young })
           .map(([id, r]) => {
             const n = FKEYS.indexOf(id),
@@ -405,20 +445,25 @@
           .join('') +
         '</details><button class="big" data-do="take">Take these seeds</button>';
       $('#seed').scrollTop = 0;
-      {
-        const c = checkup(world, seed, i);
-        $('#pick span').innerHTML = `<b>${s.name}</b>${c.word}`;
-      }
+      $('#pick span').innerHTML = `<b>${s.name}</b>${c.word}`;
     }
     // The seed photographs, grouped and sorted. The mouse wheel steps through seeds in this same order.
     function trays() {
       const i = target(),
         all = SPECIES.map((s, k) => k),
         eff = EFFECTS.find((e) => e.id === sort),
-        C1 = SPECIES.map((s, k) => checkup(world, k, i));
+        C1 = SPECIES.map((s, k) => checkup(world, k, i)),
+        alive = living();
       let groups;
       if (sort === 'stage') groups = STAGES.map((t, n) => [t, all.filter((k) => SPECIES[k].stage === n)]);
-      else if (sort === 'ready') {
+      else if (sort === 'none') {
+        const never = all.filter((k) => !notes.planted[SPECIES[k].id] && !alive[k]);
+        groups = [
+          ['Not planted yet', never.filter((k) => world.awake[k])],
+          ['Still asleep', never.filter((k) => !world.awake[k])],
+        ];
+        if (!never.length) groups = [['You have every kind growing or tried', all]];
+      } else if (sort === 'ready') {
         all.sort(
           (a, b) => C1[b].q - C1[a].q || C1[a].missing.length - C1[b].missing.length || SPECIES[b].stage - SPECIES[a].stage,
         );
@@ -439,8 +484,11 @@
       }
       order = groups.flatMap((g) => g[1]).filter((k) => world.awake[k]);
       press('#sorts button', 'sort', sort);
-      $('#where').textContent =
-        `${order.length} of ${SPECIES.length} seeds awake. The rest wake as the planet becomes able to hold them. Checked against ${aim ? 'the spot you aimed at' : 'where you stand'}.`;
+      $('#sorts select').value = eff ? sort : '';
+      $('#sorts select').classList.toggle('on', !!eff);
+      $('#where').textContent = world.awake.every(Boolean)
+        ? 'Every seed is awake'
+        : `${order.length} of ${SPECIES.length} seeds awake`;
       $('#trays').replaceChildren(
         ...groups
           .filter((g) => g[1].length)
@@ -455,14 +503,16 @@
                   u = b.querySelector('u');
                 u.hidden = !eff;
                 u.firstChild.style.width = (eff ? clamp(SPECIES[k].gives[sort] / eff.max) : 0) * 100 + '%';
-                b.dataset.state = !world.awake[k] ? 'asleep' : notes.fresh[SPECIES[k].id] ? 'new' : c.state;
-                b.querySelector('em').textContent = !world.awake[k]
-                  ? 'Asleep'
-                  : notes.fresh[SPECIES[k].id]
-                    ? 'Just woke'
-                    : c.missing.length
-                      ? `Needs ${c.missing[0].want}`
-                      : 'Ready here';
+                const id = SPECIES[k].id,
+                  awake = world.awake[k],
+                  had = notes.planted[id] || alive[k];
+                b.dataset.state = !awake ? 'asleep' : notes.fresh[id] ? 'new' : c.state;
+                b.querySelector('em').textContent = !awake ? 'Asleep' : (notes.fresh[id] ? 'New, ' : '') + `${share(k)} of map`;
+                const n = b.querySelector('b');
+                n.hidden = !had;
+                n.textContent = alive[k];
+                n.classList.toggle('gone', !alive[k]);
+                b.title = `${awake ? c.word : 'Still asleep'}. ${had ? `${alive[k]} growing now` : 'Not planted yet'}`;
                 return b;
               }),
             );
@@ -470,13 +520,37 @@
           }),
       );
     }
+    function sortBy(id) {
+      sort = id;
+      trays();
+      press('.seed', 'k', seed);
+      $('#trays').scrollTop = 0;
+      if (narrow()) $('#shelf').scrollIntoView({ block: 'start' });
+    }
     const season = () => NAMES[Math.floor(((world.week % YEAR) / YEAR + 0.125) * 4) % 4],
       year = (w) => ((w / YEAR) | 0) + 1;
+    // The weather where you stand, and across the whole planet
+    const whole = { week: -1, world: null, v: [0, 0, 0] };
+    function climate() {
+      const F = [world.temp, world.hum, world.wind];
+      if (whole.week !== world.week || whole.world !== world)
+        Object.assign(whole, { week: world.week, world, v: F.map((f) => f.reduce((a, b) => a + b, 0) / N) });
+      const i = spot(),
+        row = (name, [t, h, w]) =>
+          `<span>${name}</span><b>${t.toFixed(0)} °C</b><b>${h.toFixed(0)}% humid</b><b>${w.toFixed(0)} m/s wind</b>`,
+        text =
+          row(
+            'Here',
+            F.map((f) => f[i]),
+          ) + row('Planet', whole.v);
+      if (text !== climate.text) $('#climate').innerHTML = climate.text = text;
+    }
     function status() {
       const s = world.stats,
         G = GOALS[world.goal],
         e = $('#goal');
       $('#date').textContent = `${season()}, year ${year(world.week)}`;
+      climate();
       {
         const day = hour > 5.4 && hour < 19.5,
           t = day ? (hour - 5.4) / 14.1 : ((hour > 12 ? hour - 24 : hour) + 4.5) / 9.9,
@@ -616,7 +690,7 @@
       rainSeen = world.showers > 0;
       begun = false;
       status.ready = false;
-      notes = { found: {}, seen: {}, finds: {}, fresh: {}, ...d?.notes };
+      notes = openNotes(d?.notes);
       can = d?.can ?? 1;
       hour = d?.hour ?? 16.6;
       sky.life = green();
@@ -1145,12 +1219,8 @@
       if (!b) return;
       const d = b.dataset,
         g = b.parentElement.id;
-      if (d.sort) {
-        sort = d.sort;
-        trays();
-        press('.seed', 'k', seed);
-        $('#trays').scrollTop = 0;
-      } else if (d.do) act[d.do]();
+      if (d.sort) sortBy(d.sort);
+      else if (d.do) act[d.do]();
       else if (d.t) setTool(d.t);
       else if (d.v) setSpeed(+d.v);
       else if (d.l) setLayer(d.l);
@@ -1310,6 +1380,7 @@
       return o;
     }
     const ring = ground.uni.uRing.value,
+      ringTone = ground.uni.uRingCol.value.clone(),
       ring0 = () => {
         ring.z = 0;
       },
@@ -1372,7 +1443,13 @@
             aim.i =
               aim.spots[0]?.i ??
               (world.room(seed, i0) ? Math.max(0, sower.nearest(world, x, z, SPECIES[seed].layer, seed).i) : i0);
-          encircle(aim.spots.map((s) => [toX(s.x), toZ(s.y), [0.3, 0.46, 0.72][SPECIES[seed].layer], fitTint(s.i)]));
+          const at1 = aim.spots.map((s) => [toX(s.x), toZ(s.y), [0.3, 0.46, 0.72][SPECIES[seed].layer], fitTint(s.i)]);
+          encircle(size ? [] : at1);
+          // Many seeds at once: one soft circle, in the colour of how well they would do here on the whole
+          if (size) {
+            const c = at1.length ? [0, 1, 2].map((n) => at1.reduce((a, s) => a + s[3][n], 0) / at1.length) : [255, 140, 125];
+            ground.uni.uRingCol.value.setRGB((c[0] / 255) ** 2, (c[1] / 255) ** 2, (c[2] / 255) ** 2);
+          }
         } else if (tool === 'clear') {
           aim.tiles = sower.pickings(world, size, x, z, i0);
           if (!size && aim.tiles.length) aim.i = aim.tiles[0];
@@ -1383,6 +1460,7 @@
           encircle(list);
         } else if (shaping) {
           aim.doomed = '';
+          ground.uni.uRingCol.value.copy(ringTone);
           encircle([]);
         } else {
           encircle([]);
@@ -1393,6 +1471,10 @@
         );
       }
       rings.visible = tool !== 'plant' || performance.now() - sownAt > 1600;
+      const patch = tool === 'plant' && size > 0;
+      // It dims for a moment after sowing, so you can see what you planted
+      ground.uni.uDisc.value = patch ? 0.35 + 0.65 * smooth(500, 1800, performance.now() - sownAt) : 0;
+      if (patch) ring.set(x, z, SPAN[size]);
       aim.x = x;
       aim.z = z;
       if (shaping) {
@@ -1605,6 +1687,7 @@
           });
       });
       if (done.length) {
+        notes.planted[SPECIES[seed].id] = (notes.planted[SPECIES[seed].id] || 0) + done.length;
         hand.kick = 0.45;
         sound.note('plant');
         sower.pattern = null;

@@ -265,7 +265,10 @@ class Creepers {
   }
   // Called every frame. The list is made afresh about twice a second.
   step(dt, world, plants, eye, reach) {
-    if ((this.wait -= dt) > 0 && this.turned === plants.view?.x) return;
+    // After a turn the trees arrive over a few frames. Wait for the last of them, or the ferns on their trunks blink out.
+    const late = plants.view?.left > 0;
+    if ((this.wait -= dt) > 0 && (late || (this.turned === plants.view?.x && !this.partial))) return;
+    this.partial = late;
     this.wait = 0.45;
     const V = plants.view,
       hidden = (x, z, d2) => V && V.c > -1 && d2 > 150 && (x - eye.x) * V.x + (z - eye.z) * V.z < V.c * Math.sqrt(d2); // behind you

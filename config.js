@@ -41,29 +41,29 @@ const SPEEDS = [
   [3, 'Three times faster', '<path d="M4 5l8.500 7L4 19zM12.500 5l8.500 7-8.500 7z"/>'],
   [8, 'Eight times faster', '<path d="M2 6l6.500 6L2 18zM8.700 6l6.500 6-6.500 6zM15.400 6l6.500 6-6.500 6z"/>'],
 ];
-const SORTS = [['stage', 'Stage'], ['ready', 'Ready here'], ...EFFECTS.map((e) => [e.id, e.name])],
-  SIZES = [
-    [0, 'Single'],
-    [1, 'Patch'],
-    [2, 'Field'],
-  ];
+const SIZES = [
+  [0, 'Single'],
+  [1, 'Patch'],
+  [2, 'Field'],
+];
 const DIGS = [
   [0.8, 'Narrow', 1.3],
   [2, 'Medium', 0.95],
   [5, 'Wide', 0.6],
 ]; // earth tools: radius in metres, name, metres a second in soft ground
+// near, mid, far: metres out to which ground cover, shrubs and trees are drawn as full, simpler and simplest shapes. Past far, as pictures.
 const QUALITY = {
   low: {
     px: 1,
     samples: 2,
     shadow: 1024,
     reach: 24,
-    moss: 45, // metres at which cliff plants are still drawn
-    grass: 3500,
-    greach: 18,
+    moss: 60, // metres at which cliff plants are still drawn
+    grass: 4400,
+    greach: 22,
     near: [5, 7, 9],
     mid: [12, 18, 28],
-    far: [26, 50, 240],
+    far: [16, 24, 50],
     rays: false,
     fine: 0,
     soft: 0,
@@ -75,12 +75,12 @@ const QUALITY = {
     samples: 4,
     shadow: 2048,
     reach: 34,
-    moss: 75, // metres at which cliff plants are still drawn
-    grass: 7800,
-    greach: 25,
+    moss: 100, // metres at which cliff plants are still drawn
+    grass: 10500,
+    greach: 32,
     near: [9, 13, 17],
     mid: [22, 34, 48],
-    far: [46, 80, 320],
+    far: [28, 40, 75],
     rays: true,
     fine: 1,
     soft: 0,
@@ -92,12 +92,12 @@ const QUALITY = {
     samples: 4,
     shadow: 2048,
     reach: 44,
-    moss: 110, // metres at which cliff plants are still drawn
-    grass: 14500,
-    greach: 34,
+    moss: 140, // metres at which cliff plants are still drawn
+    grass: 19500,
+    greach: 44,
     near: [15, 21, 27],
     mid: [36, 56, 80],
-    far: [70, 110, 400],
+    far: [42, 60, 120],
     rays: true,
     fine: 1,
     soft: 1,

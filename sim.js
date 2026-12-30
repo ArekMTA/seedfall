@@ -225,6 +225,12 @@ class World {
       this.woke.push(k);
     }
   }
+  // The share of the map where a seed would live if planted now. Cliffs and walls count as ground it can't use.
+  share(k) {
+    let n = 0;
+    for (let i = 0; i < N; i++) n += this.cliff[i] <= 0.5 && !this.wall[i] && this.fit(k, i) > 0.3;
+    return n / N;
+  }
   // Lichen wants only slightly humid air. Moss wants more, and shade, which cliffs have of their own. Both spread slowly from where they are.
   creepers() {
     const { hum, shade, cliff } = this,

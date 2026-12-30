@@ -27,3 +27,9 @@ A slow first-person game about bringing a dead desert planet back to life with s
 ## Playing it as an app
 - With GitHub Pages on (Settings > Pages > branch `main`, folder `/ (root)`), the game is at https://arekmta.github.io/seedfall/ and can be added to a home screen.
 - `manifest.json` holds the app's name and colours. The icon is drawn in `icon.svg`; the PNG sizes are made from it.
+
+## Draw distance and the seed bank
+- Past `QUALITY.far`, plants are drawn as pictures: `Plants.takePictures` photographs each species once at the start, `cardMaterial` lights the cards. Every plant on the map is drawn; only what is out of view is skipped.
+- Ground and cliff detail thinner than a pixel (`mp` in the ground shader) is widened and faded, so it doesn't flicker as you turn.
+- `notes.planted` counts what you have sown of each species. `World.share` is the part of the map where a seed would live.
+- Patch and Field show one soft circle (`uDisc`).

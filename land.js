@@ -38,13 +38,16 @@ class Ground {
       uFeet: { value: this.feetTex },
       uRing: { value: new THREE.Vector3() },
       uRingCol: { value: col('#ffe9b8') },
+      uDisc: { value: 0 }, // 0 is a crisp ring; above it, a soft pool of light this strong
       uFine: { value: 1 },
     };
     const mat = (this.mat = litMaterial({
       uniforms: this.uni,
-      fhead: `uniform sampler2D uMap,uMark,uDetail,uMix,uCov,uFeet;uniform vec3 uRing,uRingCol;uniform float uFine;
+      fhead: `uniform sampler2D uMap,uMark,uDetail,uMix,uCov,uFeet;uniform vec3 uRing,uRingCol;uniform float uFine,uDisc;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}`,
-      frag: `vec2 at=vW.xz/uSize+.5;float dist=length(cameraPosition-vW),close=1.-smoothstep(9.,55.,dist),near_=(1.-smoothstep(uFine>.5?14.:7.,uFine>.5?30.:15.,dist));
+      frag: `// Metres of ground under one pixel. Anything thinner than that is widened and faded, or it would blink as you turn.
+float mp=length(fwidth(vW))*.6;
+vec2 at=vW.xz/uSize+.5;float dist=length(cameraPosition-vW),close=1.-smoothstep(9.,55.,dist),near_=(1.-smoothstep(uFine>.5?22.:11.,uFine>.5?48.:24.,dist));
 vec4 A=nz(vW.xz*.011),B=nz(vW.xz*.057+.3),D=nz(vW.xz*.31);
 vec2 at2=at+(vec2(B.r,B.g)-.5)*1.5/uSize;float out_=max(max(-at.x,at.x-1.)*uSize.x,max(-at.y,at.y-1.)*uSize.y),in_=step(out_,0.),blend_=smoothstep(26.,0.,out_);
 vec4 det=texture2D(uDetail,at)*in_,mx=mix(vec4(.30+.25*A.g,.0,.0,.05),texture2D(uMix,at2),blend_),cv=texture2D(uCov,at2)*smoothstep(9.,1.,out_+(A.g-.4)*14.);
@@ -73,26 +76,29 @@ if(crag>.01){vec2 aw=abs(N.xz);float k=smoothstep(.30,.70,aw.x/(aw.x+aw.y+.001))
  #define FACE(q) mix(nz(vec2(vW.x,vW.y)*q),nz(vec2(vW.z+7.3,vW.y)*q),k)
  vec4 f1=FACE(vec2(.050,.012)),f2=FACE(vec2(.17,.040)),f3=FACE(vec2(.43,.47)),f4=FACE(vec2(1.3,1.5));
  float yb=y+(f3.r-.5)*.12,ledge=nz(vec2(yb*.24,.13)).r,ld=nz(vec2((yb+.2)*.24,.13)).r-ledge;rk*=.84+.32*ledge;
- float seam=smoothstep(.035,.0,abs(fract(yb*.71+s1.b*2.)-.5)-.012)*(.35+.65*f1.b);rk*=1.-.42*seam;
+ float seam=smoothstep(.035+mp*.7,.0,abs(fract(yb*.71+s1.b*2.)-.5)-.012)*.06/(.06+mp)*(.35+.65*f1.b);rk*=1.-.42*seam;
  // Cracks and columns down the face, and the dark varnish water leaves
- float crack=smoothstep(.055,.012,abs(f1.r-.5))*.8+smoothstep(.045,.008,abs(f2.g-.48))*.55;crack*=smoothstep(.42,.60,f3.g+.12);rk*=1.-.55*min(1.,crack);rk*=mix(1.,.60,smoothstep(.55,.80,f2.r)*smoothstep(.35,.7,f1.g));
+ float crack=smoothstep(.055+mp*.4,.012,abs(f1.r-.5))*.8*.12/(.12+mp)+smoothstep(.045+mp*1.5,.008,abs(f2.g-.48))*.55*.05/(.05+mp);crack*=smoothstep(.42,.60,f3.g+.12);rk*=1.-.55*min(1.,crack);rk*=mix(1.,.60,smoothstep(.55,.80,f2.r)*smoothstep(.35,.7,f1.g));
  rk*=.70+.36*f3.r+.26*mix(.5,f4.g,cl2);
  alb=mix(alb,rk,crag);ao*=mix(1.,.60+.40*smoothstep(-.3,.25,ld*5.+N.y*.5),crag);vec2 tn=normalize(vec2(-N.z,N.x)+1e-4);
  vec3 rb=vec3(tn.x,0.,tn.y)*((f2.g-.5)*.8+(f3.r-.5)*.7+(f4.r-.5)*.55*cl2)+vec3(0.,ld*3.+(f3.r-.5)*.4+(f4.g-.5)*.5*cl2-seam*.3,0.);bump+=rb*crag*(1.-smoothstep(50.,160.,dist)*.6);
  org*=1.-crag;grass*=1.-crag;moss=mix(vec3(.10,.15,.05),vec3(.26,.32,.11),f3.g);
  // Lichen in crusted blotches, then moss that starts on ledges and in cracks and hangs down from them
- float shelf=clamp(ledge+ld*4.+N.y*.6,0.,1.),lb=f3.g*.6+f2.b*.4;float li=smoothstep(.80-.42*lv.r,.86-.40*lv.r,lb)*step(.02,lv.r)*(.55+.45*cl2);
+ float shelf=clamp(ledge+ld*4.+N.y*.6,0.,1.),lb=f3.g*.6+f2.b*.4,sf=min(.2,mp*1.5);float li=smoothstep(.80-.42*lv.r-sf,.86-.40*lv.r+sf,lb)*step(.02,lv.r)*(.55+.45*cl2);
  vec3 lc=mix(vec3(.36,.40,.27),vec3(.56,.55,.42),f4.r);lc=mix(lc,vec3(.62,.40,.09),smoothstep(.55,.66,f2.g)*.8);alb=mix(alb,lc,crag*li*.72);
- float mz=f1.g*.30+f3.r*.26+shelf*.30+f2.r*.20+crack*.10,mo=smoothstep(.98-.80*lv.g,1.12-.78*lv.g,mz+.12*f4.r)*step(.02,lv.g);
+ float mz=f1.g*.30+f3.r*.26+shelf*.30+f2.r*.20+crack*.10,mo=smoothstep(.98-.80*lv.g-sf*.5,1.12-.78*lv.g+sf*.5,mz+.12*f4.r)*step(.02,lv.g);
  moss=mix(vec3(.105,.175,.045),vec3(.33,.45,.115),f4.g*.55+shelf*.45);moss=mix(moss,vec3(.48,.50,.15),smoothstep(.55,.8,f3.g)*.5);
  alb=mix(alb,moss*(.75+.5*f4.r),crag*mo*.94);ao*=1.-crag*mo*.18*(1.-f4.r);bump*=1.-crag*mo*.35;}
 else if(steep>.02){float st=nz(vec2(vW.y*.9+B.r*.35,(vW.x+vW.z)*.012)).r,s2=nz(vec2(vW.y*3.1,(vW.x-vW.z)*.03)).g;alb*=mix(1.,.62+.5*st+.25*s2,steep);bump.y+=(s2-.5)*.5*steep;}
 alb=mix(alb,mix(alb*.80,vec3(.50,.34,.225),.35),trail*.75);if(det.r>.02)alb*=1.-.16*det.r*(.5+D.g);alb*=(1.-det.g*.2);ao*=1.-det.b*.62;
 // Stones, half sunk, as many as there is rock
-if(near_>0.&&mx.r>.05&&uScan<.5&&grass<.9){vec2 p=(vW.xz+vW.y*vec2(.8,.6))*2.6;float top=0.;vec2 bo=vec2(0.);vec3 tint=vec3(0.);vec2 g0=floor(p-.5);float ro=(nz(p*.13).r-.5)*.34;
- for(int b=0;b<2;b++)for(int a=0;a<2;a++){vec2 id=g0+vec2(a,b);float q=h21(id+3.7);if(q>mx.r*.8*(1.-trail)*(1.-crag))continue;float z=h21(id+9.1),rad=.09+.33*z*z*(.6+mx.r*.6);vec2 o=p-id-.5-(vec2(h21(id+1.3),h21(id+5.9))-.5)*.55;float an=z*40.;o=mat2(cos(an),sin(an),-sin(an),cos(an))*o*vec2(1.,1.25+z*.4)+ro*rad*2.2;float e=1.-length(o)/rad;if(e>top){top=e;bo=(mat2(cos(an),-sin(an),sin(an),cos(an))*o)/rad;tint=mix(vec3(.27,.17,.135),vec3(.56,.40,.30),h21(id+7.7));}
-  ao*=1.-.4*near_*smoothstep(-.45,.0,e)*step(e,0.)*in_;}
- float m=smoothstep(0.,.13,top)*near_*(1.-grass);alb=mix(alb,tint*(.75+.5*D.g),m);bump=mix(bump,vec3(bo.x,.0,bo.y)*.95,m);}
+vec2 p=(vW.xz+vW.y*vec2(.8,.6))*2.6,pdx=dFdx(p),pdy=dFdy(p);float ro=(nz(p*.13).r-.5)*.34;
+if(near_>0.&&mx.r>.05&&uScan<.5&&grass<.9){float top=0.,edge=.13,seen=1.;vec2 bo=vec2(0.);vec3 tint=vec3(0.);vec2 g0=floor(p-.5);
+ for(int b=0;b<2;b++)for(int a=0;a<2;a++){vec2 id=g0+vec2(a,b);float q=h21(id+3.7);if(q>mx.r*.8*(1.-trail)*(1.-crag))continue;float z=h21(id+9.1),rad=.09+.33*z*z*(.6+mx.r*.6);vec2 o=p-id-.5-(vec2(h21(id+1.3),h21(id+5.9))-.5)*.55;float an=z*40.;o=mat2(cos(an),sin(an),-sin(an),cos(an))*o*vec2(1.,1.25+z*.4)+ro*rad*2.2;float e=1.-length(o)/rad;
+  // How many stone-widths one pixel spans, across the stone in this direction
+  float px1=(length(pdx)+length(pdy))/rad,px2=min(px1,(abs(dot(pdx,p-id-.5))+abs(dot(pdy,p-id-.5)))/(rad*max(length(p-id-.5),.02))),vis=1.-smoothstep(.35,1.3,px1);if(e+px2*.5>top&&vis>0.){top=e+px2*.5;edge=.13+px2;seen=vis;bo=(mat2(cos(an),-sin(an),sin(an),cos(an))*o)/rad;tint=mix(vec3(.27,.17,.135),vec3(.56,.40,.30),h21(id+7.7));}
+  ao*=1.-.4*near_*vis*smoothstep(-.45,.0,e)*(1.-smoothstep(-.01-px2*.5,.01+px2*.5,e))*in_;}
+ float m=smoothstep(0.,edge,top)*seen*near_*(1.-grass);alb=mix(alb,tint*(.75+.5*D.g),m);bump=mix(bump,vec3(bo.x,.0,bo.y)*.95,m);}
 // Fallen leaves and crumbs
 if(close>0.&&uScan<.5){vec4 L=nz(vW.xz*vec2(1.05,1.35)+.4);float lf=smoothstep(.70-mx.b*.42,.75-mx.b*.42,L.g)*smoothstep(.03,.25,mx.b)*close*(1.-grass*.6);alb=mix(alb,mix(vec3(.30,.155,.05),vec3(.55,.36,.13),L.r),lf*.8);float cr=smoothstep(.10,.05,nz(vW.xz*1.9).b)*org*near_*(1.-grass);alb*=1.-cr*.35;}
 // Footprints
@@ -102,7 +108,8 @@ N=normalize(N+bump);soft=.22+grass*.4;through=grass*.12;
 if(uScan>.5){vec3 s=texture2D(uMap,at).rgb;s=s*s;s=mix(vec3(dot(s,vec3(.3,.6,.1))),s,.74)*.82;alb=mix(s,alb,smoothstep(0.,14.,out_)*.75)*(.93+.14*D.r);float y=high(vW.xz);float ln=abs(fract(y*2.+.5)-.5)/max(fwidth(y*2.),.001);alb*=1.-.22*(1.-smoothstep(.6,1.6,ln))*in_*close;glow+=alb*.16*(1.-smoothstep(0.,14.,out_));}
 // The spots a tool would touch, as soft discs of light
 vec4 mk=texture2D(uMark,at);if(mk.a>.5&&in_>.5){vec2 c=fract(at*vec2(${W}.,${H}.))-.5;float r=length(c);float d=smoothstep(.46,.40,r)*(.30+.70*smoothstep(.27,.42,r));vec3 mc=mk.rgb*mk.rgb;alb=mix(alb,mc,d*.55);glow+=mc*d*(.32+.10*sin(uTime*2.6))*(.35+.65*(1.-uNight));}
-if(uRing.z>0.){float r=length(vW.xz-uRing.xy),w=.028+dist*.0035;float e=1.-smoothstep(w*.35,w,abs(r-uRing.z));float in2=smoothstep(uRing.z,uRing.z*.25,r)*0.+step(r,uRing.z)*.06;glow+=uRingCol*(e*.55+in2);}`.replace(
+if(uRing.z>0.&&uDisc>0.){float r=length(vW.xz-uRing.xy)/uRing.z,q=1.-smoothstep(.62,1.12,r);vec3 rc=uRingCol*(.35+.65*(1.-uNight));q*=uDisc*(.8+.2*smoothstep(.2,.85,r));alb=mix(alb,rc,q*.30);glow+=rc*q*.16;}
+else if(uRing.z>0.){float r=length(vW.xz-uRing.xy),w=.028+dist*.0035;float e=1.-smoothstep(w*.35,w,abs(r-uRing.z));float in2=smoothstep(uRing.z,uRing.z*.25,r)*0.+step(r,uRing.z)*.06;glow+=uRingCol*(e*.55+in2);}`.replace(
         'uniform',
         'uniform',
       ),
@@ -656,13 +663,19 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
   sortRocks(dt, eye) {
     if ((this.rockWait -= dt) > 0) return;
     this.rockWait = 0.5;
-    const P = this.rockPose;
+    const P = this.rockPose,
+      m4 = new THREE.Matrix4(),
+      v = new THREE.Vector3();
     for (const K of this.rockKinds) K[0].count = K[1].count = 0;
     this.rockAt.forEach((k, n) => {
       const o = n * 16,
         far = Math.hypot(P[o + 12] - eye.x, P[o + 13] - eye.y, P[o + 14] - eye.z),
-        m = this.rockKinds[k[5]][k[2] < far * 0.016 ? 1 : 0];
-      m.instanceMatrix.array.set(P.subarray(o, o + 16), m.count++ * 16);
+        m = this.rockKinds[k[5]][k[2] < far * 0.016 ? 1 : 0],
+        s = clamp((k[2] / far - 0.0022) / 0.002); // a pebble a pixel wide only twinkles, so it sinks away before that
+      if (!s) return;
+      m4.fromArray(P, o);
+      if (s < 1) m4.scale(v.setScalar(s));
+      m4.toArray(m.instanceMatrix.array, m.count++ * 16);
     });
     for (const K of this.rockKinds)
       for (const m of K) {
