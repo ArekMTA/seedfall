@@ -33,3 +33,8 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - Ground and cliff detail thinner than a pixel (`mp` in the ground shader) is widened and faded, so it doesn't flicker as you turn.
 - `notes.planted` counts what you have sown of each species. `World.share` is the part of the map where a seed would live.
 - Patch and Field show one soft circle (`uDisc`).
+
+## The tutorial
+- `guide.js` holds nine lessons, each with its words for keys and touch, what glows, and when it is done. Edit `LESSONS` to change them and `ARRIVES` for when each part of the screen appears.
+- It starts by itself on a player's first empty planet, resumes after a reload (`notes.lesson`), and can be replayed from the menu. `prefs.guided` means it was finished or skipped.
+- `nudges()` in `main.js` gives the few later tips: a reminder after three years on one goal, and what to do when a kind you planted has died out.

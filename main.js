@@ -75,7 +75,8 @@
       layer = 'land',
       lastScan = 'fit',
       speed = 1,
-      sort = 'stage',
+      sort = 'stage', // or the id of an effect
+      only = { ready: false, none: false }, // these two can be on together, and with an effect
       order = SPECIES.map((s, k) => k),
       screen = 'menu',
       begun = false,
@@ -148,15 +149,9 @@
       .map(([i, n]) => `<button data-l="${i}">${n}</button>`)
       .join('');
     $('#sorts').innerHTML =
-      [
-        ['stage', 'All'],
-        ['ready', 'Ready here'],
-        ['none', 'Not planted'],
-      ]
-        .map(([i, n]) => `<button data-sort="${i}">${n}</button>`)
-        .join('') +
+      `<button data-sort="stage">All</button><button data-only="ready">Ready here</button><button data-only="none">Not planted</button>` +
       `<select aria-label="Best plants for a job"><option value="">Best for\u2026</option>${EFFECTS.map((e) => `<option value="${e.id}">${e.name}</option>`).join('')}</select>`;
-    $('#sorts select').addEventListener('change', (e) => sortBy(e.target.value || 'stage'));
+    $('#sorts select').addEventListener('change', (e) => sortBy(e.target.value || 'stage', only));
     const packets = SPECIES.map((s, k) => {
       const b = document.createElement('button');
       b.className = 'seed';
@@ -280,7 +275,7 @@
             'pick',
             TOOLS.findIndex((x) => x[0] === t),
           );
-        if (t === 'clear') card(false);
+        if (t === 'clear' || guide.on) card(false);
         else if (!notes.seen['t-' + (t === 'plant' ? SPECIES[seed].id : t)]) {
           notes.seen['t-' + (t === 'plant' ? SPECIES[seed].id : t)] = 1;
           card(true, true);
@@ -454,50 +449,50 @@
         eff = EFFECTS.find((e) => e.id === sort),
         C1 = SPECIES.map((s, k) => checkup(world, k, i)),
         alive = living();
-      let groups;
-      if (sort === 'stage') groups = STAGES.map((t, n) => [t, all.filter((k) => SPECIES[k].stage === n)]);
-      else if (sort === 'none') {
-        const never = all.filter((k) => !notes.planted[SPECIES[k].id] && !alive[k]);
-        groups = [
-          ['Not planted yet', never.filter((k) => world.awake[k])],
-          ['Still asleep', never.filter((k) => !world.awake[k])],
-        ];
-        if (!never.length) groups = [['You have every kind growing or tried', all]];
-      } else if (sort === 'ready') {
-        all.sort(
-          (a, b) => C1[b].q - C1[a].q || C1[a].missing.length - C1[b].missing.length || SPECIES[b].stage - SPECIES[a].stage,
-        );
+      let groups,
+        pool = all;
+      if (only.none) pool = pool.filter((k) => !notes.planted[SPECIES[k].id] && !alive[k]);
+      const does = (k) => effects(SPECIES[k]).some((e) => e.id === sort);
+      if (eff) pool.sort((a, b) => SPECIES[b].gives[sort] - SPECIES[a].gives[sort]);
+      if (only.ready) {
+        // By how they would do here. With a job chosen as well, only plants that do it, strongest first
+        if (eff) pool = pool.filter(does);
+        else
+          pool.sort(
+            (a, b) => C1[b].q - C1[a].q || C1[a].missing.length - C1[b].missing.length || SPECIES[b].stage - SPECIES[a].stage,
+          );
         groups = [
           ['Ready to plant here', 'ok'],
           ['Would live, but short of something', 'poor'],
           ['Would die here', 'bad'],
-        ].map(([t, s]) => [t, all.filter((k) => world.awake[k] && C1[k].state === s)]);
-        groups.push(['Still asleep', all.filter((k) => !world.awake[k])]);
-      } else {
-        const g = (k) => SPECIES[k].gives[sort],
-          does = (k) => effects(SPECIES[k]).some((e) => e.id === sort);
-        all.sort((a, b) => g(b) - g(a));
+        ].map(([t, s]) => [t, pool.filter((k) => world.awake[k] && C1[k].state === s)]);
+        groups.push(['Still asleep', pool.filter((k) => !world.awake[k])]);
+        if (!groups[0][1].length) groups.unshift(['None of these are ready for this spot', null]);
+      } else if (eff)
         groups = [
-          [`${eff.name}, strongest first`, all.filter(does)],
-          ['Little or no effect', all.filter((k) => !does(k))],
+          [`${eff.name}, strongest first`, pool.filter(does)],
+          ['Little or no effect', pool.filter((k) => !does(k))],
         ];
-      }
-      order = groups.flatMap((g) => g[1]).filter((k) => world.awake[k]);
-      press('#sorts button', 'sort', sort);
+      else groups = STAGES.map((t, n) => [t, pool.filter((k) => SPECIES[k].stage === n)]);
+      if (!pool.length) groups = [['You have tried every plant like this', null]];
+      order = groups.flatMap((g) => g[1] || []).filter((k) => world.awake[k]);
+      if (!order.length) order = SPECIES.map((s, k) => k).filter((k) => world.awake[k]); // the wheel always has somewhere to go
+      for (const b of $$('#sorts button'))
+        b.setAttribute('aria-pressed', b.dataset.only ? only[b.dataset.only] : !eff && !only.ready && !only.none);
       $('#sorts select').value = eff ? sort : '';
       $('#sorts select').classList.toggle('on', !!eff);
       $('#where').textContent = world.awake.every(Boolean)
         ? 'Every seed is awake'
-        : `${order.length} of ${SPECIES.length} seeds awake`;
+        : `${world.awake.filter(Boolean).length} of ${SPECIES.length} seeds awake`;
       $('#trays').replaceChildren(
         ...groups
-          .filter((g) => g[1].length)
+          .filter((g) => !g[1] || g[1].length)
           .map(([t, ks]) => {
             const d = document.createElement('div');
             d.className = 'tray';
             d.innerHTML = `<h3>${t}</h3><div></div>`;
             d.lastChild.append(
-              ...ks.map((k) => {
+              ...(ks || []).map((k) => {
                 const b = packets[k],
                   c = C1[k],
                   u = b.querySelector('u');
@@ -520,8 +515,9 @@
           }),
       );
     }
-    function sortBy(id) {
+    function sortBy(id, also = {}) {
       sort = id;
+      only = { ready: !!also.ready, none: !!also.none };
       trays();
       press('.seed', 'k', seed);
       $('#trays').scrollTop = 0;
@@ -681,6 +677,72 @@
       );
     }
 
+    // The tutorial, and what it may see and do
+    const guide = new Guide({
+      me,
+      get touch() {
+        return touch;
+      },
+      get seed() {
+        return inHand;
+      },
+      get screen() {
+        return screen;
+      },
+      get scanning() {
+        return layer !== 'land';
+      },
+      get arriving() {
+        return !!glide;
+      },
+      get week() {
+        return world.week;
+      },
+      get planted() {
+        return notes.planted;
+      },
+      hold(k) {
+        size = 0;
+        setSeed(k, true);
+      },
+      scan: (on) => setLayer(on ? 'fit' : 'land'),
+      time: setSpeed,
+      praise: () => sound.note('pick', 5),
+      remember(lesson) {
+        if (lesson) notes.lesson = lesson;
+        else {
+          delete notes.lesson;
+          prefs.guided = true;
+          prefsSave();
+        }
+      },
+      finished() {
+        label();
+        hint();
+      },
+    });
+    const newcomer = () => !prefs.guided && !world.week && !Object.keys(notes.planted).length;
+    // Tells you once in a while what might help, never twice the same thing
+    const nudge = { goal: -1, week: 0 };
+    function nudges() {
+      if (guide.on || screen !== 'play') return;
+      if (nudge.goal !== world.goal || nudge.week > world.week) Object.assign(nudge, { goal: world.goal, week: world.week });
+      else if (world.week - nudge.week > YEAR * 3) {
+        nudge.week = world.week;
+        hint(); // three years on one goal: show how to reach it again
+      }
+      if (notes.seen.lost) return;
+      const alive = living(),
+        k = SPECIES.findIndex((s, k) => notes.planted[s.id] > 4 && !alive[k]);
+      if (k < 0) return;
+      notes.seen.lost = 1;
+      toast(
+        `Your ${SPECIES[k].name} didn't make it`,
+        'Choose it in the seed vault to see what this spot is missing, or scan for green ground first',
+        7500,
+      );
+    }
+
     // Screens
     let wantLock = false;
     // Puts another planet under your feet
@@ -689,6 +751,8 @@
       goalSeen = world.goal;
       rainSeen = world.showers > 0;
       begun = false;
+      guide.leave();
+      setSpeed(1);
       status.ready = false;
       notes = openNotes(d?.notes);
       can = d?.can ?? 1;
@@ -777,7 +841,10 @@
         const last = Store.read(Store.LAST);
         $('#last').hidden = !last;
         if (last) $('#last').textContent = `Back to last planet, year ${year(last.w.week)}`;
-        $('#go').textContent = !begun && !world.week ? 'Begin' : 'Carry on';
+        $('#go').textContent = !begun && !world.week && !notes.lesson ? 'Begin' : 'Carry on';
+        $('#new').hidden = !begun && !world.week && !last; // nothing to start over yet
+        $('#learn').hidden = !guide.on && !begun && newcomer(); // Begin starts it by itself
+        $('#learn').textContent = guide.on ? 'Skip tutorial' : 'Tutorial';
         panel('');
         settings();
       }
@@ -1144,6 +1211,8 @@
           setSeed(world.sp[p.l][p.i] - 1);
         },
         swap: () => world.awake[before] && setSeed(before),
+        lesson: () => guide.next(),
+        unlearn: () => guide.end(),
         scan: () => setLayer(layer === 'land' ? lastScan : 'land'),
         about: () => card($('#card').hidden),
         settings: () => panel($('#settings').hidden ? 'settings' : ''),
@@ -1186,6 +1255,8 @@
       if (e.repeat) return;
       if (/^Digit[1-7]$/.test(k)) setTool(TOOLS[k[5] - 1][0]);
       else if (k === 'Space') jump();
+      else if (guide.on && k === 'Enter') guide.next();
+      else if (guide.on && k === 'KeyK') guide.end();
       else if (k === 'KeyH') hush(!quiet);
       else if (k === 'KeyT') setSpeed({ 0: 1, 1: 3, 3: 8, 8: 1 }[speed]);
       else if (k === 'KeyP') setSpeed(speed ? 0 : 1);
@@ -1219,7 +1290,9 @@
       if (!b) return;
       const d = b.dataset,
         g = b.parentElement.id;
-      if (d.sort) sortBy(d.sort);
+      if (d.only) sortBy(sort, { ...only, [d.only]: !only[d.only] });
+      else if (d.sort)
+        sortBy(d.sort, { ready: d.sort !== 'stage' }); // plants that help, the ones ready for this spot first
       else if (d.do) act[d.do]();
       else if (d.t) setTool(d.t);
       else if (d.v) setSpeed(+d.v);
@@ -1249,7 +1322,20 @@
         sound.start();
         if (first) glide = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone() };
         show('play');
-        if (first) setTimeout(hint, 2600);
+        if (first) {
+          if (notes.lesson) guide.begin(notes.lesson.step, notes.lesson.bare);
+          else if (newcomer()) guide.begin(0, true);
+          else setTimeout(hint, 2600);
+        }
+      } else if (b.id === 'learn') {
+        if (guide.on) guide.end();
+        else guide.begin();
+        if (!begun) {
+          begun = true;
+          sound.start();
+          glide = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone() };
+        }
+        show('play');
       } else if (b.id === 'last') {
         // Swap this planet for the one before it
         save();
@@ -2289,9 +2375,11 @@
           clock,
         });
       }
+      if (screen === 'play' || screen === 'vault') guide.update(dt);
       if (now - uiAt > 180) {
         uiAt = now;
         status();
+        nudges();
         if (screen === 'play') {
           readout();
           minimap.draw(me, yaw);
@@ -2335,6 +2423,7 @@
 
     // For tests and the curious
     window.game = {
+      guide,
       get world() {
         return world;
       },
