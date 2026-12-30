@@ -99,7 +99,7 @@ const EFFECTS = [
   {
     id: 'shade',
     name: 'Gives shade',
-    max: 0.94,
+    max: 0.88,
     words: [
       [0.5, 'Casts deep shade and cools the ground'],
       [0.25, 'Casts part shade and cools the ground a little'],
@@ -109,7 +109,7 @@ const EFFECTS = [
   {
     id: 'litter',
     name: 'Builds soil',
-    max: 58,
+    max: 52,
     words: [
       [30, 'Builds rich soil'],
       [16, 'Builds a good layer of soil'],
@@ -139,7 +139,7 @@ const EFFECTS = [
   {
     id: 'hold',
     name: 'Soaks in rain',
-    max: 0.6,
+    max: 0.5,
     words: [
       [0.4, 'Helps far more rain soak in'],
       [0.2, 'Helps rain soak in'],
@@ -158,7 +158,7 @@ const EFFECTS = [
   {
     id: 'bind',
     name: 'Holds the ground',
-    max: 0.95,
+    max: 0.85,
     words: [
       [0.7, 'Holds sand and banks firmly in place'],
       [0.4, 'Helps hold loose ground in place'],

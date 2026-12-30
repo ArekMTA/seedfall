@@ -1603,6 +1603,7 @@ class World {
       best: this.best,
       r: [this.rained, this.showers, this.table, this.surge, this.steady],
       a: SPECIES.filter((s, k) => this.awake[k]).map((s) => s.id),
+      n: SPECIES.map((s) => s.id), // what the plant numbers mean
       green: this.green,
       f: World.F.map(([k, m]) => q(this[k], m)),
       p: [0, 1, 2].map((l) => [b(this.sp[l]), q(this.size[l], 255), q(this.hp[l], 255), q(this.age[l], 1 / 32)]),
@@ -1625,8 +1626,10 @@ class World {
         if (w.buried[n]) w.buried[n][3] = +v;
       });
     if (d.k) for (const v of d.k) w.tread[v >> 4] = (v & 15) * 16 + 8;
+    const names = (d.n || OLD_KINDS).map((id) => kindOf(id) + 1);
     d.p.forEach((p, l) => {
       u(p[0], w.sp[l], 1);
+      for (let i = 0; i < N; i++) if (w.sp[l][i]) w.sp[l][i] = names[w.sp[l][i] - 1];
       u(p[1], w.size[l], 255);
       u(p[2], w.hp[l], 255);
       u(p[3], w.age[l], 1 / 32);
@@ -1687,7 +1690,7 @@ class World {
     w.climate();
     w.measure();
     // Older saves don't say which seeds were awake: whatever grows there is, and whatever could
-    const up = new Set(d.a);
+    const up = new Set((d.a || []).map((id) => HEIRS[id] || id));
     for (let l = 0; l < 3; l++) for (const k of w.sp[l]) if (k) up.add(SPECIES[k - 1].id);
     SPECIES.forEach((s, k) => up.has(s.id) && (w.awake[k] = 1));
     if (!d.a) w.rouse(SPECIES.length);

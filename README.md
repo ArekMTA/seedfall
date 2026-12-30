@@ -1,6 +1,6 @@
 # Seedfall remastered
 A slow first-person game about bringing a dead desert planet back to life with seeds. Open `index.html` in a browser; there is no build step.
-- Rules: `sim.js` (climate, water, soil, digging), `species.js` (34 plants, goals), `describe.js` (plant advice). Test with `node test.js 1`.
+- Rules: `sim.js` (climate, water, soil, digging), `species.js` (16 plants, goals), `describe.js` (plant advice). Test with `node test.js 1`.
 - Picture: `core.js`, `sky.js`, `post.js`, `flora.js`, `land.js`, `home.js`, `life.js`. Sound: `audio.js`. Screens and controls: `main.js`, `style.css`.
 - Pace: `TICKS` (weeks per second) and `DAYLEN` (seconds per day) in `config.js`. Detail levels: `QUALITY` in `config.js`.
 
@@ -45,3 +45,9 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - Soil type: `clay` and `silty` are % of the fine earth and sand is the rest. `texture` gives the soil triangle name. `weather` moves ground toward loam, and `gives.loosen` is how well roots break up clay.
 - `clay` builds up under standing water, faster with organic matter, and lets less through. Digging removes it. `seep` is damp spreading into the banks.
 - `Ground.pools` works out the surface, `ripple` eases it into place, `current` paints the flow, and `beyond` carries the river outside the plot.
+
+## Plants
+- `species.js` has 16 kinds. Saves name their kinds, and `HEIRS` says what the retired ones became.
+- Every kind in `flora.js` has six forms (`SHAPES`). Anything about a plant's build comes from `g.of(...)` (one value per form) or `g.dice(a, b)`. Roll the same dice at every distance, or a plant changes shape as you walk up.
+- `greenhouse.html?p=mesquite.0,mesquite.1` shows forms side by side.
+- Wind: never multiply `uTime` by something that changes, or the sway speeds up the longer the game is open.

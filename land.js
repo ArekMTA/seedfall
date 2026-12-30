@@ -443,7 +443,7 @@ float want=cv.r*1.25+(dn.r-.5)*.55+(bn.g-.5)*.35,k=smoothstep(.34+aOff.z*.36,.60
 float d=length(g-mid);k*=1.-uScan*.7;{vec4 dt=texture2D(uDetail,at);k*=1.-.8*smoothstep(.1,.6,dt.a);k*=1.-smoothstep(.2,.6,dt.r);}k*=smoothstep(uReach*.5,uReach*.36,d);bool fl=aK.x>4.5;if(fl)k*=step(.80,aOff.w)*step(.45,cv.r);
 if(k<.01){w=vec4(g.x,-900.,g.y,1.);vC=vec3(0.);vQ=vec2(0.);}else{      // nothing grows here: skip the rest
 float an=aOff.w*40.,c=cos(an),s=sin(an);vec3 p=position;p.xz=mat2(c,s,-s,c)*p.xz;float tall=(.7+.85*aOff.z)*(.75+.6*cv.r);p*=vec3(1.1,tall,1.1)*k;if(fl&&k>0.)p*=1.25;
-w=vec4(g.x+p.x,high(g)+p.y-.012,g.y+p.z,1.);float gu=gust(g),ph=uTime*(1.4+gu*1.5)-g.x*.45-g.y*.13;w.x+=(gu*.55*(.6+.4*sin(ph))+.02*sin(uTime*2.+an))*p.y;w.z+=gu*.2*sin(ph*.7)*p.y;{vec2 q=w.xz-uEye.xz;float r=length(q);w.xz+=q/(r+.01)*smoothstep(1.1,.15,r)*p.y*1.3;w.y-=p.y*smoothstep(.8,.1,r)*.45;}
+w=vec4(g.x+p.x,high(g)+p.y-.012,g.y+p.z,1.);float gu=gust(g),ph=uTime*.6-g.x*.45-g.y*.13;w.x+=(gu*.55*(.6+.4*sin(ph))+.02*sin(uTime*.7+an))*p.y;w.z+=gu*.2*sin(ph*.7)*p.y;{vec2 q=w.xz-uEye.xz;float r=length(q);w.xz+=q/(r+.01)*smoothstep(1.1,.15,r)*p.y*1.3;w.y-=p.y*smoothstep(.8,.1,r)*.45;}
 wn=normalize(vec3(0.,1.,0.)+vec3(mat2(c,s,-s,c)*normal.xz,0.).xzy*.35);vC=color;float dry=smoothstep(.45,.15,mx.a*2.2+bn.g*.4);vC=mix(vC,vC*vec3(1.6,1.18,.8),dry*.6);vC*=.75+.5*dn.g;
 if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?vec3(1.,.93,.88):h<.8?vec3(.98,.52,.70):vec3(.66,.56,1.));}vQ=vec2(aK.x,aK.y);}`,
       fhead: 'varying vec3 vC;varying vec2 vQ;',

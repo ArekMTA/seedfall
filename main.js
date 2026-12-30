@@ -68,7 +68,7 @@
     let yaw = me.yaw,
       pitch = me.pitch;
     let tool = 'plant',
-      seed = clamp(data?.seed ?? 2, 0, SPECIES.length - 1) | 0,
+      seed = Math.max(0, data ? kindOf(data.kind || OLD_KINDS[data.seed]) : 2),
       inHand = world.awake[seed] ? seed : 2, // the last seed taken that was awake
       before = 2, // and the one before it
       size = 1,
@@ -87,7 +87,17 @@
       owed = 0,
       hour = data?.hour ?? 16.6;
     // late: this planet was begun before plantings were counted
-    const openNotes = (n) => ({ found: {}, seen: {}, finds: {}, fresh: {}, planted: {}, late: !!n && !n.planted, ...n });
+    const openNotes = (n) => {
+      const o = { found: {}, seen: {}, finds: {}, fresh: {}, planted: {}, late: !!n && !n.planted, ...n };
+      // Plants that have left the vault are counted with their relatives
+      for (const id in HEIRS) {
+        const to = HEIRS[id];
+        if (id in o.found) o.found[to] = Math.min(o.found[to] ?? Infinity, o.found[id]);
+        if (o.planted[id]) o.planted[to] = (o.planted[to] || 0) + o.planted[id];
+        for (const part of ['found', 'planted', 'fresh']) delete o[part][id];
+      }
+      return o;
+    };
     let notes = openNotes(data?.notes),
       can = data?.can ?? 1,
       touch = false,
@@ -1387,7 +1397,15 @@
       sound.volume();
       prefsSave();
     });
-    const snapshot = () => ({ w: world.save(), can, me: { x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch }, seed, hour, notes }),
+    const snapshot = () => ({
+        w: world.save(),
+        can,
+        me: { x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch },
+        seed,
+        kind: SPECIES[seed].id,
+        hour,
+        notes,
+      }),
       save = () => {
         if (Store.write(KEY, snapshot())) save.failed = false;
         else if (!save.failed) {

@@ -278,8 +278,9 @@ class Creepers {
       { moss, lichen } = world;
     // Trees: the instances on screen already know where every trunk stands
     for (const { s, lod } of plants.kinds) {
-      if (s.layer !== 2 || s.id === 'saguaro' || s.id === 'joshua') continue;
-      for (const o of [0, 1, 3, 4, 5, 6]) {
+      if (s.layer !== 2 || s.id === 'saguaro') continue;
+      for (let o = 0; o < SHAPES * 3; o++) {
+        if (o % 3 === 2) continue; // too far off for ferns to show
         const mesh = lod[o],
           A = mesh.instanceMatrix.array;
         for (let j = 0; j < mesh.count; j++) {

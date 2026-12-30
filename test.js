@@ -181,9 +181,9 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
         kind = (id) => SPECIES.findIndex((s) => s.id === id);
       c.clay.fill(60);
       c.silty.fill(20);
-      assert(c.fit(kind('verbena'), at(5)) < 0.05 && c.fit(kind('saltbush'), at(5)) > 0.8, 'plants differ on clay');
+      assert(c.fit(kind('agave'), at(5)) < 0.05 && c.fit(kind('saltbush'), at(5)) > 0.8, 'plants differ on clay');
       for (const [x, id] of [
-        [20, 'sacaton'],
+        [20, 'mesquite'],
         [40, 'agave'],
       ]) {
         const k = kind(id),
@@ -194,7 +194,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       for (let n = 0; n < 24; n++) c.weather();
       assert(c.clay[at(20)] < 45 && c.clay[at(40)] > 55, 'some roots break up clay better than others');
       console.log(
-        `   clay 60% after two years: under sacaton ${c.clay[at(20)].toFixed(0)}%, under agave ${c.clay[at(40)].toFixed(0)}%`,
+        `   clay 60% after two years: under mesquite ${c.clay[at(20)].toFixed(0)}%, under agave ${c.clay[at(40)].toFixed(0)}%`,
       );
       c.clay.fill(60);
       for (let n = 0; n < 4; n++) c.dig(20.5, 40.5, 1.5, 0.15);
@@ -202,6 +202,26 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       c.pour(60.5, 40.5, 1, 0.5);
       assert(c.clay[40 * W + 60] > 20, 'poured clay stays clay');
       for (let i = 0; i < N; i++) assert(c.clay[i] >= 0 && c.clay[i] + c.silty[i] < 100.01);
+    }
+    // A planet saved when the vault held 34 kinds: every plant is still there, as itself or a relative in the same layer
+    {
+      const c = new World(seed, true),
+        d = c.save(),
+        put = Array(N).fill(0);
+      OLD_KINDS.forEach((id, k) => (put[k] = k + 1));
+      delete d.n;
+      const b = btoa(String.fromCharCode(...put));
+      for (const l of [0, 1, 2]) d.p[l][0] = b;
+      const e = World.load(d);
+      OLD_KINDS.forEach((id, k) => {
+        const s = SPECIES[e.sp[0][k] - 1];
+        assert(s && s.id === (HEIRS[id] || id), `${id} should live on`);
+      });
+      const f = World.load(JSON.parse(JSON.stringify(e.save())));
+      assert(
+        f.sp[0].every((v, i) => v === e.sp[0][i]),
+        'and is saved under its new number',
+      );
     }
     const r0 = p.rock[10 * W + 20];
     for (let n = 0; n < 60; n++) p.dig(20.5, 10.5, 1.5, 0.15);
