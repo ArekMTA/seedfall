@@ -59,6 +59,12 @@ const texture = (clay, silt) => {
 // Seeds that are awake from the first day, and how many tiles must suit any other before it wakes
 const STARTERS = ['crust', 'wheat', 'saltbush'],
   ROOM = 12;
+// Growth per week for each layer, as a share of a species' own pace: ground cover fills out in a year or two, shrubs in about five, trees in fifteen to twenty-five
+const PACE = [0.11, 0.06, 0.03];
+// Leaves come before height: a half-grown plant already does three quarters of the work
+const leaf = (z) => z * (2 - z);
+// How much of a crown's shade falls 0, 1 and 2 tiles away, for ordinary trees and giants
+const CROWN = { 1: [1, 0.55], 2: [1, 0.75, 0.4] };
 const OLD_GOALS = ['pioneers', 'hollows', 'calm', 'builders', 'rich', 'trees', 'saguaro', 'humid', 'cottonwood', 'fern'];
 
 // Pack the readable species table into flat arrays for the hot loop.
@@ -208,6 +214,7 @@ class World {
     this.size = [0, 1, 2].map(f);
     this.hp = [0, 1, 2].map(f);
     this.age = [0, 1, 2].map(f);
+    this.vigour = [0, 1, 2].map(f); // how well each plant has done lately. Not saved: it starts again from the present
     for (let i = 0; i < N; i++) {
       this.temp[i] = 37.5 + this.vary[i] * 5;
       this.wind[i] = 8.2;
@@ -378,7 +385,7 @@ class World {
   }
   // Shade on a tree seedling: shrubs on the tile plus neighbouring crowns, not its own crown.
   shadeNext(i) {
-    const own = this.sp[2][i] ? SPECIES[this.sp[2][i] - 1].gives.shade * this.size[2][i] : 0;
+    const own = this.sp[2][i] ? SPECIES[this.sp[2][i] - 1].gives.shade * leaf(this.size[2][i]) : 0;
     const t = 1 - (1 - this.shadeTree[i] / 100) / Math.max(0.02, 1 - own * 0.95);
     return clamp(1 - (1 - t) * (1 - this.shadeShrub[i])) * 100;
   }
@@ -758,7 +765,7 @@ class World {
     let bind = 1;
     for (let l = 0; l < 3; l++) {
       const k = this.sp[l][i];
-      if (k) bind *= 1 - SPECIES[k - 1].gives.bind * this.size[l][i];
+      if (k) bind *= 1 - SPECIES[k - 1].gives.bind * leaf(this.size[l][i]);
     }
     this._run = 0.64 + rock * 0.42 + org * 0.2 + damp * 0.22 - soaked * 0.34;
     this._lim =
@@ -1179,7 +1186,7 @@ class World {
     let h = 0;
     for (let l = 0; l < 3; l++) {
       const k = this.sp[l][i];
-      if (k) h += SPECIES[k - 1].gives.hold * this.size[l][i];
+      if (k) h += SPECIES[k - 1].gives.hold * leaf(this.size[l][i]);
     }
     return h;
   }
@@ -1190,17 +1197,30 @@ class World {
     for (let i = 0; i < N; i++) shadeTree[i] = 1 - walls[i];
     shadeShrub.fill(0);
     for (let i = 0; i < N; i++) {
-      if (sp[1][i]) shadeShrub[i] = SPECIES[sp[1][i] - 1].gives.shade * size[1][i];
+      if (sp[1][i]) shadeShrub[i] = SPECIES[sp[1][i] - 1].gives.shade * leaf(size[1][i]);
       if (!sp[2][i]) continue;
-      const c = SPECIES[sp[2][i] - 1].gives.shade * size[2][i],
+      const s = SPECIES[sp[2][i] - 1],
+        c = s.gives.shade * leaf(size[2][i]),
+        R = s.wide > 1 && size[2][i] > 0.4 ? 2 : 1, // a giant's crown
         x = i % W,
         y = (i / W) | 0;
-      for (let b = -1; b < 2; b++)
-        for (let a = -1; a < 2; a++) {
+      for (let b = -R; b <= R; b++)
+        for (let a = -R; a <= R; a++) {
           const X1 = x + a,
             Y1 = y + b;
           if (X1 < 0 || Y1 < 0 || X1 >= W || Y1 >= H) continue;
-          shadeTree[Y1 * W + X1] *= 1 - c * (a && b ? 0.4 : a || b ? 0.62 : 0.95);
+          shadeTree[Y1 * W + X1] *=
+            1 -
+            c *
+              (R > 1 && (a > 1 || a < -1 || b > 1 || b < -1)
+                ? 0.35
+                : R > 1 && (a || b)
+                  ? 0.7
+                  : a && b
+                    ? 0.4
+                    : a || b
+                      ? 0.62
+                      : 0.95);
         }
     }
     for (let i = 0; i < N; i++) {
@@ -1232,7 +1252,7 @@ class World {
         let block = 0;
         for (let l = 0; l < 3; l++) {
           const k = sp[l][i];
-          if (k) block = 1 - (1 - block) * (1 - SPECIES[k - 1].gives.block * size[l][i]);
+          if (k) block = 1 - (1 - block) * (1 - SPECIES[k - 1].gives.block * leaf(size[l][i]));
         }
         _t[i] = Math.max(up, 1 - (1 - up * 0.92) * (1 - block * 0.8));
         wind[i] = (8.2 + this.vary[i] * 1.6) * (1 - _t[i] * 0.92) * lee[i];
@@ -1262,7 +1282,7 @@ class World {
           const k = sp[l][i];
           if (!k) continue;
           const v = SPECIES[k - 1].gives,
-            z = size[l][i];
+            z = leaf(size[l][i]);
           litter += v.litter * z * (0.85 + 0.3 * Math.min(1, age[l][i] / SPECIES[k - 1].life)); // older plants shed more
           fix += v.fix * z;
           sweat += v.sweat * z;
@@ -1330,6 +1350,8 @@ class World {
       }
   }
 
+  /* Plants only ever get bigger. How fast, and how big in the end, follows how well they have done over the last couple of years, so a dry
+     season slows a tree but never shrinks it, and a tree on poor ground stays small. */
   grow() {
     const r = this.rand,
       warm = 1 + this.season * 0.35;
@@ -1337,25 +1359,28 @@ class World {
       const sp = this.sp[l],
         size = this.size[l],
         hp = this.hp[l],
-        age = this.age[l];
+        age = this.age[l],
+        vigour = this.vigour[l];
       for (let i = 0; i < N; i++) {
         if (!sp[i]) continue;
         const k = sp[i] - 1,
           s = SPECIES[k],
-          young = size[i] < 0.35;
-        let q = this.fit(k, i, young);
-        if (!young) q = Math.min(1, q + 0.22); // established plants are hardier
+          young = size[i] < 0.15,
+          fit = this.fit(k, i, young),
+          q = young ? fit : Math.min(1, fit + 0.22), // established plants are hardier
+          sun = l === 2 ? this.sun(i) : 1,
+          well = fit * (0.25 + 0.75 * sun);
         age[i]++;
-        const cap = 0.25 + 0.75 * q;
-        if (size[i] < cap) size[i] += s.grow * warm * q * (size[i] + 0.06) * (1 - size[i]);
-        else size[i] -= (size[i] - cap) * 0.02;
+        vigour[i] += (well - vigour[i]) * (vigour[i] ? 0.012 : 1);
+        const cap = this.cap(l, i);
+        if (size[i] < cap)
+          size[i] += Math.min(cap - size[i], s.grow * PACE[l] * warm * (0.15 + 0.85 * well) * (1 - (size[i] / cap) ** 2 + 0.02));
         hp[i] = Math.min(1, hp[i] + (q - 0.3) * (q < 0.3 ? 0.14 : 0.05));
         if (age[i] > s.life * (0.8 + ((i * 7919) % 100) / 250)) {
           // old age: maybe leaves a seedling in place
           this.shed(l, i);
           if (q > 0.4 && r() < 0.8) {
-            size[i] = 0.06;
-            age[i] = 0;
+            this.place(k, i);
             hp[i] = 0.6;
           } else {
             this.kill(l, i);
@@ -1367,7 +1392,7 @@ class World {
           this.kill(l, i);
           continue;
         }
-        if (size[i] > 0.5) {
+        if (size[i] > 0.42) {
           if (r() < s.spread) {
             const x = (i % W) + Math.round((r() * 2 - 0.8) * s.reach),
               y = ((i / W) | 0) + Math.round((r() * 2 - 1) * s.reach);
@@ -1379,6 +1404,46 @@ class World {
         }
       }
     }
+  }
+  // The size a plant is heading for, from how it has been doing
+  cap(l, i) {
+    return 0.22 + 0.78 * smooth(0.25, 0.85, this.vigour[l][i]);
+  }
+  // Light reaching a tree past its taller neighbours, 0..1. Trees of its own height don't count: the first one up wins.
+  sun(i) {
+    const sp = this.sp[2],
+      size = this.size[2],
+      x = i % W,
+      y = (i / W) | 0,
+      h = SPECIES[sp[i] - 1].tall * size[i];
+    let sun = 1;
+    for (let b = Math.max(0, y - 2); b <= Math.min(H - 1, y + 2); b++)
+      for (let a = Math.max(0, x - 2); a <= Math.min(W - 1, x + 2); a++) {
+        const j = b * W + a;
+        if (!sp[j] || j === i) continue;
+        const o = SPECIES[sp[j] - 1],
+          t = o.tall * size[j];
+        if (t <= h) continue;
+        const d = Math.max(Math.abs(a - x), Math.abs(b - y));
+        if (d > o.wide) continue;
+        sun *= 1 - o.gives.shade * leaf(size[j]) * CROWN[o.wide][d] * smooth(0, 0.5, (t - h) / t);
+      }
+    return SPECIES[sp[i] - 1].wide > 1 ? Math.sqrt(sun) : sun; // young giants make do with less, and push through in the end
+  }
+  // For the label on a plant: how far along it is, and what holds it back
+  stature(l, i) {
+    const k = this.sp[l][i] - 1,
+      z = this.size[l][i],
+      cap = this.cap(l, i),
+      small = cap < 0.72 && l > 0;
+    return {
+      word: z < 0.15 ? 'Seedling' : z < 0.4 ? 'Young' : z < cap * 0.88 ? 'Still growing' : small ? 'Stunted' : 'Full grown',
+      held: !small
+        ? ''
+        : l === 2 && this.sun(i) < Math.min(0.75, this.fit(k, i, false))
+          ? 'Held back by shade'
+          : 'Held back by poor conditions',
+    };
   }
   // A dead plant drops everything it was made of
   shed(l, i) {
@@ -1402,6 +1467,7 @@ class World {
     this.size[l][i] = 0.05;
     this.hp[l][i] = 0.5;
     this.age[l][i] = 0;
+    this.vigour[l][i] = 0;
     if (x === undefined) this.nestle(l, i);
     else this.stand(l, i, x, y);
   }

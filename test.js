@@ -232,6 +232,37 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     assert.equal(p.sp[0][50 * W + 50], 0);
   }
 
+  // Growth is slow and only goes one way. Shade and poor ground leave a tree small.
+  {
+    const p = new World(seed, true),
+      k = idx('cottonwood'),
+      at = [20 * W + 20, 20 * W + 60, 40 * W + 40],
+      real = p.fit.bind(p);
+    let week = 0;
+    p.fit = (kind, i) => (kind !== k ? real(kind, i) : i === at[2] ? 0.45 : 0.72 + 0.28 * Math.sin((week / YEAR) * 6.283)); // seasons swing hard
+    for (const i of at) p.place(k, i);
+    p.place(idx('kapok'), at[1] + 1);
+    p.size[2][at[1] + 1] = 1;
+    const was = at.map(() => 0);
+    let early = 0;
+    for (; week < 30 * YEAR; week++) {
+      p.sp[2][at[1] + 1] = idx('kapok') + 1;
+      p.hp[2][at[1] + 1] = 1;
+      p.grow();
+      at.forEach((i, n) => {
+        assert(p.size[2][i] >= was[n], 'trees never shrink');
+        was[n] = p.size[2][i];
+      });
+      if (week === 2 * YEAR) early = was[0];
+    }
+    console.log(
+      `   cottonwood: ${early.toFixed(2)} after 2 years, ${was[0].toFixed(2)} after 30 | in shade ${was[1].toFixed(2)}, on poor ground ${was[2].toFixed(2)}`,
+    );
+    assert(early < 0.35 && was[0] > 0.85, 'trees take years to grow up');
+    assert(was[1] < was[0] * 0.7 && was[2] < was[0] * 0.7, 'shade and poor ground stunt them');
+    assert(p.stature(2, at[1]).held.includes('shade') && p.stature(2, at[2]).held.includes('poor'), 'and the label says why');
+  }
+
   // Digging takes plants out whole and into the hopper; cliffs can't be dug or planted; finds turn up; water soaks in
   {
     const p = new World(seed, true),

@@ -1500,6 +1500,190 @@ const FLORA = {
       });
     },
   },
+  fanpalm: {
+    bend: 0.018,
+    make(g) {
+      const wood = (t) => tint(col('#8c6f59'), col('#a98c6c'), t),
+        cs = C('#3a7440', '#5c9b4c', '#9bc66a'),
+        tops = [g.of(13.4, 11, 15.2, 12.4, 14, 9.6)];
+      if (g.form === 3) tops.push(8.8);
+      if (g.form === 5) tops.push(7.2, 5.4);
+      tops.forEach((top, m) => {
+        const way = g.dice(0, 6.28),
+          curve = g.dice(0.2, 1) * g.of(0.8, 2.2, 0.6, 1.6, 1.2, 1.5),
+          foot = m ? 0.75 : 0,
+          at = (t) => [Math.cos(way) * (foot + curve * t * t), Math.sin(way) * (foot + curve * t * t)],
+          r = g.of(0.4, 0.34, 0.36, 0.36, 0.46, 0.32) * (m ? 0.85 : 1),
+          P = [],
+          n = g.q < 1 ? 5 : 10;
+        for (let i = 0; i <= n; i++) {
+          const t = i / n;
+          P.push([at(t)[0], t * top - 0.1, at(t)[1], r * (1 - t * 0.35) + (i ? 0 : 0.14)]);
+        }
+        g.tube(P, g.q < 1 ? 6 : 13, wood, { ao: [0.7, 1] });
+        const [cx, cz] = at(1),
+          skirt = g.of(3.2, 0.9, 1.6, 2.4, 5, 1.2); // dead leaves hang down the trunk
+        ring(g.many(g.less(12 + skirt * 11)), (a, d, i) => {
+          const t = 1 - ((1 - d) * skirt) / top;
+          g.stand(
+            at(t)[0] + Math.cos(a) * 0.28,
+            t * top - 0.3,
+            at(t)[1] + Math.sin(a) * 0.28,
+            a,
+            1.7,
+            0.7,
+            2.75,
+            CELLS.fan,
+            C('#c2a06b', '#a98755', '#d3b683')[i % 3],
+            {
+              droop: 0.15,
+              seg: 1,
+              ao: 0.55,
+              sway: 0.15,
+            },
+          );
+        });
+        const leaves = Math.round((g.q === 1 ? 34 : g.q > 0.2 ? 17 : 11) * (m ? 0.8 : 1)),
+          big = g.q < 0.2 ? 1.25 : 1;
+        for (let i = 0; i < leaves; i++) {
+          const a = i * 2.39996 + way,
+            u = i / leaves,
+            lean = mix(0.12, 1.95, u),
+            L = 1.45,
+            x = Math.sin(lean) * Math.cos(a) * L,
+            z = Math.sin(lean) * Math.sin(a) * L,
+            y = Math.cos(lean) * L;
+          if (g.q === 1)
+            g.tube(
+              [
+                [cx, top, cz, 0.04],
+                [cx + x * 0.55, top + y * 0.62, cz + z * 0.55, 0.03],
+                [cx + x, top + y, cz + z, 0.02],
+              ],
+              4,
+              col('#7ea354'),
+            );
+          g.stand(
+            cx + x * 0.82,
+            top + y * 0.82,
+            cz + z * 0.82,
+            a,
+            2.05 * big,
+            2.2 * big,
+            lean + 0.1,
+            CELLS.fan,
+            ramp3(cs, 1 - u * 0.8),
+            {
+              droop: 0.75,
+              seg: g.q < 1 ? 2 : 3,
+              ao: 0.75,
+              up: 0.6,
+            },
+          );
+        }
+      });
+    },
+  },
+  fig: {
+    bend: 0.02,
+    make(g) {
+      const bark = (t) => tint(col('#7d7064'), col('#a3968a'), t),
+        wide = g.of(6, 5, 6.8, 5.4, 6.2, 4.4),
+        low = g.of(6.2, 6.6, 5.8, 7, 5.6, 6.2);
+      g.canopy({
+        bark,
+        h: g.of(3, 3.6, 2.6, 3.4, 2.4, 3.2),
+        r: g.of(0.75, 0.62, 0.7, 0.66, 0.6, 0.55),
+        flare: 1.3,
+        stems: g.of(1, 2, 3, 1, 4, 2),
+        splay: 0.42,
+        limbs: g.of(13, 11, 15, 12, 14, 9),
+        fork: 0.2,
+        wide,
+        top: g.of(10.6, 11.6, 9.8, 12.4, 9.4, 10.4),
+        low,
+        blob: g.of(2.6, 2.5, 2.6, 2.5, 2.5, 2.4),
+        flat: 0.66,
+        lean: 0.06,
+        n: 44,
+        size: 1.6,
+        cell: CELLS.broad,
+        cols: C('#1f4a30', '#3c7c40', '#86b858'),
+        o: { core: 0.6 },
+      });
+      // Roots let down from the branches. The old ones have reached the ground and thickened into props.
+      const roots = g.of(13, 8, 17, 6, 14, 5),
+        turn = g.dice(0, 6.28);
+      for (let i = 0; i < roots; i++) {
+        const a = turn + i * 2.39996,
+          d = wide * g.dice(0.28, 0.82),
+          thick = g.dice(0.05, 0.2),
+          drop = thick > 0.09 ? 1 : g.dice(0.35, 0.8),
+          top = low + 0.3,
+          x = Math.cos(a) * d,
+          z = Math.sin(a) * d;
+        if (g.q < 0.2 && thick < 0.09) continue;
+        g.limb([x * 0.96, top, z * 0.96], [x, top - (top + 0.1) * drop, z], thick, drop < 1 ? 0.02 : thick * 1.25, bark, {
+          seg: 6,
+          n: 2,
+          wob: 0.05,
+          ao: [0.75, 0.85],
+        });
+      }
+    },
+  },
+  kapok: {
+    bend: 0.012,
+    make(g) {
+      const bark = (t) => tint(col('#8d8576'), col('#b5ad9b'), t),
+        r = g.of(0.72, 0.6, 0.8, 0.66, 0.56, 0.7),
+        fins = g.of(5, 4, 7, 6, 3, 5),
+        turn = g.dice(0, 6.28);
+      g.canopy({
+        bark,
+        h: g.of(13.5, 15.5, 11.5, 13, 17, 10),
+        r,
+        flare: 0.5,
+        stems: 1,
+        limbs: g.of(12, 9, 14, 11, 8, 12),
+        fork: 0.3,
+        snags: g.of(1, 2, 0, 1, 3, 0),
+        wide: g.of(5.8, 4.4, 6.8, 5.2, 3.8, 6),
+        top: g.of(20, 22, 18.4, 21, 23.4, 16.6),
+        low: g.of(16, 17.4, 14.6, 15.6, 18.6, 13),
+        blob: g.of(2.6, 2.5, 2.7, 2.5, 2.4, 2.6),
+        flat: 0.62,
+        lean: 0.035,
+        n: 44,
+        size: 1.7,
+        cell: CELLS.broad,
+        cols: C('#27563a', '#4f9048', '#a9cf6c'),
+        bloom: { n: g.of(0, 3, 0, 4, 0, 3), size: 0.7, cell: CELLS.puff, cols: C('#fff6ea', '#f7dfe2', '#ffffff') },
+        o: { core: 0.56 },
+      });
+      // Buttresses, like walls leaning on the trunk
+      for (let i = 0; i < fins; i++) {
+        const a = turn + (i / fins) * 6.283 + g.dice(-0.25, 0.25),
+          out = g.dice(1.5, 2.9),
+          up = g.dice(2, 4.4),
+          c = Math.cos(a),
+          s = Math.sin(a);
+        g.limb([c * r * 0.75, up, s * r * 0.75], [c * out, -0.12, s * out], 0.17, 0.12, bark, {
+          seg: 6,
+          n: g.q < 0.2 ? 1 : 3,
+          sag: -up * 0.2,
+          wob: 0.03,
+        });
+        if (g.q > 0.2)
+          g.limb([c * r * 0.7, up * 0.5, s * r * 0.7], [c * out * 0.7, -0.12, s * out * 0.7], 0.24, 0.2, bark, {
+            seg: 6,
+            n: 2,
+            sag: -up * 0.06,
+            wob: 0.02,
+          });
+      }
+    },
+  },
   fern: {
     bend: 0.25,
     make(g) {
@@ -1767,9 +1951,9 @@ class Plants {
       CARDS = lod.length - 1,
       now = performance.now(),
       tilt = [0.22, 0.2, 0.1][l] * (s.id === 'saguaro' ? 0.4 : 1),
-      range = [0.55, 0.55, 0.46][l],
+      range = [0.55, 0.55, 0][l],
       V = this.view,
-      keep = ([7, 12, 26][l] / T) ** 2;
+      keep = ((l < 2 ? [7, 12][l] : 20 + s.tall * 1.6) / T) ** 2;
     let c0 = 0,
       c1 = 0; // out of sight, and too far off to throw a shadow into view: not drawn
     for (let i = 0; i < N; i++) {
@@ -1781,7 +1965,9 @@ class Plants {
         was[i] = k + 1;
         if (!this.born.has(l * N + i)) show[i] = 0;
       }
-      show[i] += (size[i] - show[i]) * 0.3;
+      // Growth is eased. A new plant in an old one's place just starts small: only grass dies back in view
+      if (l && size[i] < show[i] - 0.02) show[i] = size[i];
+      else show[i] += (size[i] - show[i]) * 0.3;
       const d = (world.px(l, i) - cx) ** 2 + (world.py(l, i) - cy) ** 2;
       if (V && d > keep) {
         const a = toX(world.px(l, i)) - eye.x,
@@ -1817,8 +2003,13 @@ class Plants {
       }
       const j = n[o]++,
         a = hash(id, 2) * 6.2832,
-        z = up * (0.08 + 0.92 * Math.pow(show[i], 0.72)) * (1 - range / 2 + hash(id, 3) * range),
-        wide = 1 + (hash(id, 4) - 0.5) * 0.34,
+        // Trees differ most: many middling ones, a few real giants. Saplings are slender and fill out with age.
+        z =
+          up *
+          (l === 2
+            ? (0.03 + 0.97 * Math.pow(show[i], 0.85)) * (0.64 + 0.8 * hash(id, 3) ** 1.7)
+            : (0.08 + 0.92 * Math.pow(show[i], 0.72)) * (1 - range / 2 + hash(id, 3) * range)),
+        wide = (1 + (hash(id, 4) - 0.5) * 0.34) * (l === 2 ? 0.7 + 0.3 * Math.min(1, show[i] * 1.6) : 1),
         tall = z * (0.84 + hash(id, 5) * 0.34),
         c = Math.cos(a) * z,
         e = Math.sin(a) * z,

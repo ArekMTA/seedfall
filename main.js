@@ -368,13 +368,25 @@
         const o = world.sp[S.layer][i];
         if (o && !world.room(seed, i)) {
           t = o - 1 === seed ? `${SPECIES[o - 1].name} grows here` : `${SPECIES[o - 1].name} fills this spot`;
-          short(o - 1);
+          const g = world.stature(S.layer, i);
+          chips.push(['', g.word]);
+          if (g.held) chips.push(['poor', g.held]);
+          else short(o - 1);
         } else {
           t = `${S.name}: ${checkup(world, seed, i).word.toLowerCase()}`;
           short(seed);
         }
-      } else if (tool === 'clear') t = here.length ? here.join(', ') : 'Nothing growing here';
-      else if (tool in TERRA && world.cliff[i] > 0.5) t = 'Solid rock';
+      } else if (tool === 'clear') {
+        t = here.length ? here.join(', ') : 'Nothing growing here';
+        if (here.length) {
+          const g = world.stature(
+            [2, 1, 0].find((l) => world.sp[l][i]),
+            i,
+          );
+          chips.push(['', g.word]);
+          if (g.held) chips.push(['poor', g.held]);
+        }
+      } else if (tool in TERRA && world.cliff[i] > 0.5) t = 'Solid rock';
       else {
         const g = world.nature(i);
         t = `${g.what}, ${g.bank}`;
@@ -1891,7 +1903,11 @@
             w = ty + b,
             n = w * W + u;
           if (u < 0 || w < 0 || u >= W || w >= H || !world.sp[2][n] || world.size[2][n] < 0.3) continue;
-          push(toX(world.px(2, n)), toZ(world.py(2, n)), 0.7);
+          push(
+            toX(world.px(2, n)),
+            toZ(world.py(2, n)),
+            Math.max(0.35, SPECIES[world.sp[2][n] - 1].tall * 0.075 * world.size[2][n]) + 0.25,
+          );
         }
       for (let b = -1; b < 2; b++)
         for (let a = -1; a < 2; a++) {
