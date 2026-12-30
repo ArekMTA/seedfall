@@ -52,5 +52,5 @@ const SPELLS = [
     odds: (w) => (w.course.length ? 0.9 : 0),
   },
 ];
-const CALM = [55, 120]; // weeks between one spell and the next
+const CALM = [180, 420]; // seconds of play from one spell to the next, five minutes on average, however fast the years go by
 if (typeof module !== 'undefined') module.exports = { SPELLS, CALM };

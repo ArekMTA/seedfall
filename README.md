@@ -62,5 +62,5 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `graphs.js` draws them. To add a graph, add a line to `READINGS` and its value in `take`.
 
 ## Weather and arrival
-- `weather.js` lists the spells (`SPELLS`): how likely, how long, what they do to heat, damp and wind. `World.forecast` deals them out after the first rain; `Life.weather` and `Sky.update` show them.
+- `weather.js` lists the spells (`SPELLS`): how likely, how long, what they do to heat, damp and wind. `World.wait` brings one every five minutes of play on average (`CALM`), after the first rain; `World.forecast` runs it week by week; `Life.weather` and `Sky.update` show them.
 - `flight.js` is the opening: `cross` is space, `fall` is the landing. It plays for a planet nobody has landed on, never with reduced motion.

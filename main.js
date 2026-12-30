@@ -294,6 +294,13 @@
       } else if (!$('#card').hidden) card(true, true); // never describe the seed before
       label();
     }
+    // Choosing the tool already in hand opens and closes its panel
+    function pickTool(t) {
+      if (t !== tool || t === 'clear' || guide.on) return setTool(t);
+      notes.seen['t-' + (t === 'plant' ? SPECIES[seed].id : t)] = 1;
+      card($('#card').hidden);
+      sound.note($('#card').hidden ? 'close' : 'open');
+    }
     function setSeed(k, quietly) {
       seed = (k + SPECIES.length) % SPECIES.length;
       if (world.awake[seed] && seed !== inHand) {
@@ -604,6 +611,7 @@
       if (whole.week !== world.week || whole.world !== world)
         Object.assign(whole, { week: world.week, world, v: F.map((f) => f.reduce((a, b) => a + b, 0) / N) });
       const i = spot(),
+        air = world.air || SPELLS.find((s) => s.id === life.hold?.id), // named for as long as you can see it
         row = (name, [t, h, w]) =>
           `<span>${name}</span><b>${t.toFixed(0)} °C</b><b>${h.toFixed(0)}% humid</b><b>${w.toFixed(0)} m/s wind</b>`,
         text =
@@ -612,7 +620,7 @@
             F.map((f) => f[i]),
           ) +
           row('Planet', whole.v) +
-          (world.air ? `<em>${world.air.name}</em>` : '');
+          (air ? `<em>${air.name}</em>` : '');
       if (text !== climate.text) $('#climate').innerHTML = climate.text = text;
     }
     function status() {
@@ -1385,7 +1393,7 @@
       if (/^(Arrow|Space|Tab)/.test(k)) e.preventDefault();
       keys.add(k);
       if (e.repeat) return;
-      if (/^Digit[1-8]$/.test(k)) setTool(TOOLS[k[5] - 1][0]);
+      if (/^Digit[1-8]$/.test(k)) pickTool(TOOLS[k[5] - 1][0]);
       else if (k === 'Space') jump();
       else if (guide.on && k === 'Enter') guide.next();
       else if (guide.on && k === 'KeyK') guide.end();
@@ -1427,7 +1435,7 @@
       else if (d.sort)
         sortBy(d.sort, { ready: d.sort !== 'stage' }); // plants that help, the ones ready for this spot first
       else if (d.do) act[d.do]();
-      else if (d.t) setTool(d.t);
+      else if (d.t) pickTool(d.t);
       else if (d.v) setSpeed(+d.v);
       else if (d.l) setLayer(d.l);
       else if (d.k) {
@@ -2626,7 +2634,10 @@
       }
       const going = screen !== 'menu' && screen !== 'flight' && !reading() && $dream.hidden,
         g = green();
-      if (going) simulate(dt);
+      if (going) {
+        if (speed) world.wait(Math.min(real, 1));
+        simulate(dt);
+      }
       sky.brew += ((world.rained ? 1 : clamp(world.stats.cloud / RAIN.share) * 0.7) - sky.brew) * Math.min(1, dt * 0.3);
       if (prefs.nights === 'off' && (hour > 18.6 || hour < 6.6)) hour = 6.6;
       {

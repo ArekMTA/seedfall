@@ -238,8 +238,8 @@ class World {
     // and from then on the planet has weather. `rained` is the week that happened, `showers` counts the rains since.
     this.records = new Records();
     this.spell = null; // the weather passing through: { id, left } (see weather.js)
-    this.calm = 40; // weeks until the next one
     this.fate = rng(seed ^ 0x6e3d); // its own dice, so weather doesn't change where plants land
+    this.calm = mixed(CALM, this.fate()); // seconds until the next one
     this.births = this.deaths = 0; // plants, ever
     this.rained = this.showers = 0;
     this.brew = f();
@@ -424,17 +424,17 @@ class World {
   get air() {
     return this.spell ? SPELLS.find((s) => s.id === this.spell.id) : null;
   }
-  // Weather by chance, once there is weather at all
+  // A week of whatever weather is passing through
   forecast() {
-    if (!this.showers) return;
-    const r = this.fate;
-    if (this.spell) {
-      if (--this.spell.left <= 0) this.spell = null;
-      else this.pass(this.spell.id);
-      return;
-    }
-    if (--this.calm > 0) return;
-    const odds = SPELLS.map((s) => (s.id === this.lastSpell ? 0 : s.odds(this))); // never the same twice running
+    if (!this.spell) return;
+    if (--this.spell.left <= 0) this.spell = null;
+    else this.pass(this.spell.id);
+  }
+  // Weather comes by chance, once there is weather at all. It keeps the player's time, not the planet's, so `seconds` are real ones.
+  wait(seconds) {
+    if (!this.showers || (this.calm -= seconds) > 0) return;
+    const r = this.fate,
+      odds = SPELLS.map((s) => (s.id === this.lastSpell ? 0 : s.odds(this))); // never the same twice running
     let n = r() * odds.reduce((a, b) => a + b, 0),
       k = 0;
     while (k < SPELLS.length - 1 && (n -= odds[k]) > 0) k++;
@@ -1879,7 +1879,7 @@ class World {
       green: this.green,
       rec: this.records.save(),
       bl: [this.births, this.deaths],
-      wx: [this.spell, this.calm, this.lastSpell],
+      wx: [this.spell, Math.round(this.calm), this.lastSpell, 1], // the 1: calm is in seconds
       sd: this.seeds,
       rp: this.ripe.map((a) => q(a, 180)),
       dm: [0, 1, 2].map((l) => [b(this.dorm[l]), b(this.left[l])]),
@@ -1914,7 +1914,8 @@ class World {
     });
     Object.assign(w, { week: d.week, green: d.green, records: Records.load(d.rec, names) });
     [w.births, w.deaths] = d.bl || [0, 0];
-    [w.spell, w.calm, w.lastSpell] = d.wx || [null, 40];
+    [w.spell, w.calm, w.lastSpell] = d.wx || [null];
+    if (!d.wx?.[3]) w.calm = mixed(CALM, 0.5); // it used to be weeks
     w.fate = rng(d.seed + d.week * 3 + 1);
     if (d.sd) {
       d.sd.forEach((n, j) => (w.seeds[names[j] - 1] = n));

@@ -239,23 +239,32 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     assert(!dry.showers && !dry.spell, 'no weather before the first rain');
     const p = rainy(new World(seed)),
       seen = {};
-    let was = null,
-      worst = 0;
-    for (let t = 0; t < 160 * YEAR; t++) {
-      p.green = t < 80 * YEAR ? 0.05 : 0.5; // half the time a green planet
-      p.week++;
-      p.forecast();
-      if (p.spell && p.spell !== was) seen[p.spell.id] = (seen[p.spell.id] || 0) + 1;
-      was = p.spell;
-      worst = Math.max(worst, p.spell?.left || 0);
+    // Five minutes of play on average, whether a second is a week or a season
+    for (const weeks of [2, 13]) {
+      let was = null,
+        n = 0;
+      const hours = 60;
+      for (let t = 0; t < hours * 3600; t++) {
+        p.green = t < hours * 1800 ? 0.05 : 0.5; // half the time a green planet
+        p.wait(1);
+        if (p.spell && p.spell !== was) {
+          n++;
+          seen[p.spell.id] = (seen[p.spell.id] || 0) + 1;
+          assert(p.spell.left <= 9, 'none stays');
+        }
+        was = p.spell;
+        if (p.spell) p.spell.left -= weeks;
+        if (p.spell?.left <= 0) p.spell = null;
+        p.week += weeks;
+      }
+      const gap = (hours * 60) / n;
+      assert(gap > 4.6 && gap < 5.4, `weather every five minutes, not ${gap.toFixed(1)}`);
     }
     assert.equal(Object.keys(seen).length, SPELLS.length, 'every kind of weather comes: ' + JSON.stringify(seen));
-    assert(worst <= 9, 'and none stays');
     const under = (id, f) => {
       const [a, b] = [0, 1].map((on) => {
         const q = rainy(new World(seed));
         for (let t = 0; t < 30; t++) q.tick();
-        q.calm = 999;
         q.rain = q.forecast = () => {};
         q.forecast = World.prototype.forecast;
         if (on) q.begins(id);
@@ -271,7 +280,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     const q = rainy(new World(seed));
     q.begins('dust');
     assert.equal(World.load(JSON.parse(JSON.stringify(q.save()))).spell.id, 'dust', 'weather survives a save');
-    console.log('   weather in 160 years: ' + JSON.stringify(seen));
+    console.log('   weather in 120 hours of play: ' + JSON.stringify(seen));
   }
   // Records: they agree with the land, stay small, and come back from a save
   {
@@ -643,6 +652,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
         });
         if (pick >= 0) w.plant(pick, i);
       }
+    w.wait(1 / 1.6); // as at normal speed
     w.tick();
     if (t % 48 === 0) for (const k in w.stats.grown) if (w.stats.grown[k] > 2) ever.add(k);
     for (const k of w.woke.splice(0)) woke[SPECIES[k].id] = +(w.week / YEAR).toFixed(1);

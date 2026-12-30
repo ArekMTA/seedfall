@@ -138,10 +138,10 @@ class Life {
       return { veil, cloud, u, age: 99 };
     });
   }
-  /* A spell of weather eases in and out, and is seen for a while even when time runs fast. mood: how strong each kind is now, 0..1 */
+  /* A spell of weather eases in and out, and is seen for forty seconds even when time runs fast. mood: how strong each kind is now, 0..1 */
   weather(dt, eye, world, still) {
     const now = world.spell?.id;
-    if (now && world.spell !== this.last) this.hold = { id: now, t: 16 };
+    if (now && world.spell !== this.last) this.hold = { id: now, t: 40 };
     this.last = world.spell;
     if (this.hold && (this.hold.t -= dt) < 0) this.hold = null;
     const m = this.mood;
