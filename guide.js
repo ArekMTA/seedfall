@@ -83,7 +83,7 @@ const ARRIVES = [
   ['#acts [data-do=scan]', 5],
   ['#acts [data-do=about], #acts [data-do=rest]', 8],
   ['#season, #speeds, #climate', 7],
-  ['#mini', 8],
+  ['#mini, #trends', 8],
 ];
 class Guide {
   constructor(game) {

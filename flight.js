@@ -1,0 +1,267 @@
+/* Arriving: the lander crosses space to a dead planet, comes down on its engine and unpacks the camp. Plays once for each new planet.
+   On the title screen the ship drifts in space; Begin sends it down. `scene` is space, and the landing itself happens in the real world. */
+class Flight {
+  static LEG = [7.2, 8.6, 2.2]; // seconds: across space, down to the ground, unpacking
+  constructor(home, sky, out, fx) {
+    Object.assign(this, { home, sky, out, fx, stage: '', t: 0, drift: 0, power: 0 });
+    this.veil = document.querySelector('#veil');
+    this.a = new THREE.Vector3();
+    this.b = new THREE.Vector3();
+    this.q = new THREE.Quaternion();
+    this.turn = new THREE.Matrix3(); // how the planet is turned, for its shader
+    // The engine: a soft cone of light under the ship, seen in space and on the way down
+    this.flame = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.06, 1, 24, 1, true).translate(0, -0.5, 0),
+      airMaterial({
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uK: { value: 0 } },
+        vert: '',
+        fhead: 'uniform float uK;',
+        frag: 'float s=nz(vec2(vUv.x*2.,vUv.y*.5+uTime*2.2)).r;float y=vUv.y;c=vec4(mix(vec3(1.6,.55,.18),vec3(1.5,1.5,1.7),y*y),uK*y*(.35+.75*s));',
+      }),
+    );
+    this.flame.position.y = 0.66;
+    this.flame.renderOrder = 5;
+    this.flame.visible = false;
+    home.add(this.flame);
+  }
+  get on() {
+    return !!this.stage;
+  }
+  // Space is only built if it is needed
+  space() {
+    if (this.scene) return;
+    const scene = (this.scene = new THREE.Scene()),
+      shader = (o) =>
+        new THREE.ShaderMaterial({
+          uniforms: Object.assign({}, U, o.uniforms),
+          vertexShader:
+            o.vert ||
+            'varying vec3 vP,vN,vW;void main(){vP=position;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+          fragmentShader:
+            'varying vec3 vP,vN,vW;' +
+            GLSL +
+            (o.head || '') +
+            'void main(){vec4 c=vec4(0.,0.,0.,1.);' +
+            o.frag +
+            'gl_FragColor=c;}',
+          ...o.more,
+        }),
+      ball = (r, mat, n = 64) => {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(r, n, n / 2), mat);
+        scene.add(m);
+        return m;
+      };
+    this.stars = ball(
+      1700,
+      shader({
+        more: { side: THREE.BackSide, depthWrite: false },
+        frag: `vec3 d=normalize(vP);vec3 g=floor(d*150.),f=fract(d*150.)-.5;float h=fract(sin(dot(g,vec3(127.1,311.7,74.7)))*43758.5);
+float s=step(.9955,h)*smoothstep(.42,.0,length(f))*(.35+.65*fract(h*913.));float b=dot(d,normalize(vec3(.35,.8,.3)));float m=nz(d.xy*.33+d.z*.21).r,n=nz(d.zy*.8+d.x*.5).g;
+float band=exp(-b*b*16.)*(m*.7+n*.4);c.rgb=vec3(.010,.013,.032)+vec3(.09,.08,.16)*band*band+vec3(.10,.05,.05)*band*n*n+mix(vec3(1.,.86,.7),vec3(.8,.9,1.),fract(h*77.))*s*1.5;`,
+      }),
+      48,
+    );
+    this.stars.renderOrder = -2;
+    // The planet as you find it: dunes, dark rock, dry canyons, thin dust, and not one cloud
+    this.planet = ball(
+      420,
+      shader({
+        uniforms: { uM: { value: this.turn } },
+        head: `uniform mat3 uM;float n3(vec3 p,float s){vec3 a=abs(normalize(p));a*=a*a;a/=a.x+a.y+a.z;p*=s;return nz(p.yz).r*a.x+nz(p.xz+.37).r*a.y+nz(p.xy+.71).r*a.z;}
+float land(vec3 p){vec3 w=p+(n3(p,.0011)-.5)*150.;return n3(w,.0016)*.62+n3(w,.0052)*.26+n3(p,.017)*.12;}`,
+        frag: `vec3 V=normalize(cameraPosition-vW),N=normalize(vN),p=vP;float h=land(p),e=2.4;vec3 t=normalize(cross(vec3(0.,1.,0.),p)),u=normalize(cross(p,t));
+float hx=land(p+t*e*2.),hy=land(p+u*e*2.);N=normalize(N-(uM*t*(hx-h)+uM*u*(hy-h))*5.5);
+vec3 a=mix(vec3(.50,.23,.13),vec3(.83,.52,.30),smoothstep(.34,.56,h));a=mix(a,vec3(.94,.74,.50),smoothstep(.56,.70,h));a=mix(a,vec3(.27,.16,.15),smoothstep(.47,.36,n3(p,.0027))*.75);
+float k=abs(n3(p+h*60.,.0042)-.5);a*=mix(.55,1.,smoothstep(.0,.022,k));float pole=smoothstep(.80,.93,abs(p.y)/420.+(h-.5)*.35);a=mix(a,vec3(.93,.87,.80),pole*.8);
+float d=dot(N,uSunDir),g=dot(normalize(vN),uSunDir),lit=smoothstep(-.06,.9,d)*smoothstep(-.14,.12,g);c.rgb=a*(vec3(1.5,1.32,1.12)*lit*1.25+vec3(.016,.018,.035));
+float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)*smoothstep(-.2,.6,g)*1.15,clamp(f*.85+.05,0.,1.)*smoothstep(-.2,.3,g));`,
+      }),
+      128,
+    );
+    this.air = ball(
+      439,
+      shader({
+        more: { side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending },
+        frag: `vec3 V=normalize(cameraPosition-vW);float f=pow(clamp(dot(-normalize(vN),-V)*-1.,0.,1.)*3.1,2.2);c=vec4(vec3(1.,.55,.32)*smoothstep(-.35,.5,dot(normalize(vN),uSunDir))*min(f,1.)*.6,1.);`,
+      }),
+      96,
+    );
+    // The ringed neighbour you will see in the sky
+    this.neighbour = new THREE.Group();
+    const giant = new THREE.Mesh(
+        new THREE.SphereGeometry(62, 48, 32),
+        shader({
+          frag: 'float y=vP.y/62.+nz(vP.xy*.004).r*.06;vec3 a=mix(vec3(.80,.52,.42),vec3(.98,.84,.66),smoothstep(.3,.7,nz(vec2(.1,y*.5)).r));c.rgb=a*(smoothstep(-.1,.9,dot(normalize(vN),uSunDir))*.9+.01);',
+        }),
+      ),
+      ring = new THREE.Mesh(
+        new THREE.RingGeometry(84, 146, 96),
+        shader({
+          more: { side: THREE.DoubleSide, transparent: true, depthWrite: false },
+          frag: 'float r=(length(vP.xy)-84.)/62.;c=vec4(vec3(.95,.80,.66)*.6,(.25+.6*nz(vec2(r*.5,.2)).g)*smoothstep(0.,.06,r)*smoothstep(1.,.9,r)*smoothstep(.02,.05,abs(r-.62)));',
+        }),
+      );
+    ring.rotation.x = 1.25;
+    this.neighbour.add(giant, ring);
+    this.neighbour.rotation.z = 0.4;
+    this.neighbour.position.set(-900, 330, -1100);
+    scene.add(this.neighbour);
+  }
+  // Out among the stars, waiting for Begin
+  wait() {
+    this.space();
+    this.stage = 'space';
+    this.leaving = false;
+    this.t = 0;
+    this.veil.style.opacity = 0;
+    this.scene.add(this.home, this.sky.sun, this.sky.sun.target);
+    this.home.camp.visible = this.home.flag.visible = false;
+  }
+  go() {
+    this.leaving = true;
+    this.t = 0;
+  }
+  // Back to an ordinary planet, camp and all. Also how it is skipped.
+  end() {
+    if (!this.on) return;
+    const { home } = this;
+    this.out.add(home);
+    this.out.parent.add(this.sky.sun, this.sky.sun.target);
+    home.rotation.set(0, 0, 0);
+    home.position.set(0, 0, 0);
+    home.place();
+    home.camp.visible = home.flag.visible = true;
+    home.camp.scale.setScalar(1);
+    this.flame.visible = false;
+    this.veil.style.opacity = 0;
+    this.stage = '';
+    this.power = 0;
+  }
+  burn(k) {
+    this.power = k;
+    this.flame.visible = k > 0.02;
+    this.flame.material.uniforms.uK.value = Math.min(1, k * 1.2);
+    this.flame.scale.set(0.8 + k * 0.4, (0.9 + k * 2.6) * (1 + 0.05 * Math.sin(this.drift * 41)), 0.8 + k * 0.4);
+  }
+  // One frame of space
+  cross(dt, cam, tall) {
+    const { home, a, b, q } = this;
+    this.drift += dt;
+    if (this.leaving) this.t += dt;
+    const D = this.drift,
+      p = clamp(this.t / Flight.LEG[0]),
+      near = p * p * (1.6 - 0.6 * p),
+      over = smooth(0.52, 0.86, p), // turning its feet to the ground
+      sun = U.uSunDir.value.set(0.72, 0.42, 0.55).normalize();
+    // Light out here: hard sun, dark sky, a warm glow from the planet
+    U.uSunCol.value.setRGB(2.9, 2.6, 2.3);
+    U.uSkyCol.value.setRGB(0.1, 0.12, 0.2);
+    U.uBounce.value.setRGB(0.32, 0.17, 0.1).multiplyScalar(0.6 + near);
+    U.uZenith.value.setRGB(0.02, 0.03, 0.08);
+    U.uHorizon.value.setRGB(0.3, 0.17, 0.12);
+    U.uFogSun.value.setRGB(0.2, 0.15, 0.1);
+    U.uFogK.value = U.uCloudy.value = U.uStorm.value = 0;
+    U.uNight.value = 0.45;
+    U.uLampA.value.set(0, -99, 0, 0);
+    U.uLampB.value.set(0, -99, 0, 0);
+    const s = this.sky.sun;
+    s.target.position.set(0, 0, 0);
+    s.position.copy(sun).multiplyScalar(60);
+    s.target.updateMatrixWorld();
+    // The ship stays by the middle of space, and the planet comes to it
+    const to = a.set(tall ? -0.3 : -0.06, tall ? 0.24 : 0.06, -1).normalize(),
+      far = mix(1250, 505, near);
+    this.planet.position.copy(to).multiplyScalar(far);
+    this.air.position.copy(this.planet.position);
+    this.planet.rotation.set(0.25, 1.1 + D * 0.006, 0.12);
+    this.planet.updateMatrixWorld();
+    this.turn.setFromMatrix4(this.planet.matrixWorld);
+    b.copy(to).multiplyScalar(Math.cos(over * Math.PI));
+    b.x += 0.5 * (1 - over);
+    b.y += 0.55 * (1 - over) + Math.sin(over * Math.PI) * 1.2;
+    home.quaternion.setFromUnitVectors(Flight.UP, b.normalize());
+    home.quaternion.multiply(q.setFromAxisAngle(Flight.UP, 0.6 + D * 0.09));
+    home.position.set(0, Math.sin(D * 0.7) * 0.12, 0).addScaledVector(to, near * 7);
+    this.burn(this.leaving ? 0.35 + 0.5 * smooth(0, 0.2, p) * (1 - over) + over * 0.4 : 0.22);
+    // The camera hangs behind it and swings slowly round
+    const w = 0.42 + Math.sin(D * 0.08) * 0.07 - near * 0.36,
+      r = (tall ? 15 : 10.5) - near * 2.5;
+    cam.position.set(Math.sin(w) * r, 1.6 + Math.sin(D * 0.11) * 0.4 + p * 1.6, Math.cos(w) * r);
+    b.copy(home.position).multiplyScalar(0.8);
+    // On the title the ship keeps clear of the words
+    const aside = 1 - smooth(0, 0.35, p);
+    b.x -= (tall ? 0 : 2.9) * aside;
+    b.y += (tall ? -3.6 : 0.4) * aside + 1.2;
+    cam.lookAt(b);
+    cam.updateMatrixWorld();
+    this.stars.position.copy(cam.position);
+    this.veil.style.opacity = smooth(0.84, 0.99, p);
+    if (p < 1) return;
+    // Into the air
+    this.stage = 'down';
+    this.t = 0;
+    this.out.add(home);
+    this.out.parent.add(this.sky.sun, this.sky.sun.target);
+    home.rotation.set(0, 0, 0);
+    home.position.set(0, 0, 0);
+    home.place();
+    this.floor = home.position.y;
+  }
+  // One frame of the landing, in the real world. True when it is over.
+  fall(dt, cam, ground, tall) {
+    const { home, fx } = this,
+      [, down, unpack] = Flight.LEG;
+    this.drift += dt;
+    this.t += dt;
+    const D = this.drift,
+      p = clamp(this.t / down),
+      h = 58 * (1 - p) ** 2.3,
+      sway = Math.min(1, h / 20),
+      after = this.t - down;
+    home.position.set(
+      Math.sin(D * 0.9) * 0.5 * sway,
+      this.floor + h - (after > 0 ? Math.sin(clamp(after / 0.5) * Math.PI) * 0.09 : 0),
+      Math.cos(D * 0.7) * 0.4 * sway,
+    );
+    home.rotation.set(Math.sin(D * 0.8) * 0.035 * sway, 0, Math.cos(D * 0.9) * 0.04 * sway);
+    this.burn(after > 0 ? Math.max(0, 0.5 - after * 1.6) : 0.55 + 0.35 * smooth(0.5, 0.9, p));
+    // Dust runs outwards along the ground as it comes close
+    if (h < 9 && after < 0.25 && Math.random() < dt * 34) {
+      const a = Math.random() * 6.28,
+        x = Math.cos(a) * 1.4,
+        z = Math.sin(a) * 1.4,
+        v = 2.6 * (1 - h / 11);
+      fx.puff({
+        x,
+        y: ground.at(x, z) + 0.15,
+        z,
+        vx: Math.cos(a) * v,
+        vz: Math.sin(a) * v,
+        vy: 0.25,
+        drag: 0.9,
+        life: 1.8 + Math.random(),
+        z0: 0.4,
+        z1: 2,
+        r: 1.05,
+        gg: 0.74,
+        b: 0.5,
+        a: 0.2,
+      });
+    }
+    // The camp unfolds out of the ship
+    const u = clamp((after - 0.8) / 1.1);
+    home.camp.visible = home.flag.visible = u > 0;
+    home.camp.scale.setScalar(Math.max(0.01, 1 - (1 - u) ** 3 * Math.cos(u * 5)));
+    const w = 0.62 + p * 0.3,
+      r = (tall ? 19 : 15) - p * (tall ? 5 : 4.5),
+      x = Math.sin(w) * r,
+      z = Math.cos(w) * r;
+    cam.position.set(x, Math.max(ground.at(x, z) + 1.3, this.floor + 1.5), z);
+    cam.lookAt(home.position.x * 0.5, home.position.y + mix(0.6, 1.9, p), 0);
+    this.veil.style.opacity = 1 - smooth(0, 1.5, this.t);
+    return after > unpack;
+  }
+}
+Flight.UP = new THREE.Vector3(0, 1, 0);

@@ -82,7 +82,7 @@ void main(){
     scene.add(this.dome);
   }
   /* hour 0-24; life 0-1 clears the dust from the air; storm 0-1 is rain overhead */
-  update(dt, eye, hour, life, storm, shadowSize) {
+  update(dt, eye, hour, life, storm, shadowSize, mood = null, flash = 0) {
     this.life += (life - this.life) * Math.min(1, dt * 0.4);
     const h = (this.hour = (hour + 24) % 24);
     let i = 0;
@@ -122,10 +122,34 @@ void main(){
     U.uSunCol.value.copy(C(3)).multiplyScalar(mix(a[4], b[4], t) * (1 - storm * 0.72));
     U.uNight.value = night;
     U.uFogK.value = mix(1.25, 0.8, this.life);
+    if (mood) {
+      // Weather in the air. Haze closes in, but the shapes of the land stay readable.
+      const day = 1 - night * 0.8,
+        veil = (c, to, k) => c.value.lerp(this.tmp[0].copy(to).multiplyScalar(day), k);
+      for (const [k, to, thick, dim] of [
+        [mood.dust, Sky.dust, 4.2, 0.4],
+        [mood.mist, Sky.mist, 5, 0.32],
+        [mood.heat, Sky.heat, 0.5, -0.08],
+        [mood.soak, Sky.mist, 0.6, 0.35],
+        [mood.thunder, Sky.gloom, 0.6, 0.45],
+      ]) {
+        if (k < 0.01) continue;
+        U.uFogK.value += thick * k * k;
+        U.uSunCol.value.multiplyScalar(1 - dim * k);
+        veil(U.uFogCol, to, k * 0.7);
+        veil(U.uHorizon, to, k * 0.65);
+        veil(U.uZenith, to, k * 0.42);
+        veil(U.uFogSun, to, k * 0.4);
+      }
+      if (flash > 0) for (const c of [U.uSkyCol, U.uZenith, U.uHorizon, U.uFogCol]) c.value.lerp(Sky.flash, flash * 0.3);
+    }
     U.uLife.value = this.life;
     U.uStorm.value = storm;
     U.uCloudy.value = mix(0.35, 0.75, this.life) * mix(0.25, 1, this.brew) * (1 - night * 0.5);
-    this.uni.uCover.value = clamp(mix(-0.25, mix(0.3, 0.56, this.life), this.brew) + storm * 0.5);
+    this.uni.uCover.value = clamp(
+      mix(-0.25, mix(0.3, 0.56, this.life), this.brew) +
+        Math.max(storm, mood ? Math.max(mood.soak, mood.thunder) * 0.9 : 0) * 0.5,
+    );
     this.uni.uAurora.value = smooth(0.25, 0.8, this.life);
     // The sun swings low across the south, so shadows stay long. After dark the moon takes over.
     const moon = h < 5.2 || h > 19.9,
@@ -148,3 +172,8 @@ Sky.d1 = col('#b58f88');
 Sky.d2 = col('#f2b78f');
 Sky.d3 = col('#b79c98');
 Sky.g = col('#6f7a48');
+Sky.dust = col('#cf9a62');
+Sky.mist = col('#cfdad8');
+Sky.heat = col('#ffcf96');
+Sky.gloom = col('#66708a');
+Sky.flash = col('#dfe6ff');

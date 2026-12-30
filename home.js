@@ -150,6 +150,7 @@ function buildHome(scene, ground) {
       { x: c * 1.95, z: s * 1.95 },
     );
   }
+  const camp0 = G.i.length;
   // A striped awning on two poles, with a chair, a crate and a kettle in its shade
   {
     const n = 12,
@@ -320,6 +321,7 @@ function buildHome(scene, ground) {
       G.ball(p[0], p[1] - 0.075, p[2], 0.048, 0.062, 0.048, i % 4 === 1 ? lampC : k('#ff9d6b'), { kind: 5, seg: 8, ao: 1 });
     }
   }
+  const camp1 = G.i.length;
   // Radio mast and a wind streamer
   tube(
     [
@@ -343,9 +345,19 @@ function buildHome(scene, ground) {
       brass,
     );
   const mat = madeMaterial(),
-    body = new THREE.Mesh(G.done(), mat);
-  body.castShadow = body.receiveShadow = true;
-  home.add(body);
+    all = G.done(),
+    // The ship, and the camp it unpacks: one set of points, two lists of triangles
+    part = (list) => {
+      const g = new THREE.BufferGeometry();
+      for (const n in all.attributes) g.setAttribute(n, all.attributes[n]);
+      g.setIndex(list);
+      const m = new THREE.Mesh(g, mat);
+      m.castShadow = m.receiveShadow = true;
+      home.add(m);
+      return m;
+    };
+  part([...G.i.slice(0, camp0), ...G.i.slice(camp1)]);
+  home.camp = part(G.i.slice(camp0, camp1));
   // The seedling under glass, brought from another world
   const S = new PlantGeo(rng(2), 1);
   for (let i = 0; i < 7; i++)
@@ -384,6 +396,7 @@ function buildHome(scene, ground) {
   );
   flag.position.set(-0.62, 4.5, -0.6);
   home.add(flag);
+  home.flag = flag;
   scene.add(home);
   home.place = () => {
     home.position.y = ground.at(0, 0);

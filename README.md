@@ -60,3 +60,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 ## Graphs
 - `records.js` takes a reading every four weeks (`world.records`): each kind's number and biomass (`MASS`), and the `READINGS` of the land. It is saved with the planet, and thins itself out past 360 readings.
 - `graphs.js` draws them. To add a graph, add a line to `READINGS` and its value in `take`.
+
+## Weather and arrival
+- `weather.js` lists the spells (`SPELLS`): how likely, how long, what they do to heat, damp and wind. `World.forecast` deals them out after the first rain; `Life.weather` and `Sky.update` show them.
+- `flight.js` is the opening: `cross` is space, `fall` is the landing. It plays for a planet nobody has landed on, never with reduced motion.

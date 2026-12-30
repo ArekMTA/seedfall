@@ -232,6 +232,47 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     assert.equal(p.sp[0][50 * W + 50], 0);
   }
 
+  // Weather: none before the first rain, then every kind in turn, and it always passes
+  {
+    const dry = new World(seed);
+    for (let t = 0; t < 4 * YEAR; t++) dry.tick();
+    assert(!dry.showers && !dry.spell, 'no weather before the first rain');
+    const p = rainy(new World(seed)),
+      seen = {};
+    let was = null,
+      worst = 0;
+    for (let t = 0; t < 160 * YEAR; t++) {
+      p.green = t < 80 * YEAR ? 0.05 : 0.5; // half the time a green planet
+      p.week++;
+      p.forecast();
+      if (p.spell && p.spell !== was) seen[p.spell.id] = (seen[p.spell.id] || 0) + 1;
+      was = p.spell;
+      worst = Math.max(worst, p.spell?.left || 0);
+    }
+    assert.equal(Object.keys(seen).length, SPELLS.length, 'every kind of weather comes: ' + JSON.stringify(seen));
+    assert(worst <= 9, 'and none stays');
+    const under = (id, f) => {
+      const [a, b] = [0, 1].map((on) => {
+        const q = rainy(new World(seed));
+        for (let t = 0; t < 30; t++) q.tick();
+        q.calm = 999;
+        q.rain = q.forecast = () => {};
+        q.forecast = World.prototype.forecast;
+        if (on) q.begins(id);
+        for (let t = 0; t < 5; t++) q.tick();
+        return f(q);
+      });
+      return b - a;
+    };
+    assert(under('heat', (q) => avg(q.temp)) > 1, 'heatwaves are hot');
+    assert(under('soak', (q) => avg(q.water)) > 0.5, 'soft rain soaks in');
+    assert(under('thunder', (q) => avg(q.nitro)) > 0.05, 'lightning feeds the soil');
+    assert(under('mist', (q) => avg(q.hum)) > 0.5, 'mist is humid');
+    const q = rainy(new World(seed));
+    q.begins('dust');
+    assert.equal(World.load(JSON.parse(JSON.stringify(q.save()))).spell.id, 'dust', 'weather survives a save');
+    console.log('   weather in 160 years: ' + JSON.stringify(seen));
+  }
   // Records: they agree with the land, stay small, and come back from a save
   {
     const p = new World(seed);
@@ -429,7 +470,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
   const run = (force, planted, years = 15, hilly = false) => {
     const p = rainy(new World(seed, !hilly));
     p.grow = () => {};
-    if (force !== 'water') p.rain = () => {};
+    if (force !== 'water') p.rain = p.forecast = () => {};
     if (force === 'water') p.drift = () => {};
     if (force !== 'none')
       for (let n = 0; n < 6; n++) {

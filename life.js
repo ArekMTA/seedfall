@@ -74,6 +74,38 @@ class Life {
       'vec3 b=vec3(26.,15.,26.),p=around(s.xyz*b+uGo+vec3(0.,-uTime*(12.+s.w*3.),0.),b);vec3 dir=normalize(vec3(.10,-1.,.02)),sd=normalize(cross(dir,normalize(uEye-p)));w=vec4(p+dir*position.x*.5+sd*position.y*.0045,1.);float d=distance(p,uEye);vA=uK*.42*smoothstep(.5,2.,d)*smoothstep(13.,7.,d)*step(s.w,uK+.15);',
       { uK: { value: 0 }, uGo: { value: new THREE.Vector3() } },
     );
+    this.mood = Object.fromEntries(SPELLS.map((s) => [s.id, 0]));
+    this.flash = 0;
+    this.strike = 4;
+    // A fork of lightning, 60 m tall, seen from the front
+    {
+      const p = [];
+      const branch = (x, y, to, w) => {
+        while (y > to) {
+          const nx = x + (r() - 0.5) * 7,
+            ny = Math.max(to, y - 3 - r() * 4);
+          p.push(x - w, y, 0, x + w, y, 0, nx + w, ny, 0, x - w, y, 0, nx + w, ny, 0, nx - w, ny, 0);
+          if (w > 0.2 && r() < 0.22) branch(nx, ny, ny - 10 - r() * 10, w * 0.45);
+          x = nx;
+          y = ny;
+        }
+      };
+      branch(0, 62, -4, 0.32);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3));
+      this.bolt = new THREE.Mesh(
+        g,
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color(3, 3.2, 4),
+          side: THREE.DoubleSide,
+          transparent: true,
+          depthWrite: false,
+        }),
+      );
+      this.bolt.frustumCulled = this.bolt.visible = false;
+      this.bolt.renderOrder = 4;
+      scene.add(this.bolt);
+    }
     // Storms you can see coming: a slanting grey veil under a dark cloud base
     const cyl = new THREE.CylinderGeometry(1, 1, 1, 40, 8, true),
       disc = new THREE.PlaneGeometry(2, 2).rotateX(Math.PI / 2);
@@ -106,7 +138,38 @@ class Life {
       return { veil, cloud, u, age: 99 };
     });
   }
+  /* A spell of weather eases in and out, and is seen for a while even when time runs fast. mood: how strong each kind is now, 0..1 */
+  weather(dt, eye, world, still) {
+    const now = world.spell?.id;
+    if (now && world.spell !== this.last) this.hold = { id: now, t: 16 };
+    this.last = world.spell;
+    if (this.hold && (this.hold.t -= dt) < 0) this.hold = null;
+    const m = this.mood;
+    for (const s of SPELLS) m[s.id] += clamp((s.id === now || s.id === this.hold?.id) - m[s.id], -dt * 0.22, dt * 0.22);
+    // Lightning: one soft pulse at a time, well apart, and never when the device asks for less motion
+    this.flash = Math.max(0, this.flash - dt * 2.6);
+    this.bolt.visible = this.flash > 0.35;
+    if (m.thunder > 0.5 && (this.strike -= dt) < 0) {
+      this.strike = 5 + Math.random() * 8;
+      const d = 70 + Math.random() * 150,
+        a = Math.random() * 6.28;
+      this.thunder = { t: d / 130, far: d };
+      if (!still) {
+        this.flash = 1;
+        this.bolt.position.set(eye.x + Math.sin(a) * d, 0, eye.z + Math.cos(a) * d);
+        this.bolt.rotation.y = a;
+        this.bolt.scale.x = Math.random() < 0.5 ? 1 : -1;
+      }
+    }
+    if (this.thunder && (this.thunder.t -= dt) < 0) {
+      this.boom = this.thunder.far; // for the sound
+      this.thunder = null;
+    }
+  }
   clear() {
+    this.hold = this.last = this.thunder = null;
+    this.flash = 0;
+    for (const s of SPELLS) this.mood[s.id] = 0;
     this.here = this.bow = 0;
     U.uDamp.value = 0;
     for (const f of this.fx) f.age = 99;
@@ -120,12 +183,15 @@ class Life {
       Object.assign(f, { age: 0, x: toX(q.x), z: toZ(q.y), rad: q.rad * T });
     }
   }
-  update(dt, eye, world, still) {
+  // above: looking down from the map, where clouds would only hide the land
+  update(dt, eye, world, still, above) {
+    this.weather(dt, eye, world, still);
+    const m = this.mood;
     let here = 0;
     for (const f of this.fx) {
       f.age += dt;
       const a = clamp(f.age / 3) * clamp((19 - f.age) / 6);
-      f.veil.visible = f.cloud.visible = a > 0;
+      f.veil.visible = f.cloud.visible = a > 0 && !above;
       if (!a) continue;
       f.x += dt * 1.1;
       const d = Math.hypot(eye.x - f.x, eye.z - f.z),
@@ -138,6 +204,8 @@ class Life {
       f.cloud.scale.set(f.rad * 1.8, 1, f.rad * 1.8);
       f.cloud.position.set(f.x, 47, f.z);
     }
+    // Soft rain falls everywhere, and under a thunderstorm it is never quite dry
+    here = Math.max(here, m.soak * 0.42, m.thunder * 0.3);
     const was = this.here;
     this.here += (here - this.here) * Math.min(1, dt * 1.1);
     this.bow = clamp(this.bow + (this.here < was && this.here > 0.02 ? dt * 0.5 : -dt * 0.035));
@@ -145,16 +213,18 @@ class Life {
     const tx = clamp(toTX(eye.x) | 0, 0, W - 1),
       ty = clamp(toTY(eye.z) | 0, 0, H - 1),
       v = (this.wind = world.wind[ty * W + tx]),
-      bl = clamp((v - 3) / 7) * (1 - this.here) * (still ? 0 : 1);
+      bl = Math.max(clamp((v - 3) / 7), m.dust * 1.5) * (1 - this.here) * (still ? 0 : 1);
     const D = this.dust.material.uniforms;
     D.uK.value += (bl - D.uK.value) * Math.min(1, dt * 2);
     D.uGo.value.x += dt * v * 1.15;
     D.uGo.value.z += dt * v * 0.2;
-    this.dust.visible = D.uK.value > 0.02;
+    this.dust.visible = D.uK.value > 0.02 && !above;
     const R = this.rain.material.uniforms;
     R.uK.value = this.here;
     R.uGo.value.x += dt * v * 0.22;
-    this.rain.visible = this.here > 0.02;
+    this.rain.visible = this.here > 0.02 && !above;
+    this.motes.visible = !above;
+    if (above) this.bolt.visible = false;
   }
 }
 Life.px = { value: 900 };

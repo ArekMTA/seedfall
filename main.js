@@ -111,6 +111,7 @@
       move = { x: 0, y: 0 };
 
     const fx = new Effects(out);
+    const flight = new Flight(home, sky, out, fx);
     const beam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.012, 0.16, 1, 20, 1, true).translate(0, -0.5, 0).rotateX(Math.PI / 2),
       airMaterial({
@@ -609,7 +610,9 @@
           row(
             'Here',
             F.map((f) => f[i]),
-          ) + row('Planet', whole.v);
+          ) +
+          row('Planet', whole.v) +
+          (world.air ? `<em>${world.air.name}</em>` : '');
       if (text !== climate.text) $('#climate').innerHTML = climate.text = text;
     }
     function status() {
@@ -873,6 +876,23 @@
       save();
       show('menu');
     }
+    // A planet nobody has set foot on yet is reached by ship
+    const newArrival = () =>
+      !begun && !still && !world.week && !notes.landed && !notes.lesson && !Object.keys(notes.planted).length;
+    // Down on the ground: a tutorial if you are new, or a word on where to start
+    function settleIn() {
+      if (flight.on) {
+        flight.end();
+        dirty = true;
+        life.clear();
+      }
+      notes.landed = 1;
+      glide = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone() };
+      show('play');
+      if (notes.lesson) guide.begin(notes.lesson.step, notes.lesson.bare);
+      else if (newcomer()) guide.begin(0, true);
+      else setTimeout(hint, 2600);
+    }
     const mapAt = { x: 0, z: 0, k: 1 };
     function show(name) {
       const from = screen;
@@ -881,7 +901,7 @@
         else if (from === 'play' && name !== 'rest') sound.note('open');
       }
       screen = name;
-      for (const n of ['vault', 'map', 'menu', 'notes', 'graphs', 'rest']) $('#' + n).hidden = n !== name;
+      for (const n of ['vault', 'map', 'menu', 'notes', 'graphs', 'rest', 'flight']) $('#' + n).hidden = n !== name;
       document.body.classList.toggle('still', name !== 'play');
       document.body.classList.toggle('onmap', name === 'map');
       document.body.classList.toggle('title', !begun);
@@ -899,8 +919,8 @@
       cam.fov = baseFov();
       cam.near = name === 'map' ? 20 : 0.06;
       cam.updateProjectionMatrix();
-      if (name === 'play' || name === 'rest') {
-        if (!touch && name === 'play') lock();
+      if (name === 'play' || name === 'rest' || name === 'flight') {
+        if (!touch && name !== 'rest') lock();
         canvas.focus({ preventScroll: true });
       } else {
         wantLock = false;
@@ -914,6 +934,7 @@
         if (!narrow()) packets[seed].scrollIntoView({ block: 'center' }); // open where you left off
         $('#vault').scrollTop = 0;
       }
+      if (name === 'menu') newArrival() ? flight.on || flight.wait() : flight.end();
       if (name !== 'play' && name !== 'rest') {
         plants.view = null;
         view.yaw = 99;
@@ -1060,7 +1081,7 @@
     let hinted = false;
     document.addEventListener('pointerlockchange', () => {
       const on = document.pointerLockElement === canvas;
-      if (on && (screen !== 'play' || touch)) {
+      if (on && ((screen !== 'play' && screen !== 'flight') || touch)) {
         document.exitPointerLock();
         return;
       }
@@ -1299,6 +1320,7 @@
         sleep: () => sleep(),
         wake: () => wake(),
         close: () => show('play'),
+        skip: () => screen === 'flight' && settleIn(),
         take: () => {
           if (!world.awake[seed]) return;
           setSeed(seed, true);
@@ -1327,6 +1349,13 @@
         if (!e.repeat && $('#dream').classList.contains('dawn') && /^(Enter|Space|Escape)$/.test(k)) {
           e.preventDefault();
           wake();
+        }
+        return;
+      }
+      if (screen === 'flight') {
+        if (!e.repeat && /^(Space|Enter|Escape)$/.test(k)) {
+          e.preventDefault();
+          act.skip();
         }
         return;
       }
@@ -1424,19 +1453,19 @@
         const first = !begun;
         begun = true;
         sound.start();
-        if (first) glide = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone() };
-        show('play');
-        if (first) {
-          if (notes.lesson) guide.begin(notes.lesson.step, notes.lesson.bare);
-          else if (newcomer()) guide.begin(0, true);
-          else setTimeout(hint, 2600);
-        }
+        if (!first) show('play');
+        else if (flight.on) {
+          flight.go();
+          show('flight');
+        } else settleIn();
       } else if (b.id === 'learn') {
         if (guide.on) guide.end();
         else guide.begin();
         if (!begun) {
           begun = true;
           sound.start();
+          flight.end();
+          notes.landed = 1;
           glide = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone() };
         }
         show('play');
@@ -2326,6 +2355,16 @@
       return w.length > 3 ? `${w[0].name}, ${w[1].name} and ${w.length - 2} more` : listed(w.map((s) => s.name));
     }
     // The moment the desert has been working towards. Time slows to let you watch it.
+    // The first time each kind of weather comes, say what it does. After that its name beside the climate is enough.
+    let spellSeen = null;
+    function newWeather() {
+      spellSeen = world.spell;
+      const s = world.air;
+      if (!s || !$dream.hidden) return;
+      if (notes.seen['air-' + s.id]) return;
+      notes.seen['air-' + s.id] = 1;
+      toast(s.name, s.note, 7000);
+    }
     function firstRain() {
       if (speed > 1) setSpeed(1);
       toast('Rain', 'The first this planet has seen. The air you made can hold clouds now', 9000);
@@ -2359,6 +2398,7 @@
         ground.pools();
         life.catch(world);
         if (world.showers && !rainSeen) firstRain();
+        if (world.spell !== spellSeen) newWeather();
         rainSeen = world.showers > 0;
         if (!notes.seen.flood && world.stats.river > 0.3) {
           notes.seen.flood = 1;
@@ -2571,7 +2611,20 @@
       last = now;
       clock += dt;
       U.uTime.value = clock;
-      const going = screen !== 'menu' && !reading() && $dream.hidden,
+      if (flight.stage === 'space') {
+        flight.cross(dt, cam, innerWidth < innerHeight);
+        hand.root.visible = false;
+        shadowBox(7);
+        gl.shadowMap.needsUpdate = true;
+        if (flight.stage === 'space') {
+          sound.update(dt, { ...Sound.QUIET, slip: flight.leaving ? flight.power * 0.6 : 0, clock });
+          frames++;
+          post.last.uniforms.blurK.value = 0;
+          post.render(flight.scene, cam, U.uSunDir.value, 1);
+          return;
+        }
+      }
+      const going = screen !== 'menu' && screen !== 'flight' && !reading() && $dream.hidden,
         g = green();
       if (going) simulate(dt);
       sky.brew += ((world.rained ? 1 : clamp(world.stats.cloud / RAIN.share) * 0.7) - sky.brew) * Math.min(1, dt * 0.3);
@@ -2603,6 +2656,9 @@
             ring.z = 0;
           }
         }
+      } else if (screen === 'flight') {
+        hand.root.visible = false;
+        if (flight.fall(dt, cam, ground, innerWidth < innerHeight)) return settleIn();
       } else if (screen === 'menu' && !begun) {
         const a = 0.95 + (still ? 0 : Math.sin(clock * 0.035) * 0.55),
           up = smooth(0.04, 0.35, g),
@@ -2658,7 +2714,11 @@
       fillHopper();
       const E = cam.position;
       if (screen !== 'vault') ground.sortRocks(dt, E);
-      life.update(dt, E, world, still);
+      life.update(dt, E, world, still, screen === 'map');
+      if (life.boom) {
+        if (screen !== 'menu' && !reading()) sound.thunder(life.boom);
+        life.boom = 0;
+      }
       home.lamp(U.uLampA.value);
       hand.muzzle(tipV);
       U.uLampB.value.set(tipV.x, tipV.y + 0.1, tipV.z, screen === 'play' || screen === 'rest' ? U.uNight.value * 0.55 : 0);
@@ -2668,17 +2728,26 @@
         drawMap(dt, g);
       } else {
         if (screen !== 'menu' || begun) shadowBox(quality.reach);
-        sky.update(dt, E, screen === 'menu' && !begun ? (fresh ? 17.7 : hour) : hour, g, life.here, quality.reach * 2);
+        sky.update(
+          dt,
+          E,
+          screen === 'menu' && !begun ? (fresh ? 17.7 : hour) : hour,
+          g,
+          life.here,
+          quality.reach * 2,
+          life.mood,
+          life.flash,
+        );
         sky.uni.uBow.value = life.bow * (1 - life.here);
       }
       if (sound.x) {
         const i = spot(),
           v = life.wind;
         sound.update(dt, {
-          wind: screen === 'menu' ? v * 0.5 : v,
+          wind: (screen === 'menu' ? v * 0.5 : v) + life.mood.dust * 4,
           rain: life.here,
           leaves: clamp(world.shadeTree[i] / 70),
-          slip: slipping,
+          slip: Math.max(slipping, flight.power * 0.9),
           tool: now - dugAt < 130 ? 1 : 0,
           tone: work.tone || 500,
           pool: babble(),
@@ -2801,7 +2870,9 @@
         me.yaw = yaw = y;
         me.pitch = pitch = p;
       },
+      flight,
       skip() {
+        act.skip();
         glide = null;
       },
       refresh() {
@@ -2822,7 +2893,14 @@
     // Every shader is prepared together, on other threads where the browser can, before the first picture
     resize();
     gl.setRenderTarget(post.main);
-    const ready = gl.compileAsync(scene, cam).catch(() => {});
+    // The sun and the lander may be out in space for the opening: bring them down to be counted, then send them back
+    const away = flight.on;
+    flight.end();
+    let ready = gl.compileAsync(scene, cam).catch(() => {});
+    if (away) {
+      flight.wait();
+      ready = Promise.all([ready, gl.compileAsync(flight.scene, cam).catch(() => {})]);
+    }
     gl.setRenderTarget(null);
     const go = (t) => {
       if (go.done) return;

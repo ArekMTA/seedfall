@@ -1,5 +1,6 @@
 /* All sound is made here as you play: slow music that opens up as the land heals, weather, footsteps and tools. */
 class Sound {
+  static QUIET = { wind: 0, rain: 0, leaves: 0, slip: 0, tool: 0, tone: 500, pool: 0, life: 0, night: 0.6 };
   constructor() {
     this.vol = { music: 0.7, world: 0.8 };
     this.next = 0;
@@ -210,6 +211,13 @@ class Sound {
     this.env(g, t, 0.006, vol, len);
     s.connect(a).connect(g).connect(p).connect(this.world);
     s.start(t, Math.random() * 3, len + 0.1);
+  }
+  // Thunder rolls in low and long, softer from far away
+  thunder(far) {
+    const k = clamp(1.3 - far / 220, 0.25, 1);
+    this.hit(110, 0.5, 3.4, 0.5 * k, 'lowpass', rnd(0.6));
+    setTimeout(() => this.hit(170, 0.6, 2.2, 0.26 * k, 'lowpass', rnd(0.6)), 350 + far * 2);
+    setTimeout(() => this.hit(80, 0.5, 3, 0.3 * k, 'lowpass'), 1100 + far * 3);
   }
   step(kind, run, left) {
     const k = {

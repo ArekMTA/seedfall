@@ -1,0 +1,56 @@
+/* Spells of weather that come by chance once the planet has had its first rain. No DOM in here; the rules are in sim.js (`forecast`)
+   and the look of them is in life.js.
+   weeks: how long it lasts. odds: how likely now, given the planet w. warm: °C it pulls the ground towards. dry: how much faster
+   the ground dries. gust: wind. damp: humidity added each week. */
+const SPELLS = [
+  {
+    id: 'thunder',
+    name: 'Thunderstorm',
+    note: 'Heavy rain on the move. Each lightning strike feeds nitrogen to the soil',
+    weeks: [4, 6],
+    odds: (w) => 1 + Math.max(0, w.season),
+  },
+  {
+    id: 'soak',
+    name: 'Soft rain',
+    note: 'Light, steady rain everywhere. It soaks in instead of running off, so it is a good time to sow',
+    weeks: [6, 9],
+    dry: 0.7,
+    odds: (w) => 1 + Math.max(0, -w.season),
+  },
+  {
+    id: 'mist',
+    name: 'Mist',
+    note: 'The air is thick with water, and leaves and soil drink it in',
+    weeks: [6, 9],
+    dry: 0.55,
+    damp: 0.5,
+    odds: (w) => (w.green > 0.12 ? 1.2 - 0.6 * w.season : 0),
+  },
+  {
+    id: 'dust',
+    name: 'Dust storm',
+    note: 'Bare ground is on the move. Plants and walls hold it, and the greener your planet, the fewer of these come',
+    weeks: [4, 6],
+    gust: 1.4,
+    odds: (w) => Math.max(0, 1.6 - w.green * 3.2),
+  },
+  {
+    id: 'heat',
+    name: 'Heatwave',
+    note: 'The ground dries fast. Shade and organic matter help, and so does watering',
+    weeks: [6, 9],
+    warm: 7,
+    dry: 1.35,
+    odds: (w) => (w.season > 0.2 ? 1.5 : 0),
+  },
+  {
+    id: 'flood',
+    name: 'Flash flood',
+    note: 'It rained hard in the hills, and the water is coming down the riverbed',
+    weeks: [2, 3],
+    odds: (w) => (w.course.length ? 0.9 : 0),
+  },
+];
+const CALM = [55, 120]; // weeks between one spell and the next
+if (typeof module !== 'undefined') module.exports = { SPELLS, CALM };

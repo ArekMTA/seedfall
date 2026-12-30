@@ -1,7 +1,7 @@
 /* The ecosystem model. No drawing or DOM in here, so it can run headless (see test.js).
    One tick is one week. A year is 48 weeks. */
 if (typeof module !== 'undefined')
-  Object.assign(globalThis, require('./species.js'), require('./terrain.js'), require('./records.js'));
+  Object.assign(globalThis, require('./species.js'), require('./terrain.js'), require('./records.js'), require('./weather.js'));
 
 const W = 96,
   H = 64,
@@ -10,6 +10,7 @@ const W = 96,
 const FKEYS = FACTORS.map((f) => f.id); // order used by packed needs
 const SHADE = FKEYS.indexOf('shade'),
   WATER = FKEYS.indexOf('water');
+const mixed = ([a, b], t) => a + (b - a) * t;
 const SLOPE = 0.18; // the wind drifts this many tiles down for each tile across
 const DEW = 0.026,
   DEW_MAX = 0.37; // water the night air leaves on the ground each week, for each % of humidity, and the most it can leave
@@ -236,6 +237,9 @@ class World {
     // Rain has to be earned. `brew` is how close the air over each tile is to forming cloud, %. Once enough of the land is there it rains,
     // and from then on the planet has weather. `rained` is the week that happened, `showers` counts the rains since.
     this.records = new Records();
+    this.spell = null; // the weather passing through: { id, left } (see weather.js)
+    this.calm = 40; // weeks until the next one
+    this.fate = rng(seed ^ 0x6e3d); // its own dice, so weather doesn't change where plants land
     this.births = this.deaths = 0; // plants, ever
     this.rained = this.showers = 0;
     this.brew = f();
@@ -415,11 +419,60 @@ class World {
     this.week++;
     if (this.stale) this.shape();
     this.rain();
+    this.forecast();
+  }
+  get air() {
+    return this.spell ? SPELLS.find((s) => s.id === this.spell.id) : null;
+  }
+  // Weather by chance, once there is weather at all
+  forecast() {
+    if (!this.showers) return;
+    const r = this.fate;
+    if (this.spell) {
+      if (--this.spell.left <= 0) this.spell = null;
+      else this.pass(this.spell.id);
+      return;
+    }
+    if (--this.calm > 0) return;
+    const odds = SPELLS.map((s) => (s.id === this.lastSpell ? 0 : s.odds(this))); // never the same twice running
+    let n = r() * odds.reduce((a, b) => a + b, 0),
+      k = 0;
+    while (k < SPELLS.length - 1 && (n -= odds[k]) > 0) k++;
+    this.begins(SPELLS[k].id);
+  }
+  begins(id) {
+    const { weeks } = SPELLS.find((s) => s.id === id);
+    this.spell = { id, left: Math.round(mixed(weeks, this.fate())) };
+    this.lastSpell = id;
+    this.calm = Math.round(mixed(CALM, this.fate()));
+    if (id === 'flood') {
+      this.surge = 1.6;
+      this.table = Math.min(1, this.table + 0.05);
+    } else this.pass(id);
+  }
+  // A week of it
+  pass(id) {
+    const r = this.fate;
+    if (id === 'soak') {
+      for (let i = 0; i < N; i++) if (this.cliff[i] <= 0.5) this.wet[i] += 1.5 * (1 - this.rock[i] * 0.004);
+      this.table = Math.min(1, this.table + 0.004);
+    } else if (id === 'thunder') {
+      this.shower({ x: r() * W, y: r() * H, rad: 14 + r() * 10, amt: 9 + r() * 6, left: 3 });
+      for (let n = 0; n < 3; n++) {
+        const x = r() * W,
+          y = r() * H;
+        for (let b = Math.max(0, (y - 4) | 0); b < Math.min(H, y + 4); b++)
+          for (let a = Math.max(0, (x - 4) | 0); a < Math.min(W, x + 4); a++)
+            this.nitro[b * W + a] = Math.min(100, this.nitro[b * W + a] + 7 * Math.max(0, 1 - Math.hypot(a - x, b - y) / 4));
+      }
+    } else if (id === 'dust')
+      // Fine dust settles wherever plants or walls slow the wind
+      for (let i = 0; i < N; i++) if (this.wind[i] < 6 && this.silty[i] < 45 && this.cliff[i] < 0.4) this.silty[i] += 0.12;
   }
   // The month's erosion, in three parts
   erode() {
     const n = this.week % 4;
-    if (!n) this.drift(4);
+    if (!n) this.drift(4 * (this.air?.gust || 1) ** 2);
     else if (n === 1) {
       this.sync();
       this.creep();
@@ -469,6 +522,10 @@ class World {
     if (!this.showers++) this.records.note(this.week, 'The first rain');
     this.surge = Math.min(1.6, this.surge + 1);
     this.table = Math.min(1, this.table + 0.017);
+    this.shower(q);
+  }
+  // One storm lets go of its rain
+  shower(q) {
     this.storms.push(q);
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
@@ -1254,7 +1311,8 @@ class World {
   }
 
   blow() {
-    const { sp, size, wind, _t, lee } = this;
+    const { sp, size, wind, _t, lee } = this,
+      gust = this.air?.gust || 1;
 
     // Wind blows left to right and slightly down. Each plant casts shelter that fades downwind.
     _t.fill(0);
@@ -1279,7 +1337,7 @@ class World {
           if (k) block = 1 - (1 - block) * (1 - SPECIES[k - 1].gives.block * leaf(size[l][i]));
         }
         _t[i] = Math.max(up, 1 - (1 - up * 0.92) * (1 - block * 0.8));
-        wind[i] = (8.2 + this.vary[i] * 1.6) * (1 - _t[i] * 0.92) * lee[i];
+        wind[i] = (8.2 + this.vary[i] * 1.6) * (1 - _t[i] * 0.92) * lee[i] * gust;
       }
   }
 
@@ -1291,7 +1349,8 @@ class World {
 
     // Water, air, soil
     const baseHum = 12 + this.green * 9,
-      hot = 1 + this.season * 0.3;
+      { warm = 0, dry = 1, damp = 0 } = this.air || {},
+      hot = (1 + this.season * 0.3) * dry;
     let green = 0;
     for (let y = 0; y < H; y++)
       for (let x = W - 1; x >= 0; x--) {
@@ -1339,9 +1398,13 @@ class World {
           side = (hum[y ? i - W : i] + hum[y < H - 1 ? i + W : i]) / 2;
         const mix = Math.min(1, 0.35 + wind[i] / 12),
           air = hum[i] * (1 - 0.6 * mix) + (up * 0.35 + side * 0.25) * mix; // still air stays put
-        hum[i] = Math.min(92, air + (baseHum - air) * 0.05 * (0.4 + wind[i] / 8) + 1.05 * drink * wetness + water[i] * 0.003);
+        hum[i] = Math.min(
+          92,
+          air + (baseHum - air) * 0.05 * (0.4 + wind[i] / 8) + 1.05 * drink * wetness + water[i] * 0.003 + damp,
+        );
         temp[i] +=
           (37.5 +
+            warm * (1 - 0.6 * sh) +
             this.vary[i] * 5 -
             8.5 * sh -
             1.5 * cover -
@@ -1816,6 +1879,7 @@ class World {
       green: this.green,
       rec: this.records.save(),
       bl: [this.births, this.deaths],
+      wx: [this.spell, this.calm, this.lastSpell],
       sd: this.seeds,
       rp: this.ripe.map((a) => q(a, 180)),
       dm: [0, 1, 2].map((l) => [b(this.dorm[l]), b(this.left[l])]),
@@ -1850,6 +1914,8 @@ class World {
     });
     Object.assign(w, { week: d.week, green: d.green, records: Records.load(d.rec, names) });
     [w.births, w.deaths] = d.bl || [0, 0];
+    [w.spell, w.calm, w.lastSpell] = d.wx || [null, 40];
+    w.fate = rng(d.seed + d.week * 3 + 1);
     if (d.sd) {
       d.sd.forEach((n, j) => (w.seeds[names[j] - 1] = n));
       d.rp.forEach((a, l) => u(a, w.ripe[l], 180));
