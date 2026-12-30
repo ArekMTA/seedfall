@@ -1,0 +1,2371 @@
+/* The player, the tools, the interface and the game loop. */
+{
+  const $ = (s) => document.querySelector(s),
+    $$ = (s) => [...document.querySelectorAll(s)];
+  function start(saved) {
+    // A planet handed over by the page itself comes first, then the one saved here
+    const data = saved?.w ? saved : Store.read(KEY);
+    let world = Store.open(data);
+    if (!world && data) Store.setAside();
+    const fresh = !world,
+      unread = fresh && !!data;
+    world ||= new World();
+    const prefs = {
+      controls: 'auto',
+      quality: 'auto',
+      fps: 'auto',
+      nights: 'on',
+      music: 0.7,
+      sound: 0.8,
+      look: 1,
+      ...Store.read(PREFS),
+    };
+    const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+    // Scene
+    const canvas = $('#view'),
+      gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      save();
+      setTimeout(() => location.reload(), 1200);
+    });
+    gl.debug.checkShaderErrors = location.hash === '#debug'; // checking makes the page wait for every shader
+    gl.shadowMap.enabled = true;
+    gl.shadowMap.type = THREE.PCFSoftShadowMap;
+    gl.shadowMap.autoUpdate = false;
+    gl.info.autoReset = true;
+    gl.toneMapping = THREE.NoToneMapping;
+    const scene = new THREE.Scene(),
+      out = new THREE.Group(),
+      cam = new THREE.PerspectiveCamera(68, 1, 0.06, 1900);
+    cam.rotation.order = 'YXZ';
+    scene.add(cam, out);
+    const windPx = new Uint8Array(N),
+      windTex = dataTex(windPx, W, H, { format: THREE.RedFormat });
+    U.uWind.value = windTex;
+    const post = new Post(gl),
+      sky = new Sky(scene),
+      ground = new Ground(out),
+      plants = new Plants(out),
+      stones = new Walls(out, ground),
+      home = buildHome(out, ground),
+      creepers = new Creepers(out),
+      life = new Life(out),
+      hand = new Hand(cam),
+      sound = new Sound();
+    sound.vol = { music: prefs.music, world: prefs.sound };
+    ground.use(world);
+    stones.build(world, ground);
+    home.place();
+    plants.settle(world);
+    creepers.use(world, ground);
+
+    // Player and state
+    const me = Object.assign({ x: 5.5, z: 14, y: 0, vy: 0, yaw: 0.34, pitch: -0.06, step: 0 }, data && data.me);
+    me.vy = 0;
+    let yaw = me.yaw,
+      pitch = me.pitch;
+    let tool = 'plant',
+      seed = clamp(data?.seed ?? 2, 0, SPECIES.length - 1) | 0,
+      inHand = world.awake[seed] ? seed : 2, // the last seed taken that was awake
+      before = 2, // and the one before it
+      size = 1,
+      layer = 'land',
+      lastScan = 'fit',
+      speed = 1,
+      sort = 'stage',
+      order = SPECIES.map((s, k) => k),
+      screen = 'menu',
+      begun = false,
+      using = false,
+      aim = null,
+      plantedAt = '',
+      goalSeen = world.goal,
+      owed = 0,
+      hour = data?.hour ?? 16.6;
+    let notes = { found: {}, seen: {}, finds: {}, fresh: {}, ...(data?.notes || {}) },
+      can = data?.can ?? 1,
+      touch = false,
+      quality = QUALITY.high,
+      dirty = true,
+      relief = false,
+      glide = null,
+      quiet = false,
+      sat = 0;
+    const keys = new Set(),
+      move = { x: 0, y: 0 };
+
+    const fx = new Effects(out);
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.16, 1, 20, 1, true).translate(0, -0.5, 0).rotateX(Math.PI / 2),
+      airMaterial({
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uTone: { value: col('#ffd9a0') } },
+        vert: '',
+        fhead: 'uniform vec3 uTone;',
+        frag: 'float s=nz(vec2(vUv.x*.6,vUv.y*.4-uTime*.9)).r;c=vec4(uTone,(.10+.5*s*s)*smoothstep(0.,.25,vUv.y)*.55);',
+      }),
+    );
+    beam.visible = false;
+    beam.frustumCulled = false;
+    beam.renderOrder = 5;
+    out.add(beam);
+    const minimap = new MiniMap($('#mini canvas'));
+    const studio = new Studio(scene, plants, sky, gl);
+    const shadowBox = (r) => studio.shadowBox(r);
+    const stageOn = (on, k = -1) => {
+      out.visible = !on;
+      hand.root.visible &&= !on;
+      studio.show(on, k);
+    };
+    const photo = (k) => studio.photo(k);
+    // One portrait per frame, soon after landing
+    function takePhoto() {
+      const was = out.visible,
+        hv = hand.root.visible;
+      stageOn(true);
+      studio.shoot();
+      stageOn(!was, screen === 'vault' ? seed : -1);
+      hand.root.visible = hv;
+      shadowBox(quality.reach);
+      gl.shadowMap.needsUpdate = true;
+      U.uScan.value = layer === 'land' ? 0 : 1;
+    }
+
+    // Interface
+    $('#tools').innerHTML = TOOLS.map(
+      ([t, n, p], i) =>
+        `<button data-t="${t}" aria-label="${n}"><kbd>${i + 1}</kbd><span class="face">${p ? I(p) : ''}</span><span>${n}</span></button>`,
+    ).join('');
+    $('#acts').innerHTML = ACTS.map(([t, n, k]) => `<button data-do="${t}"><span>${n}</span><kbd>${k}</kbd></button>`).join('');
+    $('#speeds').innerHTML = SPEEDS.map(([v, n, p]) => `<button data-v="${v}" aria-label="${n}">${I(p)}</button>`).join('');
+    $('#layers').innerHTML = [['land', 'Land'], ['fit', 'Seed fit'], ...LAYERS.map((l) => [l.id, l.name])]
+      .map(([i, n]) => `<button data-l="${i}">${n}</button>`)
+      .join('');
+    $('#sorts').innerHTML = SORTS.map(([i, n]) => `<button data-sort="${i}">${n}</button>`).join('');
+    const packets = SPECIES.map((s, k) => {
+      const b = document.createElement('button');
+      b.className = 'seed';
+      b.dataset.k = k;
+      b.append(photo(k));
+      b.insertAdjacentHTML('beforeend', `<span>${s.name}</span><u hidden><i></i></u><em></em>`);
+      return b;
+    });
+    const press = (sel, key, val) =>
+      $$(sel).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[key]) === String(val)));
+    const said = [];
+    const toast = (t, sub = '', long = 4200) => {
+        if (said.some((q) => q.t === t)) return;
+        if (said.length > 3) said.splice(1, 1); // old news
+        said.push({ t, sub, long });
+        if (said.length === 1) speak();
+      },
+      speak = () => {
+        const q = said[0];
+        if (!q) return;
+        const e = $('#toast');
+        e.textContent = q.t;
+        if (q.sub) {
+          const s = document.createElement('small');
+          s.textContent = q.sub;
+          e.append(s);
+        }
+        e.classList.add('on');
+        setTimeout(() => {
+          e.classList.remove('on');
+          setTimeout(() => {
+            said.shift();
+            speak();
+          }, 900);
+        }, q.long);
+      };
+    const bullets = (a) => `<ul>${a.map((c) => `<li>${c}</li>`).join('')}</ul>`,
+      target = () => (aim ? aim.i : spot()),
+      amount = (n, v) => (n.id === 'wind' ? v.toFixed(1) : v.toFixed(0)) + n.factor.unit;
+    // A seed that is still asleep: what the planet has to become first
+    function asleep(k) {
+      const s = SPECIES[k],
+        c = waiting(world, k),
+        place = (n) => (n ? `${n} ${n === 1 ? 'tile has' : 'tiles have'} it` : 'nowhere yet'),
+        v = (n) => (n.factor.id === 'wind' ? n.aim.toFixed(1) : n.aim.toFixed(0)) + n.factor.unit;
+      return (
+        `<p class="note">${s.note}</p><p class="verdict asleep">Still asleep</p>` +
+        `<p>It wakes when ${ROOM} tiles anywhere on the planet suit it. Now: ${c.tiles}.</p><div class="gives one"><div><i style="width:${clamp(c.tiles / ROOM) * 100}%"></i></div></div>` +
+        (c.short.length
+          ? `<ul class="lacks">${c.short.map((n) => `<li class="poor"><b>Needs ${n.want}</b> <span>${v(n)} or ${n.side === 'low' ? 'more' : 'less'}, ${place(n.tiles)}</span><p>${n.fix}</p>${n.helps ? `<button data-sort="${n.helps}">Show plants that help</button>` : ''}</li>`).join('')}</ul>`
+          : `<p class="fine">Everything it needs exists somewhere, but not yet all in the same place.</p>`) +
+        (c.met.length ? `<p class="fine">Ready for it: ${c.met.map((n) => n.factor.name.toLowerCase()).join(', ')}</p>` : '') +
+        `<h4>What it does for the land</h4>${gives(s)}<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p>`
+      );
+    }
+    const gives = (s) =>
+      `<div class="gives">${effects(s)
+        .map((e) => `<span>${e.name}</span><div><i style="width:${Math.max(6, e.level * 100)}%"></i></div>`)
+        .join('')}</div>${costs(s)
+        .map((t) => `<p class="fine">${t}</p>`)
+        .join('')}`;
+    function overview(k, i, full) {
+      const s = SPECIES[k],
+        c = checkup(world, k, i);
+      return (
+        `<p class="note">${s.note}</p><p class="verdict ${c.state}">${world.wall[i] ? 'A wall stands here' : c.word}</p>` +
+        (c.missing.length
+          ? `<ul class="lacks">${c.missing.map((n) => `<li class="${n.state}"><b>${n.wrong}</b> <span>${amount(n, n.v)}, wants ${amount(n, n.aim)} or ${n.side === 'low' ? 'more' : 'less'}</span>${full ? `<p>${n.fix}</p>${n.helps ? `<button data-sort="${n.helps}">Show plants that help</button>` : ''}` : ''}</li>`).join('')}</ul>`
+          : '') +
+        (c.good.length ? `<p class="fine">Fine here: ${c.good.map((n) => n.factor.name.toLowerCase()).join(', ')}</p>` : '') +
+        `<h4>What it does for the land</h4>${gives(s)}` +
+        `<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p>` +
+        (full ? `<h4>The ground here</h4>${mixBar(world.rock[i], world.soil[i])}` : '')
+      );
+    }
+    const prefsSave = () => Store.write(PREFS, prefs);
+    function card(on, linger) {
+      const e = $('#card'),
+        S = SPECIES[seed],
+        X1 = tool === 'wall' ? WALL : TERRA[tool];
+      clearTimeout(card.t);
+      e.hidden = !on;
+      $('#goal').style.display = on && innerHeight < 700 ? 'none' : '';
+      if (!on) return;
+      e.innerHTML =
+        `<header><h2>${X1 ? X1.name : S.name}</h2><button data-do="about">Close</button></header>` +
+        (X1
+          ? `<p class="note">${X1.note}</p>${bullets(X1.does)}${X1.care ? `<h4>Good to know</h4><p>${X1.care}</p>` : ''}`
+          : overview(seed, target()));
+      e.scrollTop = 0;
+      if (linger) card.t = setTimeout(() => card(false), 13000);
+    }
+    function setTool(t, quietly) {
+      const same = tool === t;
+      tool = t;
+      press('#tools button', 't', t);
+      hand.tone.set(TONES[t]);
+      beam.material.uniforms.uTone.value.set(TONES[t]);
+      hand.load(
+        t === 'plant' ? { geometry: plants.kinds[seed].lod[1].geometry, material: plants.kinds[seed].lod[0].material } : null,
+      );
+      aim = null;
+      if (!quietly) {
+        if (!same || t === 'plant')
+          sound.note(
+            'pick',
+            TOOLS.findIndex((x) => x[0] === t),
+          );
+        if (t === 'clear') card(false);
+        else if (!notes.seen['t-' + (t === 'plant' ? SPECIES[seed].id : t)]) {
+          notes.seen['t-' + (t === 'plant' ? SPECIES[seed].id : t)] = 1;
+          card(true, true);
+        } else if (!$('#card').hidden) card(true);
+      } else if (!$('#card').hidden) card(true, true); // never describe the seed before
+      label();
+    }
+    function setSeed(k, quietly) {
+      seed = (k + SPECIES.length) % SPECIES.length;
+      if (world.awake[seed] && seed !== inHand) {
+        before = inHand;
+        inHand = seed;
+      }
+      press('.seed', 'k', seed);
+      setTool('plant', quietly);
+      if (layer === 'fit') dirty = true;
+      const f = $('#tools [data-t=plant] .face');
+      f.replaceChildren(photo(seed));
+      legend();
+    }
+    function setLayer(l) {
+      layer = l;
+      if (l !== 'land') lastScan = l;
+      press('#layers button', 'l', l);
+      dirty = true;
+      at.paint = 0;
+      legend();
+      label();
+    }
+    function setSpeed(v) {
+      speed = v;
+      press('#speeds button', 'v', v);
+    }
+    function label() {
+      $('#acts [data-do=size] span').textContent = tool in TERRA ? DIGS[size][1] : SIZES[size][1];
+      const fresh = Object.keys(notes.fresh).length;
+      $('#acts [data-do=vault]').toggleAttribute('data-new', fresh > 0);
+      $('#acts [data-do=scan]').setAttribute('aria-pressed', layer !== 'land');
+      $('#tools [data-t=plant]').lastChild.textContent = SPECIES[seed].name;
+    }
+    function legend() {
+      const e = $('#legend');
+      e.hidden = layer === 'land';
+      if (e.hidden) return;
+      const L =
+        layer === 'fit'
+          ? { name: SPECIES[seed].name + ' fit', ramp: FIT_RAMP, low: 'Would die', high: 'Would thrive' }
+          : LAYERS.find((l) => l.id === layer);
+      e.children[0].textContent = L.mid ? `${L.name}, ${L.mid} between` : L.name;
+      e.children[1].style.background = `linear-gradient(90deg,${L.ramp})`;
+      e.children[2].textContent = L.low;
+      e.children[3].textContent = L.high;
+    }
+    const lay = () => {
+      const h = ground.rise(aim.x, aim.z) - world.elev0[aim.i];
+      return Math.abs(h) < 0.1 ? 'Level' : `${Math.abs(h).toFixed(2)} m ${h < 0 ? 'deep' : 'high'}`;
+    };
+    function readout() {
+      const e = $('#tag'),
+        chips = [];
+      let bar = '';
+      if (!aim) {
+        if (readout.was) e.textContent = readout.was = '';
+        return;
+      }
+      const i = aim.i,
+        here = [2, 1, 0].filter((l) => world.sp[l][i]).map((l) => SPECIES[world.sp[l][i] - 1].name),
+        S = SPECIES[seed],
+        most = innerWidth < 560 ? 2 : 3;
+      const short = (k) => {
+        const m = checkup(world, k, i).missing;
+        m.slice(0, most).forEach((n) => chips.push([n.state, 'Needs ' + n.want]));
+        if (m.length > most) chips.push(['', `${m.length - most} more`]);
+      };
+      let t;
+      if (world.wall[i]) t = tool === 'plant' ? 'Stone wall. Nothing grows on it' : 'Stone wall';
+      else if (tool === 'wall') t = `Wall, ${aim.tiles.length * T} m long`;
+      else if (tool === 'plant' && world.cliff[i] > 0.5) t = 'Bare rock. Nothing can root here';
+      else if (tool === 'plant') {
+        const o = world.sp[S.layer][i];
+        if (o && !world.room(seed, i)) {
+          t = o - 1 === seed ? `${SPECIES[o - 1].name} grows here` : `${SPECIES[o - 1].name} fills this spot`;
+          short(o - 1);
+        } else {
+          t = `${S.name}: ${checkup(world, seed, i).word.toLowerCase()}`;
+          short(seed);
+        }
+      } else if (tool === 'clear') t = here.length ? here.join(', ') : 'Nothing growing here';
+      else if (tool in TERRA && world.cliff[i] > 0.5) t = 'Solid rock';
+      else {
+        const g = world.nature(i);
+        t = `${g.what}, ${g.bank}`;
+        bar = mixBar(world.rock[i], world.soil[i]);
+        if (tool === 'water') {
+          const h = world.wet[i];
+          chips.push(
+            ['', `Ground ${h < 13 ? 'dry' : h < 24 ? 'damp' : h < 78 ? 'wet' : 'soaked'}`],
+            [can < 0.15 ? 'poor' : '', can <= 0 ? 'Can empty' : `Can ${Math.ceil(can * 100)}%`],
+          );
+        } else
+          chips.push(
+            ['', lay()],
+            [
+              tool === 'raise' && world.load < 0.05 ? 'poor' : '',
+              world.load < 0.05 ? 'Hopper empty' : `Hopper ${world.load.toFixed(1)} m³`,
+            ],
+          );
+        if (world.pool[i] > 7) chips.push(['', 'Under water']);
+      }
+      if (tool === 'wall') chips.push(['', `Wind here ${world.wind[i].toFixed(1)} m/s`]);
+      if (layer === 'mix') bar = mixBar(world.rock[i], world.soil[i]);
+      else if (layer !== 'land' && layer !== 'fit') {
+        const L = LAYERS.find((l) => l.id === layer);
+        chips.unshift(['', `${L.name} ${world[layer][i].toFixed(layer === 'wind' || layer === 'high' ? 1 : 0)}${L.unit}`]);
+      }
+      const html = `<b>${t}</b>${bar}${chips.length ? `<span class="row">${chips.map(([c, w]) => `<i class="${c}">${w}</i>`).join('')}</span>` : ''}`;
+      if (html !== readout.was) e.innerHTML = readout.was = html;
+    }
+    function vaultCard() {
+      const s = SPECIES[seed],
+        i = target();
+      if (notes.fresh[s.id]) {
+        delete notes.fresh[s.id];
+        if (world.awake[seed]) packets[seed].querySelector('em').textContent = 'Awake';
+        label();
+      }
+      if (!world.awake[seed]) {
+        $('#seed').innerHTML = `<h2>${s.name}</h2><p class="fine">${STAGES[s.stage]}</p>${asleep(seed)}`;
+        $('#seed').scrollTop = 0;
+        $('#pick span').innerHTML = `<b>${s.name}</b>Still asleep`;
+        $('#pick').classList.add('no');
+        return;
+      }
+      $('#pick').classList.remove('no');
+      let c = 0;
+      for (let n = 0; n < N; n += 3) c += world.fit(seed, n) > 0.5;
+      const pc = ((c * 3) / N) * 100;
+      $('#seed').innerHTML =
+        `<h2>${s.name}</h2><p class="fine">${STAGES[s.stage]}. Suits ${pc && pc < 1 ? 'less than 1' : Math.round(pc)}% of the planet right now</p>${overview(seed, i, true)}<details><summary>Every condition in detail</summary>` +
+        Object.entries({ ...s.needs, ...s.young })
+          .map(([id, r]) => {
+            const n = FKEYS.indexOf(id),
+              f = FACTORS[n],
+              v = world.value(n, i, s),
+              p = (x) => clamp((x - f.min) / (f.max - f.min)) * 100,
+              band = (a, b, c) => `<u class="${c}" style="left:${p(a)}%;right:${100 - p(b)}%"></u>`;
+            return `<div class="need${v < r[1] || v > r[2] ? ' bad' : ''}"><span>${f.name}</span><div>${band(r[0], r[3], '')}${band(r[1], r[2], 'ok')}<s style="left:${p(v)}%"></s></div><span>${v.toFixed(id === 'wind' ? 1 : 0)}${f.unit}</span></div>`;
+          })
+          .join('') +
+        '</details><button class="big" data-do="take">Take these seeds</button>';
+      $('#seed').scrollTop = 0;
+      {
+        const c = checkup(world, seed, i);
+        $('#pick span').innerHTML = `<b>${s.name}</b>${c.word}`;
+      }
+    }
+    // The seed photographs, grouped and sorted. The mouse wheel steps through seeds in this same order.
+    function trays() {
+      const i = target(),
+        all = SPECIES.map((s, k) => k),
+        eff = EFFECTS.find((e) => e.id === sort),
+        C1 = SPECIES.map((s, k) => checkup(world, k, i));
+      let groups;
+      if (sort === 'stage') groups = STAGES.map((t, n) => [t, all.filter((k) => SPECIES[k].stage === n)]);
+      else if (sort === 'ready') {
+        all.sort(
+          (a, b) => C1[b].q - C1[a].q || C1[a].missing.length - C1[b].missing.length || SPECIES[b].stage - SPECIES[a].stage,
+        );
+        groups = [
+          ['Ready to plant here', 'ok'],
+          ['Would live, but short of something', 'poor'],
+          ['Would die here', 'bad'],
+        ].map(([t, s]) => [t, all.filter((k) => world.awake[k] && C1[k].state === s)]);
+        groups.push(['Still asleep', all.filter((k) => !world.awake[k])]);
+      } else {
+        const g = (k) => SPECIES[k].gives[sort],
+          does = (k) => effects(SPECIES[k]).some((e) => e.id === sort);
+        all.sort((a, b) => g(b) - g(a));
+        groups = [
+          [`${eff.name}, strongest first`, all.filter(does)],
+          ['Little or no effect', all.filter((k) => !does(k))],
+        ];
+      }
+      order = groups.flatMap((g) => g[1]).filter((k) => world.awake[k]);
+      press('#sorts button', 'sort', sort);
+      $('#where').textContent =
+        `${order.length} of ${SPECIES.length} seeds awake. The rest wake as the planet becomes able to hold them. Checked against ${aim ? 'the spot you aimed at' : 'where you stand'}.`;
+      $('#trays').replaceChildren(
+        ...groups
+          .filter((g) => g[1].length)
+          .map(([t, ks]) => {
+            const d = document.createElement('div');
+            d.className = 'tray';
+            d.innerHTML = `<h3>${t}</h3><div></div>`;
+            d.lastChild.append(
+              ...ks.map((k) => {
+                const b = packets[k],
+                  c = C1[k],
+                  u = b.querySelector('u');
+                u.hidden = !eff;
+                u.firstChild.style.width = (eff ? clamp(SPECIES[k].gives[sort] / eff.max) : 0) * 100 + '%';
+                b.dataset.state = !world.awake[k] ? 'asleep' : notes.fresh[SPECIES[k].id] ? 'new' : c.state;
+                b.querySelector('em').textContent = !world.awake[k]
+                  ? 'Asleep'
+                  : notes.fresh[SPECIES[k].id]
+                    ? 'Just woke'
+                    : c.missing.length
+                      ? `Needs ${c.missing[0].want}`
+                      : 'Ready here';
+                return b;
+              }),
+            );
+            return d;
+          }),
+      );
+    }
+    const season = () => NAMES[Math.floor(((world.week % YEAR) / YEAR + 0.125) * 4) % 4],
+      year = (w) => ((w / YEAR) | 0) + 1;
+    function status() {
+      const s = world.stats,
+        G = GOALS[world.goal],
+        e = $('#goal');
+      $('#date').textContent = `${season()}, year ${year(world.week)}`;
+      {
+        const day = hour > 5.4 && hour < 19.5,
+          t = day ? (hour - 5.4) / 14.1 : ((hour > 12 ? hour - 24 : hour) + 4.5) / 9.9,
+          a = Math.PI * (1 - clamp(t)),
+          o = $('#orb');
+        o.setAttribute('cx', 24 + Math.cos(a) * 19);
+        o.setAttribute('cy', 33 - Math.sin(a) * 19);
+        o.style.fill = day ? 'var(--sun)' : '#cfe0ff';
+      }
+      if (G) {
+        const [a, b] = world.progress(),
+          n = (v) => (G.unit ? (v < 10 ? v.toFixed(1).replace('.0', '') : v.toFixed(0)) : v);
+        e.querySelector('h2').textContent = G.text;
+        e.querySelector('i').style.width = clamp(a / b) * 100 + '%';
+        e.querySelector('p').textContent = `${G.hint} So far: ${n(a)}${G.unit}.`;
+      } else {
+        e.querySelector('h2').textContent = 'This world is alive';
+        e.querySelector('i').style.width = '100%';
+        e.querySelector('p').textContent = 'Every goal is met. Wander, rest, and see how far the green will spread.';
+      }
+      if (world.goal > goalSeen) {
+        toast(
+          GOALS[world.goal - 1].text.replace(
+            /^(Make|Bring|Turn|Raise|Hold|Grow|Establish|Shelter)/,
+            (m) =>
+              ({
+                Make: 'You made',
+                Bring: 'You brought',
+                Turn: 'You turned',
+                Raise: 'You raised',
+                Hold: 'You held',
+                Grow: 'You grew',
+                Establish: 'You established',
+                Shelter: 'You sheltered',
+              })[m],
+          ),
+          G ? 'Next: ' + G.text.toLowerCase() : 'Every goal is met. This world is alive again.',
+          6000,
+        );
+        sound.note('goal');
+        hint();
+      }
+      goalSeen = world.goal;
+      // First times, written down in the field notes
+      SPECIES.forEach((p) => {
+        if (!notes.found[p.id] && s.grown[p.id] > 0) {
+          notes.found[p.id] = world.week;
+          if (status.ready) {
+            toast(`${p.name} has taken hold`, `${Object.keys(notes.found).length} of ${SPECIES.length} kinds`);
+            sound.note('found');
+          }
+        }
+      });
+      const g = green();
+      for (const [id, on, t, sub] of [
+        ['carpet', s.rich > 0.02, 'Grass is spreading on its own', 'It follows rich, damp soil'],
+        [
+          'lichen',
+          s.walls > 0.002 || world.lichen.some((v) => v > 45),
+          'Lichen is spreading on the rocks',
+          'The air is humid enough now. It comes by itself',
+        ],
+        ['moss', s.walls > 0.03, 'Moss is climbing the cliffs', 'Ferns and hanging plants follow it'],
+        ['blue', g > 0.4, 'The dust is clearing from the sky', ''],
+      ])
+        if (on && !notes.seen[id]) {
+          notes.seen[id] = 1;
+          if (status.ready) {
+            toast(t, sub);
+            sound.note('found');
+          }
+        }
+      status.ready = true;
+      if (screen === 'map')
+        $('#stages').innerHTML = STAGES.map((t, n) => `<span>${t} ${Math.round(s.cover[n] * 100)}%</span>`).join('');
+    }
+    const hint = () => {
+        $('#goal').classList.add('open');
+        clearTimeout(hint.t);
+        hint.t = setTimeout(() => $('#goal').classList.remove('open'), 16000);
+      },
+      green = () => Math.max(world.green, world.stats.any * 0.8);
+    function journal() {
+      const n = Object.keys(notes.found).length,
+        y = year(world.week);
+      $('#story').textContent = !n
+        ? 'Nothing grows here yet. Saltbush, wheat and living crust can stand the bare sand. Everything else is waiting for them to go first.'
+        : `Year ${y}. ${n} of ${SPECIES.length} kinds of plant have taken hold, and ${Math.round(world.stats.any * 100)}% of the land is green.`;
+      $('#goals').replaceChildren(
+        ...GOALS.map((g, i) => {
+          const li = document.createElement('li');
+          li.className = i < world.goal ? 'done' : i === world.goal ? 'now' : '';
+          li.textContent = g.text;
+          return li;
+        }),
+      );
+      $('#found').replaceChildren(
+        ...SPECIES.map((s, k) => {
+          const d = document.createElement('div'),
+            w = notes.found[s.id];
+          d.className = w === undefined ? 'no' : '';
+          d.append(photo(k), s.name);
+          const m = document.createElement('small');
+          m.textContent = w === undefined ? 'Not yet' : `Since year ${year(w)}`;
+          d.append(m);
+          return d;
+        }),
+      );
+      const shelf = (id, list, first, got, no, yes) =>
+        $(id).replaceChildren(
+          ...list.map((s, k) => {
+            const d = document.createElement('div'),
+              w = got[s.id],
+              m = document.createElement('small');
+            d.className = w === undefined ? 'no' : '';
+            m.textContent = w === undefined ? no(s) : yes(s, w);
+            d.append(photo(first + k), w === undefined && id === '#finds' ? 'Not found yet' : s.name, m);
+            return d;
+          }),
+        );
+      shelf(
+        '#finds',
+        FINDS,
+        SPECIES.length,
+        notes.finds,
+        () => 'Somewhere under the sand',
+        (s, n) => s.note + (n > 1 ? ` You have ${n}.` : ''),
+      );
+    }
+
+    // Screens
+    let wantLock = false;
+    // Puts another planet under your feet
+    function land(w, d) {
+      world = w;
+      goalSeen = world.goal;
+      rainSeen = world.showers > 0;
+      begun = false;
+      status.ready = false;
+      notes = { found: {}, seen: {}, finds: {}, fresh: {}, ...d?.notes };
+      can = d?.can ?? 1;
+      hour = d?.hour ?? 16.6;
+      sky.life = green();
+      sky.brew = world.rained ? 1 : 0;
+      owed = 0;
+      aim = null;
+      said.length = Math.min(said.length, 1);
+      fx.clear();
+      life.clear();
+      Object.assign(me, { x: 5.5, z: 14, y: 0, vy: 0, gx: 0, gz: 0, yaw: 0.34, pitch: -0.06 }, d?.me);
+      ground.use(world);
+      me.y = me.eye = ground.at(me.x, me.z);
+      stones.build(world, ground);
+      home.place();
+      dirty = true;
+      plants.settle(world);
+      plants.all(world, ground, me, quality);
+      creepers.use(world, ground);
+      save();
+      show('menu');
+    }
+    const mapAt = { x: 0, z: 0, k: 1 };
+    function show(name) {
+      const from = screen;
+      if (from !== name && begun) {
+        if (name === 'play') sound.note('close');
+        else if (from === 'play' && name !== 'rest') sound.note('open');
+      }
+      screen = name;
+      for (const n of ['vault', 'map', 'menu', 'notes', 'rest']) $('#' + n).hidden = n !== name;
+      document.body.classList.toggle('still', name !== 'play');
+      document.body.classList.toggle('onmap', name === 'map');
+      document.body.classList.toggle('title', !begun);
+      using = false;
+      keys.clear();
+      move.x = move.y = 0;
+      cam.clearViewOffset();
+      sky.sun.shadow.normalBias = 0.05;
+      beam.visible = false;
+      stageOn(name === 'vault', name === 'vault' ? seed : -1);
+      shadowBox(quality.reach);
+      gl.shadowMap.needsUpdate = true;
+      ground.grass.visible = name !== 'map' && ground.lush !== false;
+      U.uFlat.value = name === 'map' ? 1 : 0;
+      cam.fov = baseFov();
+      cam.near = name === 'map' ? 20 : 0.06;
+      cam.updateProjectionMatrix();
+      if (name === 'play' || name === 'rest') {
+        if (!touch && name === 'play') lock();
+        canvas.focus({ preventScroll: true });
+      } else {
+        wantLock = false;
+        if (document.pointerLockElement) document.exitPointerLock();
+      }
+      if (name !== 'vault' && !world.awake[seed]) setSeed(world.awake[inHand] ? inHand : 2, true); // you can look at a sleeping seed, not carry it
+      if (name === 'vault') {
+        trays();
+        press('.seed', 'k', seed);
+        vaultCard();
+        if (!narrow()) packets[seed].scrollIntoView({ block: 'center' }); // open where you left off
+        $('#vault').scrollTop = 0;
+      }
+      if (name !== 'play' && name !== 'rest') {
+        plants.view = null;
+        view.yaw = 99;
+        if (name !== 'vault' && name !== 'map') plants.all(world, ground, me, quality);
+      }
+      if (name === 'map') {
+        Object.assign(mapAt, { x: 0, z: 0, k: 1 });
+        plants.all(world, ground, { x: 0, z: 0 }, { near: [0, 0, 0], mid: [0, 0, 40], far: [999, 999, 999] });
+        status();
+      } else if (from === 'map') plants.all(world, ground, me, quality);
+      if (name === 'notes') {
+        journal();
+        $('#notes').scrollTop = 0;
+      }
+      if (name === 'rest') sat = 0;
+      if (name === 'menu') {
+        $('#blurb').textContent = !begun
+          ? world.week
+            ? `Year ${year(world.week)}. Your planet has been waiting for you.`
+            : 'A dead desert planet, a small ship, and one of every seed you could need. Nothing here is in a hurry.'
+          : `${season()}, year ${year(world.week)}. Time waits while you are here.`;
+        const last = Store.read(Store.LAST);
+        $('#last').hidden = !last;
+        if (last) $('#last').textContent = `Back to last planet, year ${year(last.w.week)}`;
+        $('#go').textContent = !begun && !world.week ? 'Begin' : 'Carry on';
+        panel('');
+        settings();
+      }
+    }
+    // Sleep at any hour. Ten weeks go by while you do, and in the morning you hear what became of them.
+    function sleep() {
+      const e = $('#dream');
+      if (!e.hidden) return;
+      e.hidden = false;
+      e.className = '';
+      void e.offsetWidth;
+      e.classList.add('on');
+      const count = () =>
+          SPECIES.map((s, k) => {
+            const l = s.layer,
+              a = world.sp[l];
+            let n = 0;
+            for (let i = 0; i < N; i++) n += a[i] === k + 1;
+            return n;
+          }),
+        was = count(),
+        any = world.stats.any,
+        goal = world.goal,
+        showers = world.showers;
+      let left = 10;
+      const night = () => {
+        for (let n = 0; n < 2 && left; n++, left--) {
+          world.tick();
+        }
+        if (left) return setTimeout(night, 30);
+        world.measure();
+        hour = 6.7;
+        owed = 0;
+        const now = count(),
+          grew = now.map((n, k) => n - was[k]),
+          up = grew.reduce((a, b) => a + Math.max(0, b), 0),
+          best = grew.indexOf(Math.max(...grew)),
+          lines = [];
+        if (up > 0)
+          lines.push(
+            up === 1
+              ? 'One new plant came up.'
+              : `${up} new plants came up${grew[best] > 1 ? `, most of them ${SPECIES[best].name}` : ''}.`,
+          );
+        const wet = world.showers - showers;
+        rainSeen = world.showers > 0;
+        if (wet && !showers) lines.push('In the night it rained, for the first time ever.');
+        else if (wet) lines.push(wet < 3 ? `It rained ${wet > 1 ? 'twice' : 'once'}.` : `It rained ${wet} times.`);
+        const da = Math.round((world.stats.any - any) * 1000) / 10;
+        if (da >= 0.1) lines.push(`${da}% more of the land is green.`);
+        else if (da <= -0.5) lines.push(`Some plants didn't make it. ${-da}% less of the land is green.`);
+        const woke = wakened();
+        if (woke) lines.push(`In the vault, ${woke} woke up.`);
+        if (world.goal > goal) lines.push('And something you were working towards has happened.');
+        if (!lines.length) lines.push('The desert kept still. Wind, sand and a good many stars.');
+        e.querySelector('h1').textContent = 'Morning';
+        e.querySelector('ul').replaceChildren(
+          ...lines.map((t) => {
+            const li = document.createElement('li');
+            li.textContent = t;
+            return li;
+          }),
+        );
+        dirty = relief = true;
+        ground.pools();
+        plants.settle(world);
+        plants.all(world, ground, me, quality);
+        sky.life = green();
+        setTimeout(() => {
+          e.classList.add('dawn');
+          sound.note('found');
+          e.querySelector('button').focus({ preventScroll: true });
+        }, 500);
+        save();
+      };
+      setTimeout(night, still ? 50 : 1200);
+    }
+    function wake() {
+      const e = $('#dream');
+      if (!e.classList.contains('dawn')) return;
+      show('play');
+      e.classList.remove('on');
+      setTimeout(
+        () => {
+          e.hidden = true;
+          e.className = '';
+        },
+        still ? 0 : 1100,
+      );
+    }
+    const panel = (p) => {
+      for (const [n, b] of [
+        ['settings', '#b-set'],
+        ['keys', '#b-keys'],
+      ]) {
+        $('#' + n).hidden = n !== p;
+        $(b).setAttribute('aria-expanded', n === p);
+      }
+    };
+    function settings() {
+      for (const k of ['controls', 'quality', 'fps', 'nights']) press(`#s-${k} button`, 's', prefs[k]);
+      for (const k of ['music', 'sound', 'look']) $('#s-' + k).value = prefs[k];
+      $('#keys').innerHTML = HELP[touch ? 'touch' : 'keys'].map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('');
+    }
+    function lock() {
+      wantLock = true;
+      try {
+        const p = canvas.requestPointerLock();
+        p?.catch?.(() => {});
+      } catch (e) {}
+    }
+    let hinted = false;
+    document.addEventListener('pointerlockchange', () => {
+      const on = document.pointerLockElement === canvas;
+      if (on && (screen !== 'play' || touch)) {
+        document.exitPointerLock();
+        return;
+      }
+      document.body.classList.toggle('locked', on);
+      if (!on && wantLock && screen === 'play' && !touch) show('menu');
+      if (on) hinted = true;
+    });
+    document.addEventListener('pointerlockerror', () => {
+      wantLock = false;
+      if (!hinted) {
+        hinted = true;
+        toast('Hold the right mouse button and drag to look around');
+      }
+    });
+
+    // Keyboard and mouse, or touch. Auto starts from the device and follows whatever is used last.
+    const setTouch = (on) => {
+        if (touch === on && document.body.dataset.set) return;
+        touch = on;
+        document.body.dataset.set = 1;
+        document.body.classList.toggle('touch', on);
+        if (on && document.pointerLockElement) {
+          wantLock = false;
+          document.exitPointerLock();
+        }
+        rest0();
+        applyQuality();
+        label();
+        if (screen === 'menu') settings();
+      },
+      autoTouch = () => prefs.controls === 'touch' || (prefs.controls === 'auto' && matchMedia('(pointer:coarse)').matches);
+    addEventListener(
+      'pointerdown',
+      (e) => {
+        if (prefs.controls === 'auto') setTouch(e.pointerType === 'touch');
+      },
+      true,
+    );
+    // What Auto settled on last time, so it doesn't have to find out again on every visit
+    let scale = prefs.found?.scale || 1,
+      level = prefs.found?.level || null;
+    const baseFov = () => (screen === 'map' ? 30 : screen === 'vault' ? 28 : innerWidth < innerHeight ? 80 : 68);
+    function applyQuality(q = prefs.quality === 'auto' ? level || (touch ? 'medium' : 'high') : prefs.quality) {
+      level = q;
+      quality = QUALITY[q];
+      const s = sky.sun.shadow;
+      sky.sun.castShadow = true;
+      if (s.mapSize.x !== quality.shadow) {
+        s.mapSize.set(quality.shadow, quality.shadow);
+        s.map?.dispose();
+        s.map = null;
+      }
+      shadowBox(quality.reach);
+      gl.shadowMap.needsUpdate = true;
+      ground.uni.uFine.value = quality.fine;
+      U.uSoft.value = quality.soft;
+      ground.grass.geometry.instanceCount = quality.grass;
+      ground.grassMat.uniforms.uReach.value = quality.greach;
+      post.rayOn = quality.rays;
+      life.motes.geometry.setDrawRange(0, quality.motes);
+      plants.all(world, ground, me, quality);
+      resize();
+    }
+    function resize() {
+      const w = innerWidth,
+        h = innerHeight,
+        k = Math.min(devicePixelRatio || 1, quality.px) * scale;
+      gl.setPixelRatio(k);
+      gl.setSize(w, h, false);
+      post.size(canvas.width, canvas.height, quality.samples);
+      cam.aspect = w / h;
+      cam.fov = baseFov();
+      cam.updateProjectionMatrix();
+      Life.px.value = canvas.height / Math.tan((cam.fov * Math.PI) / 360);
+      rest0();
+      label();
+    }
+    addEventListener('resize', resize);
+    const turn = (dx, dy, k) => {
+        me.yaw -= dx * k * prefs.look;
+        me.pitch = clamp(me.pitch - dy * k * prefs.look, -1.5, 1.45);
+      },
+      stick = $('#stick'),
+      nub = $('#stick i'),
+      fingers = new Map();
+    function rest0() {
+      stick.style.left = '88px';
+      stick.style.top = innerHeight - (innerHeight <= 480 ? 138 : innerWidth <= 860 ? 236 : 170) + 'px';
+      nub.style.transform = '';
+    }
+    $('#touch').addEventListener('pointerdown', (e) => {
+      if (screen === 'rest') return show('play');
+      if (quiet) return hush(false);
+      if (screen !== 'play') return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const walk = e.clientX < innerWidth * 0.42 && ![...fingers.values()].some((f) => f.walk);
+      fingers.set(e.pointerId, { walk, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY });
+      if (walk) {
+        stick.style.left = e.clientX + 'px';
+        stick.style.top = e.clientY + 'px';
+      }
+    });
+    $('#touch').addEventListener('pointermove', (e) => {
+      const f = fingers.get(e.pointerId);
+      if (!f) return;
+      if (f.walk) {
+        let x = e.clientX - f.ox,
+          y = e.clientY - f.oy;
+        const l = Math.hypot(x, y),
+          m = 50;
+        if (l > m) {
+          x *= m / l;
+          y *= m / l;
+        }
+        nub.style.transform = `translate(${x}px,${y}px)`;
+        move.x = Math.abs(x) < 6 ? 0 : x / m;
+        move.y = Math.abs(y) < 6 ? 0 : y / m;
+      } else {
+        turn(e.clientX - f.x, e.clientY - f.y, 0.0052);
+        f.x = e.clientX;
+        f.y = e.clientY;
+      }
+    });
+    const lift = (e) => {
+      const f = fingers.get(e.pointerId);
+      fingers.delete(e.pointerId);
+      if (f?.walk) {
+        move.x = move.y = 0;
+        rest0();
+      }
+    };
+    for (const t of ['pointerup', 'pointercancel']) $('#touch').addEventListener(t, lift);
+    {
+      const b = $('#use');
+      let p = null;
+      b.addEventListener('pointerdown', (e) => {
+        b.setPointerCapture(e.pointerId);
+        p = [e.clientX, e.clientY];
+        press1();
+      });
+      b.addEventListener('pointermove', (e) => {
+        if (!p) return;
+        turn(e.clientX - p[0], e.clientY - p[1], 0.0052);
+        p = [e.clientX, e.clientY];
+      });
+      for (const t of ['pointerup', 'pointercancel'])
+        b.addEventListener(t, () => {
+          p = null;
+          using = false;
+        });
+    }
+    $('#jump').addEventListener('pointerdown', () => jump());
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+    let drag = false;
+    const hush = (on) => {
+      quiet = on;
+      document.body.classList.toggle('quiet', on);
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      if (screen === 'rest') return show('play');
+      if (screen !== 'play' || e.pointerType === 'touch') return;
+      if (e.button === 2) {
+        drag = true;
+        return;
+      }
+      if (e.button) return;
+      if (document.pointerLockElement !== canvas) lock();
+      press1();
+    });
+    addEventListener('pointerup', (e) => {
+      if (e.pointerType !== 'touch') {
+        using = false;
+        drag = false;
+      }
+    });
+    addEventListener('mousemove', (e) => {
+      if (screen === 'play' && (document.pointerLockElement === canvas || drag))
+        turn(clamp(e.movementX, -200, 200), clamp(e.movementY, -200, 200), 0.0021);
+    });
+    addEventListener(
+      'wheel',
+      (e) => {
+        if (screen === 'play' && Math.abs(e.deltaY) > 3 && performance.now() - (setSeed.at || 0) > 110) {
+          setSeed.at = performance.now();
+          const d = Math.sign(e.deltaY);
+          // With seeds in hand the wheel changes seed. With any other tool it changes that tool's size.
+          if (tool === 'plant') setSeed(order[(order.indexOf(seed) + d + order.length) % order.length]);
+          else if (size - d >= 0 && size - d <= 2) resizeTool(size - d);
+        }
+      },
+      { passive: true },
+    );
+    {
+      const c = $('#chart'),
+        P = new Map();
+      c.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          mapAt.k = clamp(mapAt.k * Math.exp(-e.deltaY * 0.0014), 1, 7);
+        },
+        { passive: false },
+      );
+      c.addEventListener('pointerdown', (e) => {
+        c.setPointerCapture(e.pointerId);
+        P.set(e.pointerId, [e.clientX, e.clientY]);
+      });
+      c.addEventListener('pointermove', (e) => {
+        const p = P.get(e.pointerId);
+        if (!p) return;
+        const o = [...P.entries()].find(([i]) => i !== e.pointerId)?.[1],
+          d0 = o && Math.hypot(p[0] - o[0], p[1] - o[1]);
+        mapAt.x -= ((e.clientX - p[0]) * mapAt.m) / P.size;
+        mapAt.z -= ((e.clientY - p[1]) * mapAt.m) / P.size;
+        P.set(e.pointerId, [e.clientX, e.clientY]);
+        if (o) mapAt.k = clamp((mapAt.k * Math.hypot(e.clientX - o[0], e.clientY - o[1])) / (d0 || 1), 1, 7);
+      });
+      for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, (e) => P.delete(e.pointerId));
+    }
+    function resizeTool(n) {
+      size = n;
+      aim = null;
+      ring0();
+      label();
+      sound.note('pick', size * 2);
+    }
+    const narrow = () => innerWidth <= 860 && innerHeight > 480,
+      act = {
+        more: () => $('#seed').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }),
+        vault: () => show('vault'),
+        map: () => show('map'),
+        menu: () => show('menu'),
+        notes: () => show('notes'),
+        rest: () => show('rest'),
+        sleep: () => sleep(),
+        wake: () => wake(),
+        close: () => show('play'),
+        take: () => {
+          if (!world.awake[seed]) return;
+          setSeed(seed, true);
+          show('play');
+        },
+        size: () => resizeTool((size + 1) % 3),
+        // Take the seed of the plant you point at
+        same: () => {
+          if (!aim) return;
+          const p = sower.nearest(world, aim.x, aim.z);
+          if (p.i < 0 || p.d > 2.2) return;
+          setSeed(world.sp[p.l][p.i] - 1);
+        },
+        swap: () => world.awake[before] && setSeed(before),
+        scan: () => setLayer(layer === 'land' ? lastScan : 'land'),
+        about: () => card($('#card').hidden),
+        settings: () => panel($('#settings').hidden ? 'settings' : ''),
+        keys: () => panel($('#keys').hidden ? 'keys' : ''),
+      };
+    addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.code;
+      if (!$('#dream').hidden) {
+        if (!e.repeat && $('#dream').classList.contains('dawn') && /^(Enter|Space|Escape)$/.test(k)) {
+          e.preventDefault();
+          wake();
+        }
+        return;
+      }
+      if (screen === 'rest') {
+        if (!e.repeat) k === 'KeyZ' ? sleep() : show('play');
+        return;
+      }
+      if (screen !== 'play') {
+        if (
+          (k === 'Escape' && (begun || screen !== 'menu')) ||
+          (k === 'KeyQ' && screen === 'vault') ||
+          (k === 'KeyM' && screen === 'map') ||
+          (k === 'KeyJ' && screen === 'notes')
+        ) {
+          e.preventDefault();
+          show('play');
+          return;
+        }
+        if (!begun || e.repeat) return;
+        // Straight from one screen to another
+        const to = { KeyQ: 'vault', KeyM: 'map', KeyJ: 'notes' }[k];
+        if (to) show(to);
+        else if (screen === 'vault' && k === 'Enter' && !document.activeElement?.closest('button')) act.take();
+        return;
+      }
+      if (/^(Arrow|Space|Tab)/.test(k)) e.preventDefault();
+      keys.add(k);
+      if (e.repeat) return;
+      if (/^Digit[1-7]$/.test(k)) setTool(TOOLS[k[5] - 1][0]);
+      else if (k === 'Space') jump();
+      else if (k === 'KeyH') hush(!quiet);
+      else if (k === 'KeyT') setSpeed({ 0: 1, 1: 3, 3: 8, 8: 1 }[speed]);
+      else if (k === 'KeyP') setSpeed(speed ? 0 : 1);
+      else {
+        const a = {
+          KeyQ: 'vault',
+          Tab: 'vault',
+          KeyR: 'size',
+          KeyF: 'scan',
+          KeyE: 'about',
+          KeyM: 'map',
+          KeyJ: 'notes',
+          KeyC: 'rest',
+          KeyG: 'same',
+          KeyX: 'swap',
+          Escape: 'menu',
+        }[k];
+        if (a) act[a]();
+      }
+    });
+    addEventListener('keyup', (e) => keys.delete(e.code));
+    addEventListener('blur', () => {
+      keys.clear();
+      using = false;
+    });
+    document.addEventListener('dblclick', (e) => {
+      if (screen === 'vault' && e.target.closest('.seed')) act.take();
+    });
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const d = b.dataset,
+        g = b.parentElement.id;
+      if (d.sort) {
+        sort = d.sort;
+        trays();
+        press('.seed', 'k', seed);
+        $('#trays').scrollTop = 0;
+      } else if (d.do) act[d.do]();
+      else if (d.t) setTool(d.t);
+      else if (d.v) setSpeed(+d.v);
+      else if (d.l) setLayer(d.l);
+      else if (d.k) {
+        setSeed(+d.k, true);
+        vaultCard();
+        stageOn(true, seed);
+        gl.shadowMap.needsUpdate = true;
+        spin = 0;
+        if (narrow()) $('#vault').scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
+      } else if (d.s) {
+        prefs[g.slice(2)] = d.s;
+        prefsSave();
+        if (g === 's-controls') setTouch(autoTouch());
+        if (g === 's-quality') {
+          scale = 1;
+          level = null;
+          prefs.found = null; // choosing Auto again makes it look afresh
+          prefsSave();
+          applyQuality();
+        }
+        settings();
+      } else if (b.id === 'go') {
+        const first = !begun;
+        begun = true;
+        sound.start();
+        if (first) glide = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone() };
+        show('play');
+        if (first) setTimeout(hint, 2600);
+      } else if (b.id === 'last') {
+        // Swap this planet for the one before it
+        save();
+        const here = Store.read(KEY),
+          d = Store.read(Store.LAST),
+          w = Store.open(d);
+        if (w) {
+          Store.write(Store.LAST, here);
+          land(w, d);
+        } else toast("That planet can't be opened");
+      } else if (b.id === 'new') {
+        if (!b.classList.contains('sure')) {
+          b.classList.add('sure');
+          b.textContent = 'Start again? This one is kept';
+          setTimeout(() => {
+            b.classList.remove('sure');
+            b.textContent = 'New planet';
+          }, 6000);
+        } else {
+          b.classList.remove('sure');
+          b.textContent = 'New planet';
+          save();
+          Store.write(Store.LAST, Store.read(KEY));
+          land(new World());
+        }
+      }
+      if (screen === 'play' && b.closest('#hud')) b.blur();
+    });
+    $('#s-look').addEventListener('input', (e) => {
+      prefs.look = +e.target.value;
+      prefsSave();
+    });
+    $('#s-music').addEventListener('input', (e) => {
+      sound.vol.music = prefs.music = +e.target.value;
+      sound.start();
+      sound.volume();
+      prefsSave();
+    });
+    $('#s-sound').addEventListener('input', (e) => {
+      sound.vol.world = prefs.sound = +e.target.value;
+      sound.start();
+      sound.volume();
+      prefsSave();
+    });
+    const snapshot = () => ({ w: world.save(), can, me: { x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch }, seed, hour, notes }),
+      save = () => {
+        if (Store.write(KEY, snapshot())) save.failed = false;
+        else if (!save.failed) {
+          save.failed = true;
+          toast("Your planet can't be saved here", 'Browser storage is full or turned off', 8000);
+        }
+      };
+    // Saving takes a moment, so it waits for a quiet one, and only happens when there is something new
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 50));
+    setInterval(() => {
+      if (screen !== 'menu' && screen !== 'notes' && !document.hidden) idle(save, { timeout: 4000 });
+    }, 30000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) save();
+      sound.hush(document.hidden);
+    });
+    addEventListener('pagehide', save);
+    window.claude?.hot?.snapshot(snapshot);
+
+    // Using tools
+    const sower = new Sower();
+    let sown = null,
+      sownAt = 0;
+    // Soft rings on the ground at the exact places
+    const rings = new THREE.InstancedMesh(
+        new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+        airMaterial({
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -6,
+          head: 'varying vec3 vC;',
+          vert: '\n#ifdef USE_INSTANCING\nw=modelMatrix*instanceMatrix*vec4(position,1.);\n#endif\n#ifdef USE_INSTANCING_COLOR\nvC=instanceColor;\n#endif',
+          fhead: 'varying vec3 vC;',
+          frag: 'float r=length(vUv-.5)*2.;c=vec4(vC*(.6+.6*(1.-uNight)),smoothstep(1.,.86,r)*(.16+.5*smoothstep(.66,.88,r)));',
+        }),
+        240,
+      ),
+      rq = new THREE.Quaternion(),
+      rn = new THREE.Vector3(),
+      rp = new THREE.Vector3(),
+      rs = new THREE.Vector3(),
+      UP = new THREE.Vector3(0, 1, 0),
+      rc = new THREE.Color();
+    rings.setColorAt(0, rc);
+    rings.count = 0;
+    rings.frustumCulled = false;
+    rings.renderOrder = 4;
+    out.add(rings);
+    function encircle(list) {
+      let n = 0;
+      for (const [x, z, r, c] of list) {
+        if (n >= 240) break;
+        const e = 0.3;
+        rn.set(ground.at(x - e, z) - ground.at(x + e, z), e * 2, ground.at(x, z - e) - ground.at(x, z + e)).normalize();
+        rings.setMatrixAt(
+          n,
+          new THREE.Matrix4().compose(rp.set(x, ground.at(x, z) + 0.035, z), rq.setFromUnitVectors(UP, rn), rs.set(r, r, r)),
+        );
+        rings.setColorAt(n++, rc.setRGB((c[0] / 255) ** 2, (c[1] / 255) ** 2, (c[2] / 255) ** 2));
+      }
+      rings.count = n;
+      rings.instanceMatrix.needsUpdate = rings.instanceColor.needsUpdate = true;
+    }
+    const fitTint = (i) => {
+      const n = ((clamp(world.fit(seed, i)) * 255) | 0) * 3;
+      return [LUT.fit[n], LUT.fit[n + 1], LUT.fit[n + 2]];
+    };
+    function tiles(x, y) {
+      const o = [];
+      if (tool === 'wall') {
+        const L = [0, 2, 5][size],
+          across = Math.abs(Math.sin(me.yaw)) > Math.abs(Math.cos(me.yaw));
+        for (let n = -L; n <= L; n++) {
+          const a = across ? x : x + n,
+            b = across ? y + n : y;
+          if (a < 0 || b < 0 || a >= W || b >= H || world.cliff[b * W + a] > 0.5) continue;
+          const mx = toX(a + 0.5),
+            mz = toZ(b + 0.5);
+          if (Math.hypot(mx, mz) > 4.9 && Math.hypot(mx - me.x, mz - me.z) > 1.7) o.push(b * W + a);
+        }
+        return o;
+      }
+      return o;
+    }
+    const ring = ground.uni.uRing.value,
+      ring0 = () => {
+        ring.z = 0;
+      },
+      dirV = new THREE.Vector3(),
+      tipV = new THREE.Vector3();
+    const stone = (x, z) => {
+        const a = Math.floor(toTX(x)),
+          b = Math.floor(toTY(z));
+        if (a < 0 || b < 0 || a >= W || b >= H || !world.wall[b * W + a]) return 0;
+        let d = 9;
+        wallNear(world.wall, a, b, x, z, (p, q) => {
+          d = Math.min(d, Math.hypot(x - p, z - q));
+        });
+        return d < 0.32 ? 1.55 : 0;
+      },
+      solid = (x, z) => ground.at(x, z) + stone(x, z);
+    function look() {
+      cam.getWorldDirection(dirV);
+      const C1 = cam.position;
+      let hit = null,
+        p = 0;
+      for (let d = 0.6; d < REACH; d += d < 8 ? 0.2 : 0.4) {
+        if (C1.y + dirV.y * d < solid(C1.x + dirV.x * d, C1.z + dirV.z * d)) {
+          let a = p,
+            b = d;
+          for (let n = 0; n < 8; n++) {
+            const m = (a + b) / 2;
+            C1.y + dirV.y * m < solid(C1.x + dirV.x * m, C1.z + dirV.z * m) ? (b = m) : (a = m);
+          }
+          hit = b;
+          break;
+        }
+        p = d;
+      }
+      const x = hit && C1.x + dirV.x * hit,
+        z = hit && C1.z + dirV.z * hit,
+        tx = Math.floor(toTX(x)),
+        ty = Math.floor(toTY(z));
+      if (!hit || quiet || tx < 0 || ty < 0 || tx >= W || ty >= H) {
+        if (aim) {
+          aim = null;
+          ground.highlight([], null);
+          encircle([]);
+          ring.z = 0;
+        }
+        return;
+      }
+      const key =
+          `${tx},${ty},${tool},${seed},${size}` +
+          (tool === 'wall' ? `,${Math.abs(Math.sin(me.yaw)) > Math.abs(Math.cos(me.yaw))},${spot()}` : ''),
+        shaping = tool in TERRA;
+      const exact = tool === 'plant' || tool === 'clear',
+        i0 = ty * W + tx;
+      if (!aim || aim.key !== key || aim.week !== world.week || (exact && Math.hypot(aim.x - x, aim.z - z) > 0.03)) {
+        aim = { key, i: i0, tx, ty, week: world.week, tiles: [], spots: [], x, z };
+        if (!shaping) ring0();
+        if (tool === 'plant') {
+          aim.spots = sower.spots(world, seed, size, x, z);
+          if (!size && !world.wall[i0])
+            aim.i =
+              aim.spots[0]?.i ??
+              (world.room(seed, i0) ? Math.max(0, sower.nearest(world, x, z, SPECIES[seed].layer, seed).i) : i0);
+          encircle(aim.spots.map((s) => [toX(s.x), toZ(s.y), [0.3, 0.46, 0.72][SPECIES[seed].layer], fitTint(s.i)]));
+        } else if (tool === 'clear') {
+          aim.tiles = sower.pickings(world, size, x, z, i0);
+          if (!size && aim.tiles.length) aim.i = aim.tiles[0];
+          const list = [];
+          for (const j of aim.tiles)
+            for (let l = 0; l < 3; l++)
+              if (world.sp[l][j]) list.push([toX(world.px(l, j)), toZ(world.py(l, j)), [0.3, 0.46, 0.72][l], [255, 140, 125]]);
+          encircle(list);
+        } else if (shaping) {
+          aim.doomed = '';
+          encircle([]);
+        } else {
+          encircle([]);
+          if (tool === 'wall') aim.tiles = tiles(tx, ty);
+        }
+        ground.highlight(tool === 'wall' ? aim.tiles : aim.tiles.filter((j) => world.wall[j]), () =>
+          tool === 'clear' ? [255, 140, 125] : [240, 222, 200],
+        );
+      }
+      rings.visible = tool !== 'plant' || performance.now() - sownAt > 1600;
+      aim.x = x;
+      aim.z = z;
+      if (shaping) {
+        ring.set(x, z, DIGS[size][0]);
+        if (tool === 'dig') {
+          const list = world.within(toTX(x), toTY(z), DIGS[size][0] / T),
+            id = list.join(';');
+          if (id !== aim.doomed) {
+            aim.doomed = id;
+            encircle(list.map(([l, i]) => [toX(world.px(l, i)), toZ(world.py(l, i)), [0.26, 0.4, 0.62][l], [255, 150, 130]]));
+          }
+        }
+      }
+    }
+    let flatTo = 0,
+      toldAt = 0,
+      dugAt = 0,
+      spin = 0;
+    const tell = (t, now) => {
+      if (now - toldAt > 6000) {
+        toldAt = now;
+        toast(t);
+      }
+    };
+    function press1() {
+      if (screen !== 'play' || glide) return;
+      if (quiet) return hush(false);
+      using = true;
+      if (aim) flatTo = ground.at(aim.x, aim.z);
+      plantedAt = '';
+      sown = null;
+      card.t && !$('#card').hidden && innerWidth <= 860 && card(false);
+    }
+    function work(now, dt) {
+      beam.visible = false;
+      if (!using || !aim) return;
+      if (tool === 'water') {
+        const m = DIGS[size][0];
+        if (can <= 0) {
+          tell('The can is empty. It fills by the lander or beside any pool', now);
+          return;
+        }
+        world.sprinkle(toTX(aim.x), toTY(aim.z), m / T, dt * [26, 17, 9][size]);
+        can = Math.max(0, can - dt / 24);
+        dugAt = now;
+        work.tone = 2400;
+        dirty = true;
+        hand.muzzle(tipV);
+        if (now - (work.clod || 0) > 30) {
+          work.clod = now;
+          for (let n = 0; n < 2; n++) {
+            const a = Math.random() * 6.283,
+              d = Math.sqrt(Math.random()) * m,
+              X1 = aim.x + Math.cos(a) * d,
+              Z1 = aim.z + Math.sin(a) * d,
+              t = 0.62,
+              L = 1.1 - U.uNight.value * 0.75;
+            fx.puff({
+              x: tipV.x,
+              y: tipV.y,
+              z: tipV.z,
+              vx: (X1 - tipV.x) / t,
+              vz: (Z1 - tipV.z) / t,
+              vy: (ground.at(X1, Z1) - tipV.y) / t + (7 * t) / 2,
+              g: 7,
+              drag: 0,
+              life: t,
+              z0: 0.035,
+              z1: 0.05,
+              r: 0.62 * L,
+              gg: 0.8 * L,
+              b: 0.92 * L,
+              a: 1.2,
+            });
+          }
+        }
+        return;
+      }
+      if (tool in TERRA) {
+        hand.muzzle(tipV);
+        beam.visible = true;
+        beam.position.copy(tipV);
+        dirV.set(aim.x, ground.at(aim.x, aim.z), aim.z);
+        beam.lookAt(dirV.clone().multiplyScalar(-1).addScaledVector(tipV, 2));
+        beam.scale.set(1, 1, tipV.distanceTo(dirV));
+        const [m, , rate] = DIGS[size],
+          x = toTX(aim.x),
+          y = toTY(aim.z),
+          r = m / T,
+          i = aim.i,
+          rock = world.rock[i] / 100,
+          org = world.soil[i] / 100,
+          had = world.load;
+        if (tool === 'raise' && had < 0.001) {
+          beam.visible = false;
+          tell('Your hopper is empty. Dig some earth first', now);
+          return;
+        }
+        const v =
+          tool === 'dig'
+            ? world.dig(x, y, r, rate * dt)
+            : tool === 'raise'
+              ? world.pour(x, y, r, rate * dt)
+              : world.level(x, y, r, flatTo, rate * dt);
+        if (tool === 'dig' && v < 1e-5) {
+          const c = clamp((toTY(aim.z) * FINE) | 0, 0, FH - 1) * FW + clamp((toTX(aim.x) * FINE) | 0, 0, FW - 1);
+          if (now - (work.clink || 0) > 420) {
+            work.clink = now;
+            sound.hit(2300, 5, 0.05, 0.06);
+          }
+          tell(world.bed[c] ? 'Solid rock. The spade just rings' : 'This is as deep as you can dig', now);
+        }
+        if (tool === 'level' && v < 1e-5 && had < 0.001 && ground.at(aim.x, aim.z) < flatTo - 0.05)
+          tell('Your hopper is empty, so there is nothing to fill with', now);
+        if (v > 0) {
+          if (now - (work.scoop || 0) > 340) {
+            work.scoop = now;
+            hand.kick = Math.max(hand.kick, tool === 'raise' ? 0.15 : 0.32);
+            const f = 0.9 + Math.random() * 0.2;
+            tool === 'raise'
+              ? sound.hit(360 * f, 0.7, 0.22, 0.1)
+              : (sound.hit((520 + rock * 900) * f, 0.8, 0.13, 0.15), sound.hit(150, 0.8, 0.1, 0.16, 'lowpass'));
+          }
+          dugAt = now;
+          work.tone = 420 + rock * 900 - (tool === 'raise' ? 160 : 0);
+          if (now - (work.clod || 0) > 40) {
+            work.clod = now;
+            const o = tool === 'raise' || (tool === 'level' && world.load < had),
+              L = world.load || 1,
+              h = world.hopper,
+              c0 = o ? EARTH.mix(h.rock / L, h.organic / L) : EARTH.mix(rock, org);
+            if (world.wet[i] < 24 && Math.random() < 0.55) fx.dust(aim.x, ground.at(aim.x, aim.z), aim.z, 1, c0, m * 0.6, 0.2);
+            for (let n = 0; n < 2 && fx.clods.length < 90; n++) {
+              const a = Math.random() * 6.28,
+                d = Math.sqrt(Math.random()) * m * 0.8,
+                X1 = aim.x + Math.cos(a) * d,
+                Z1 = aim.z + Math.sin(a) * d,
+                p = new THREE.Vector3(X1, ground.at(X1, Z1), Z1);
+              fx.clods.push({
+                a: o ? tipV.clone() : p,
+                b: o ? p : null,
+                t: 0,
+                s: 0.4 + Math.random() * (0.9 + rock),
+                c: c0.clone(),
+              });
+            }
+          }
+        }
+        return;
+      }
+      if (tool === 'plant') return sow();
+      const at = aim.tx + ',' + aim.ty;
+      if (at === plantedAt) return;
+      plantedAt = at;
+      let n = 0;
+      if (tool === 'wall' || tool === 'clear') {
+        const b = world.build(aim.tiles, tool === 'wall');
+        if (b) {
+          stones.build(world, ground);
+          sound.note('stone');
+          hand.kick = 1;
+          aim.tiles.forEach((i) => {
+            const x = toX((i % W) + 0.5),
+              z = toZ(((i / W) | 0) + 0.5);
+            fx.dust(x, ground.at(x, z) + 0.1, z, 4, EARTH.rock, 0.8, 0.3);
+          });
+          dirty = true;
+          aim.week = -1;
+          plants.all(world, ground, me, quality);
+        }
+        if (tool === 'wall') {
+          if (!b) sound.note('no');
+          return;
+        }
+      }
+      for (const i of aim.tiles) {
+        const l = [2, 1, 0].find((l) => world.sp[l][i]),
+          x = l === undefined ? 0 : world.px(l, i),
+          y = l === undefined ? 0 : world.py(l, i);
+        if (world.clear(i) && n++ < 8) fx.dust(toX(x), ground.height(x, y) + 0.2, toZ(y), 1, col('#8f9a58'), 0.3, 0.2);
+      }
+      if (n) {
+        hand.kick = 1;
+        sound.note(tool);
+        plants.all(world, ground, me, quality);
+        dirty = true;
+        aim.week = -1;
+      }
+    }
+    // One quiet toss: a few seeds arc out, land without fuss, and the plants come up from the middle outwards
+    function sow() {
+      const l = SPECIES[seed].layer,
+        first = !sown;
+      if (sown && Math.hypot(aim.x - sown.x, aim.z - sown.z) < (size ? SPAN[size] * 0.8 : GAP[l])) return;
+      sown = { x: aim.x, z: aim.z };
+      const done = aim.spots.filter((s) => world.plant(seed, s.i, s.x, s.y)),
+        ahead = cam.getWorldDirection(new THREE.Vector3()),
+        seen = (s) => (toX(s.x) - me.x) * ahead.x + (toZ(s.y) - me.z) * ahead.z > 1.8,
+        some = Math.max(1, Math.ceil(done.filter(seen).length / 6));
+      let m = 0;
+      done.forEach((s) => {
+        const wait = 0.05 + Math.hypot(toX(s.x) - aim.x, toZ(s.y) - aim.z) * 0.06 + Math.random() * 0.12;
+        plants.sow(l, s.i, wait + 0.42);
+        if (seen(s) && m++ % some === 0)
+          fx.seeds.push({
+            a: hand.muzzle(new THREE.Vector3()),
+            b: new THREE.Vector3(toX(s.x), ground.height(s.x, s.y), toZ(s.y)),
+            t: -wait * 1.9,
+            i: s.i,
+          });
+      });
+      if (done.length) {
+        hand.kick = 0.45;
+        sound.note('plant');
+        sower.pattern = null;
+        sownAt = performance.now();
+        plants.refresh(seed, world, ground, me, quality);
+        dirty = true;
+        aim.week = -1;
+      } else if (first) sound.note('no');
+    }
+    function jump() {
+      if (screen === 'play' && me.y <= ground.at(me.x, me.z) + 0.05) me.vy = 4.4;
+    }
+    const spot = () => clamp(toTY(me.z) | 0, 0, H - 1) * W + clamp(toTX(me.x) | 0, 0, W - 1),
+      surface = (i) =>
+        world.pool[i] > 7
+          ? 'water'
+          : ground.cov[i * 4] > 115
+            ? 'grass'
+            : world.rock[i] > 55
+              ? 'stone'
+              : world.soil[i] > 12
+                ? 'soil'
+                : 'sand';
+    function walk(dt) {
+      let x = move.x,
+        y = move.y;
+      const k = (...a) => a.some((c) => keys.has(c));
+      x += k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
+      y += k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp');
+      if (glide) x = y = 0;
+      const l = Math.hypot(x, y);
+      if (l > 1) {
+        x /= l;
+        y /= l;
+      }
+      const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || (touch && l > 0.95),
+        i = spot(),
+        wade = world.pool[i] > 40 ? 0.55 : 1,
+        rise = ground.at(me.x + (me.gx || 0) * 0.09, me.z + (me.gz || 0) * 0.09) - ground.at(me.x, me.z),
+        v = ((run ? 8 : 4.1) * wade) / (1 + Math.max(0, rise - 0.22) * 4),
+        c = Math.cos(yaw),
+        s = Math.sin(yaw),
+        ease = Math.min(1, dt * (l > 0.01 ? 7 : 9));
+      me.gx = (me.gx || 0) + ((x * c + y * s) * v - (me.gx || 0)) * ease;
+      me.gz = (me.gz || 0) + ((y * c - x * s) * v - (me.gz || 0)) * ease;
+      let X1 = me.x + me.gx * dt,
+        Z1 = me.z + me.gz * dt;
+      // Cliffs: you can walk along the foot of one, or drop off the top, but not up it
+      if (!world.flat) {
+        const e = 0.4,
+          H1 = (a, b) => {
+            const u = toTX(a),
+              w = toTY(b);
+            return u > 0 && w > 0 && u < W && w < H ? ground.height(u, w, world.base) : ground.at(a, b);
+          },
+          sx = (H1(X1 + e, Z1) - H1(X1 - e, Z1)) / (2 * e),
+          sz = (H1(X1, Z1 + e) - H1(X1, Z1 - e)) / (2 * e),
+          sl = Math.hypot(sx, sz);
+        if (sl > 1.15) {
+          const ux = sx / sl,
+            uz = sz / sl,
+            into = me.gx * ux + me.gz * uz;
+          if (into > 0) {
+            me.gx -= ux * into;
+            me.gz -= uz * into;
+          }
+          const off = dt * 1.6;
+          X1 = me.x + me.gx * dt - ux * off;
+          Z1 = me.z + me.gz * dt - uz * off;
+        }
+      }
+      const push = (ox, oz, r) => {
+        const a = X1 - ox,
+          b = Z1 - oz,
+          d = Math.hypot(a, b);
+        if (d < r && d > 0.001) {
+          X1 = ox + (a / d) * r;
+          Z1 = oz + (b / d) * r;
+        }
+      };
+      push(0, 0, 2.35);
+      push(2.35, 0.35, 0.55);
+      push(2.35, -0.42, 0.5);
+      push(-1.9, 1.1, 0.75);
+      const tx = toTX(X1) | 0,
+        ty = toTY(Z1) | 0;
+      for (let b = -1; b < 2; b++)
+        for (let a = -1; a < 2; a++) {
+          const u = tx + a,
+            w = ty + b,
+            n = w * W + u;
+          if (u < 0 || w < 0 || u >= W || w >= H || !world.sp[2][n] || world.size[2][n] < 0.3) continue;
+          push(toX(world.px(2, n)), toZ(world.py(2, n)), 0.7);
+        }
+      for (let b = -1; b < 2; b++)
+        for (let a = -1; a < 2; a++) {
+          const u = tx + a,
+            w = ty + b;
+          if (u >= 0 && w >= 0 && u < W && w < H && world.wall[w * W + u])
+            wallNear(world.wall, u, w, X1, Z1, (p, q) => push(p, q, 0.62));
+        }
+      me.x = clamp(X1, (-W * T) / 2 - 12, (W * T) / 2 + 12);
+      me.z = clamp(Z1, (-H * T) / 2 - 12, (H * T) / 2 + 12);
+      const g = ground.at(me.x, me.z),
+        air = me.y > g + 0.05;
+      me.vy = Math.max(-8.5, me.vy - 12 * dt);
+      me.y += me.vy * dt;
+      if (me.y < g || (me.vy <= 0 && me.y < g + 0.35)) {
+        if (air && me.vy < -2) {
+          me.dip = Math.min(0.16, -me.vy * 0.025);
+          sound.step(surface(i), true, true);
+          if (surface(i) === 'sand') fx.dust(me.x, g, me.z, 6, EARTH.sand, 0.4);
+        }
+        me.y += (g - me.y) * (me.y < g ? 1 : Math.min(1, dt * 14));
+        me.vy = 0;
+      }
+      if (
+        can < 1 &&
+        !(using && tool === 'water') &&
+        (Math.hypot(me.x, me.z) < 6.5 || [0, 1, -1, W, -W].some((o) => world.pool[i + o] > 9))
+      ) {
+        const c0 = can;
+        can = Math.min(1, can + dt * 0.45);
+        if (can === 1) sound.note('pick', 5);
+        else if (((can * 9) | 0) !== ((c0 * 9) | 0)) sound.hit(700 + can * 900, 4, 0.12, 0.06);
+      }
+      const sp = Math.hypot(me.gx, me.gz),
+        was = Math.floor(me.step / Math.PI);
+      me.step += sp * dt * (run ? 1.35 : 1.75);
+      const foot = Math.floor(me.step / Math.PI);
+      if (foot !== was && sp > 0.6 && !air) {
+        const left = foot % 2 === 0,
+          f = surface(i);
+        sound.step(f, run, left);
+        if (f !== 'water' && Math.abs(me.x) < (W * T) / 2 && Math.abs(me.z) < (H * T) / 2) {
+          ground.foot(me.x, me.z, yaw, left);
+          const u = toTX(me.x),
+            w = toTY(me.z);
+          world.walkOn(u, w);
+          world.touch(u | 0, w | 0, u | 0, w | 0);
+          if (sower.nearest(world, me.x, me.z).d < 0.85) sound.hit(2900 + Math.random() * 900, 0.6, 0.2, 0.045);
+        }
+        if (run && f === 'sand') fx.dust(me.x, g, me.z, 2, EARTH.sand, 0.2, 0.22);
+      }
+      const bob = still ? 0 : Math.min(1, sp / 4.5),
+        e = (r) => 1 - Math.exp(-dt * r);
+      me.bob = (me.bob || 0) + (bob - (me.bob || 0)) * e(8);
+      me.dip = (me.dip || 0) * Math.exp(-dt * 7);
+      me.eye = (me.eye ?? me.y) + (me.y - (me.eye ?? me.y)) * e(16);
+      const dy = me.yaw - yaw,
+        dp = me.pitch - pitch;
+      yaw += dy * e(32);
+      pitch += dp * e(32);
+      sat += ((screen === 'rest' ? 1 : 0) - sat) * e(1.6);
+      cam.position.set(
+        me.x + Math.cos(yaw) * Math.cos(me.step) * 0.018 * me.bob,
+        me.eye + EYE - sat * 0.72 + Math.sin(me.step * 2) * -0.022 * me.bob - me.dip,
+        me.z - Math.sin(yaw) * Math.cos(me.step) * 0.018 * me.bob,
+      );
+      cam.rotation.set(
+        pitch + (still ? 0 : Math.sin(clock * 0.5) * 0.0015),
+        yaw + (screen === 'rest' && !still ? Math.sin(clock * 0.06) * 0.1 * sat : 0),
+        Math.cos(me.step) * 0.0022 * me.bob,
+      );
+      const fov = baseFov() + (run && sp > 5 && !still ? 4 : 0);
+      if (Math.abs(cam.fov - fov) > 0.02) {
+        cam.fov += (fov - cam.fov) * e(4);
+        cam.updateProjectionMatrix();
+      }
+      hand.update(
+        dt,
+        clock,
+        cam.aspect,
+        dy,
+        dp,
+        me.step,
+        me.bob,
+        using && beam.visible,
+        screen === 'play' && !quiet && !glide,
+        still,
+      );
+    }
+    // Plants that came up with the earth: a few leaves let go, and the rest is in the hopper
+    function gone() {
+      const list = world.lost.splice(0),
+        L = 1.2 - U.uNight.value;
+      if (!list.length) return;
+      sound.note('clear');
+      hand.kick = 1;
+      dirty = true;
+      if (aim) aim.week = -1;
+      list.slice(0, 14).forEach((p) => {
+        const x = toX(p.x),
+          z = toZ(p.y),
+          h = [0.25, 0.8, 2.6][p.l] * (0.2 + p.size),
+          y = ground.height(p.x, p.y),
+          n = Math.min(9, (3 + p.l * 2 + p.size * 3) | 0);
+        for (let q = 0; q < n; q++) {
+          const g = Math.random();
+          fx.puff({
+            x: x + rnd(h * 0.4),
+            y: y + Math.random() * h,
+            z: z + rnd(h * 0.4),
+            vx: rnd(0.5) + life.wind * 0.06,
+            vy: 0.5 + Math.random() * 0.6,
+            vz: rnd(0.5),
+            g: 1.3,
+            drag: 1.8,
+            life: 1.1 + Math.random() * 0.8,
+            z0: 0.07,
+            z1: 0.05,
+            r: mix(0.34, 0.62, g) * L,
+            gg: mix(0.46, 0.6, g) * L,
+            b: 0.16 * L,
+            a: 1.3,
+          });
+        }
+      });
+      if (!notes.seen.lift) {
+        notes.seen.lift = 1;
+        toast('Plants come up with the earth', 'They go into your hopper as organic matter. Pour it where the soil is poor');
+      }
+    }
+    // Something old in the ground: it lifts out, turns in the light, and comes to hand
+    const items = [];
+    function unearthed() {
+      for (const [c, , k] of world.dug.splice(0)) {
+        const m = new THREE.Mesh(studio.relics[k], studio.relicMat),
+          x = toX(((c % FW) + 0.5) / FINE),
+          z = toZ((((c / FW) | 0) + 0.5) / FINE),
+          f = FINDS[k],
+          n = (notes.finds[f.id] = (notes.finds[f.id] || 0) + 1);
+        m.position.set(x, ground.at(x, z), z);
+        m.scale.setScalar(0.001);
+        out.add(m);
+        items.push({ m, t: 0, y: m.position.y });
+        sound.note('found');
+        toast(n === 1 ? f.name : `Another ${f.name.toLowerCase()}`, n === 1 ? f.note : '', 5200);
+      }
+    }
+    function showItems(dt) {
+      for (let i = items.length - 1; i >= 0; i--) {
+        const q = items[i];
+        q.t += dt;
+        const up = smooth(0, 1.2, q.t),
+          go = smooth(3.1, 3.9, q.t);
+        q.m.rotation.y = q.t * 1.5;
+        q.m.position.y = q.y + up * 0.75 + Math.sin(q.t * 2) * 0.02;
+        if (go > 0) {
+          hand.muzzle(tipV);
+          q.m.position.lerp(tipV, go * go);
+        }
+        q.m.scale.setScalar(Math.max(0.001, up * 0.8 * (1 - go)));
+        if (q.t > 3.9) {
+          out.remove(q.m);
+          items.splice(i, 1);
+        }
+      }
+    }
+    // Grass is only drawn where there is some near you
+    function carpet() {
+      const x0 = toTX(me.x) | 0,
+        y0 = toTY(me.z) | 0,
+        R = ((quality.greach * 0.9) / T) | 0;
+      let any = false;
+      for (let y = Math.max(0, y0 - R); y <= Math.min(H - 1, y0 + R) && !any; y++)
+        for (let x = Math.max(0, x0 - R); x <= Math.min(W - 1, x0 + R) && !any; x++) any = ground.cov[(y * W + x) * 4] > 36;
+      ground.lush = any;
+      if (screen !== 'map') ground.grass.visible = any;
+    }
+
+    const $dream = $('#dream');
+    let rainSeen = world.showers > 0;
+    // Seeds that woke since last time. Returns their names in words.
+    function wakened() {
+      const w = world.woke.splice(0).map((k) => SPECIES[k]);
+      if (!w.length) return '';
+      for (const s of w) notes.fresh[s.id] = 1;
+      label();
+      return w.length > 3 ? `${w[0].name}, ${w[1].name} and ${w.length - 2} more` : listed(w.map((s) => s.name));
+    }
+    // The moment the desert has been working towards. Time slows to let you watch it.
+    function firstRain() {
+      if (speed > 1) setSpeed(1);
+      toast('Rain', 'The first this planet has seen. The air you made can hold clouds now', 9000);
+      sound.note('goal');
+    }
+    let slipping = 0,
+      last = 0,
+      clock = 0,
+      uiAt = 0,
+      slow = 0,
+      frames = 0;
+    const qA = new THREE.Quaternion(),
+      bands = [],
+      view = { x: 0, z: 0, c: -2, yaw: 99, left: 0 };
+    // When each slow job last ran, in ms
+    const at = {};
+    // Time passes: the week's work and the hour of the day
+    function simulate(dt) {
+      // The week's work is dealt out in parts over the frames it lasts, so growing never makes the picture stumble
+      owed = Math.min(owed + dt * speed * TICKS, 4);
+      world.guest = [toTX(me.x), toTY(me.z)];
+      const t0 = performance.now();
+      let week = false;
+      while (owed >= world.part / WEEK.length && owed > 0 && performance.now() - t0 < 4) {
+        if (!world.step()) continue;
+        owed = Math.max(0, owed - 1);
+        week = true;
+      }
+      if (week) {
+        dirty = true;
+        ground.pools();
+        life.catch(world);
+        if (world.showers && !rainSeen) firstRain();
+        rainSeen = world.showers > 0;
+        const woke = wakened();
+        if (woke) {
+          toast(`${woke} woke up`, 'There is ground that suits it now. Look in the seed vault', 5200);
+          sound.note('found');
+        }
+      }
+      if (speed) hour = (hour + ((dt * 24) / DAYLEN) * Math.min(speed, 3) * (hour > 20.4 || hour < 4.6 ? 1.7 : 1)) % 24;
+    }
+    // Earth on the move, and everything that rests on it
+    function settle(now, dt) {
+      if (world.uprooted) {
+        world.uprooted = false;
+        gone(now);
+        plants.all(world, ground, me, quality);
+      }
+      if (world.dug?.length) unearthed();
+      showItems(dt);
+      if (relief) world.touch(0, 0, W - 1, H - 1);
+      if (world.touched) {
+        const t = world.touched,
+          big = (t[2] - t[0]) * (t[3] - t[1]) > 1500;
+        if (big && !relief && now - (at.big || 0) > 400) {
+          at.big = now;
+          world.touched = null;
+          for (let y = t[1]; y <= t[3]; y += 16) bands.push([t[0], y, t[2], Math.min(t[3], y + 15)]);
+        } else if (relief || !big) {
+          world.touched = null;
+          if (relief) bands.length = 0;
+          relief = false;
+          ground.patch(t);
+          if (now - (at.soak || 0) > 90) {
+            at.soak = now;
+            ground.pools();
+            if (stones.count) stones.build(world, ground);
+          }
+          home.place();
+          if (aim) aim.week = -1;
+          dirty = true;
+        }
+      }
+      if (bands.length) {
+        ground.patch(bands.shift());
+        if (!bands.length) {
+          ground.pools();
+          if (stones.count) stones.build(world, ground);
+          home.place();
+          dirty = true;
+        }
+      } // big changes are spread over a few frames
+      if (world.stale && now - (at.form || 0) > 350) {
+        at.form = now;
+        world.reform();
+        ground.pools();
+        dirty = true;
+      }
+    }
+    // Only plants in view are drawn, with room to spare at the sides. When you turn, the rest are fetched over the next few frames.
+    function refresh() {
+      const half = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect) + 0.5,
+        all = half > 3 || Math.abs(pitch) > 0.75 || !!glide,
+        c = all ? -2 : Math.cos(Math.min(3.1, half));
+      if (Math.abs(c - view.c) > 0.06 || Math.abs(Math.atan2(Math.sin(yaw - view.yaw), Math.cos(yaw - view.yaw))) > 0.16) {
+        view.yaw = yaw;
+        view.x = -Math.sin(yaw);
+        view.z = -Math.cos(yaw);
+        view.c = c;
+        view.left = SPECIES.length;
+      }
+      plants.view = view;
+      const n = view.left > 0 ? 9 : frames % 2 ? 1 : 2;
+      view.left -= n;
+      plants.step(world, ground, me, quality, n);
+    }
+    // What the planter's glass shows: water, or the earth you carry
+    function fillHopper() {
+      const L = world.load;
+      hand.fill.visible = tool in TERRA && (tool === 'water' ? can > 0.02 : L > 0.01);
+      if (tool === 'water' && hand.fill.visible) {
+        hand.fill.scale.set(0.084, 0.072 * can, 0.1);
+        hand.fill.position.y = -0.02 * (1 - can);
+        hand.earth.setRGB(0.1, 0.34, 0.46);
+      } else if (hand.fill.visible) {
+        const k = Math.min(1, 0.25 + (L / (L + 5)) * 0.85);
+        hand.fill.scale.set(0.088 * Math.min(1, k * 1.25), 0.075 * k, 0.11 * k);
+        hand.fill.position.y = -0.02 * (1 - k);
+        EARTH.mix(world.hopper.rock / L, world.hopper.organic / L, hand.earth);
+      }
+    }
+    // The vault: the chosen plant, slowly turning between the two panels
+    function drawVault(dt) {
+      spin += still ? 0 : dt * 0.14;
+      const nar = narrow(),
+        big = studio.frame(seed, cam, 0.55 + spin, nar ? 0.95 : 1),
+        r = Math.max(1.6, big * 1.3);
+      shadowBox(r);
+      studio.light(16.9, r);
+      const w = innerWidth,
+        h = innerHeight,
+        A = $('#shelf').getBoundingClientRect(),
+        B = $('#seed').getBoundingClientRect(),
+        mx = nar ? w / 2 : (A.right - 40 + B.left + 40) / 2,
+        my = nar ? h * 0.21 : h * 0.52,
+        room = nar ? (0.4 * h) / h : Math.min(1, (B.left - A.right + 70) / h);
+      cam.fov = 28;
+      const zoom = 1 / Math.max(0.34, room);
+      cam.setViewOffset(w, h, w / 2 - mx * 1, h / 2 - my, w, h);
+      cam.fov = (2 * Math.atan(Math.tan((14 * Math.PI) / 180) * zoom) * 180) / Math.PI;
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      gl.shadowMap.needsUpdate = true;
+      U.uScan.value = 0;
+    }
+    // The map: the real land from straight above
+    function drawMap(dt, g) {
+      const a = innerWidth / innerHeight,
+        span = Math.max((W * T * 1.06) / a, H * T * 1.36) / mapAt.k,
+        d = span / 2 / Math.tan((15 * Math.PI) / 180);
+      mapAt.m = span / innerHeight;
+      mapAt.x = clamp(mapAt.x, (-W * T) / 2, (W * T) / 2);
+      mapAt.z = clamp(mapAt.z, (-H * T) / 2, (H * T) / 2);
+      hand.root.visible = false;
+      cam.position.set(mapAt.x, d, mapAt.z);
+      cam.rotation.set(-Math.PI / 2, 0, 0);
+      cam.updateMatrixWorld();
+      const keep = sky.life;
+      sky.update(dt, Post.v.set(0, 0, 0), 9.4, g, 0, 200);
+      sky.life = keep;
+      shadowBox(quality.reach * 2.3);
+      sky.sun.shadow.normalBias = 0.3;
+      const pin = (e, x, z, rot) => {
+        const px = innerWidth / 2 + (x - mapAt.x) / mapAt.m,
+          py = innerHeight / 2 + (z - mapAt.z) / mapAt.m;
+        e.style.transform = `translate(${px}px,${py}px)` + rot;
+      };
+      pin($('#you'), me.x, me.z, ` rotate(${-yaw}rad)`);
+      pin($('#base'), 0, 5, ' translateX(-50%)');
+    }
+    // If the device struggles, draw a little less. If it then has time to spare for a good while, try a little more, once.
+    let easy = 0,
+      tried = false;
+    function adapt(real) {
+      // Starting up and taking portraits is slow for everyone, and says nothing about the device
+      if (screen !== 'play' || prefs.quality !== 'auto' || real > 0.5 || glide || !studio.done) return;
+      slow = Math.max(0, slow + (real > 0.03 ? 1 : -0.6));
+      easy = real < 0.019 ? easy + real : Math.max(0, easy - real * 4);
+      const steps = ['low', 'medium', 'high'],
+        n = steps.indexOf(level);
+      if (slow > 45) {
+        if (n > 0) applyQuality(steps[n - 1]);
+        else if (scale > 0.6) {
+          scale *= 0.85;
+          resize();
+        } else return;
+      } else if (easy > 60 && !tried && (scale < 1 || n < (touch ? 1 : 2))) {
+        tried = true;
+        if (scale < 1) {
+          scale = Math.min(1, scale / 0.85);
+          resize();
+        } else applyQuality(steps[n + 1]);
+      } else return;
+      slow = easy = 0;
+      prefs.found = { level, scale };
+      prefsSave();
+    }
+    function draw(now) {
+      const real = (now - last) / 1000 || 0,
+        dt = Math.min(0.05, real);
+      last = now;
+      clock += dt;
+      U.uTime.value = clock;
+      const going = screen !== 'menu' && screen !== 'notes' && $dream.hidden,
+        g = green();
+      if (going) simulate(dt);
+      sky.brew += ((world.rained ? 1 : clamp(world.stats.cloud / RAIN.share) * 0.7) - sky.brew) * Math.min(1, dt * 0.3);
+      if (prefs.nights === 'off' && (hour > 18.6 || hour < 6.6)) hour = 6.6;
+      {
+        const w = (world.week % YEAR) / YEAR;
+        U.uAutumn.value = smooth(0.66, 0.78, w) * (1 - smooth(0.95, 1, w));
+      }
+      if (screen === 'play' || screen === 'rest') {
+        walk(dt);
+        if (glide) {
+          glide.t += dt / (still ? 0.01 : 4.2);
+          const t = smooth(0, 1, glide.t);
+          cam.position.lerpVectors(glide.p, cam.position, t);
+          cam.position.y += Math.sin(t * 3.14) * 1.2;
+          qA.copy(cam.quaternion);
+          cam.quaternion.slerpQuaternions(glide.q, qA, t);
+          if (glide.t >= 1) glide = null;
+        }
+        cam.updateMatrixWorld();
+        if (screen === 'play' && !glide) {
+          look();
+          work(now, dt);
+        } else {
+          if (aim) {
+            aim = null;
+            ground.highlight([], null);
+            encircle([]);
+            ring.z = 0;
+          }
+        }
+      } else if (screen === 'menu' && !begun) {
+        const a = 0.95 + (still ? 0 : Math.sin(clock * 0.035) * 0.55),
+          up = smooth(0.04, 0.35, g),
+          d = (innerWidth < innerHeight ? 13 : 9.4) + up * 5,
+          x = Math.sin(a) * d,
+          z = Math.cos(a) * d;
+        cam.position.set(x, Math.max(ground.at(x, z) + 0.9, home.position.y + 1.5 + up * 5.4 + Math.sin(clock * 0.05) * 0.3), z);
+        cam.lookAt(
+          innerWidth < innerHeight ? 0 : -Math.cos(a) * 2.4,
+          home.position.y + (innerWidth < innerHeight ? 0.9 : 2.5) + up * 0.8,
+          innerWidth < innerHeight ? 0 : Math.sin(a) * 2.4,
+        );
+        hand.root.visible = false;
+      } else if (screen !== 'map' && screen !== 'vault') {
+        hand.root.visible = false;
+        cam.position.set(me.x, ground.at(me.x, me.z) + EYE, me.z);
+        cam.rotation.set(pitch, yaw, 0);
+      }
+      // Earth on the move: let it slide, rebuild that part of the ground, and now and then work out the new shelter and shade
+      ground.grassMat.uniforms.uFwd.value.set(-Math.sin(yaw), -Math.cos(yaw));
+      ground.detailNear(cam.position.x, cam.position.z, screen === 'map' ? -99 : quality.reach * 0.8);
+      if (going) {
+        const v = world.slide(2);
+        slipping += (Math.min(1, v * 3) - slipping) * 0.12;
+      }
+      settle(now, dt);
+      if (dirty && now - (at.paint || 0) > 180) {
+        dirty = false;
+        at.paint = now;
+        ground.paint(layer, seed);
+        minimap.paint(world, ground, layer);
+        U.uScan.value = layer === 'land' || screen === 'vault' ? 0 : 1;
+        for (let i = 0; i < N; i++) windPx[i] = clamp(world.wind[i] / 11) * 255;
+        windTex.needsUpdate = true;
+        if (screen === 'map' && now - (at.mapPlants || 0) > 900) {
+          at.mapPlants = now;
+          plants.all(world, ground, { x: 0, z: 0 }, { near: [0, 0, 0], mid: [0, 0, 40], far: [999, 999, 999] });
+        }
+      }
+      if (now - (at.fl || 0) > 1700) {
+        at.fl = now;
+        carpet();
+      }
+      if (screen === 'play' || screen === 'rest') {
+        refresh();
+        creepers.step(dt, world, plants, me, quality.moss);
+      } else plants.view = null;
+      frames++;
+      hand.muzzle(tipV);
+      fx.wind = life.wind;
+      fx.step(dt, tipV, world);
+      fillHopper();
+      const E = cam.position;
+      if (screen !== 'vault') ground.sortRocks(dt, E);
+      life.update(dt, E, world, still);
+      home.lamp(U.uLampA.value);
+      hand.muzzle(tipV);
+      U.uLampB.value.set(tipV.x, tipV.y + 0.1, tipV.z, screen === 'play' || screen === 'rest' ? U.uNight.value * 0.55 : 0);
+      if (screen === 'vault') {
+        drawVault(dt);
+      } else if (screen === 'map') {
+        drawMap(dt, g);
+      } else {
+        if (screen !== 'menu' || begun) shadowBox(quality.reach);
+        sky.update(dt, E, screen === 'menu' && !begun ? (fresh ? 17.7 : hour) : hour, g, life.here, quality.reach * 2);
+        sky.uni.uBow.value = life.bow * (1 - life.here);
+      }
+      if (sound.x) {
+        const i = spot(),
+          v = life.wind;
+        sound.update(dt, {
+          wind: screen === 'menu' ? v * 0.5 : v,
+          rain: life.here,
+          leaves: clamp(world.shadeTree[i] / 70),
+          slip: slipping,
+          tool: now - dugAt < 130 ? 1 : 0,
+          tone: work.tone || 500,
+          pool: clamp(ground.water.visible ? world.pool[i] / 40 : 0),
+          life: smooth(0.02, 0.6, g),
+          night: U.uNight.value,
+          clock,
+        });
+      }
+      if (now - uiAt > 180) {
+        uiAt = now;
+        status();
+        if (screen === 'play') {
+          readout();
+          minimap.draw(me, yaw);
+        }
+      } else if (screen === 'play' && aim?.key !== readout.key) {
+        readout.key = aim?.key; // a new spot under the crosshair: say so at once
+        readout();
+      }
+      if (frames % quality.shade === 0) gl.shadowMap.needsUpdate = true;
+      if ((screen !== 'notes' && (screen !== 'menu' || !begun)) || frames % 4 === 0) {
+        post.last.uniforms.blurK.value = screen === 'notes' || (screen === 'menu' && begun) ? 0.8 : 0;
+        post.render(scene, cam, U.uSunDir.value, U.uNight.value);
+      }
+      // Portraits are taken one at a time, less often while you play
+      if (frames > 4 && !studio.done && studio.collect() && !studio.done && frames % (screen === 'play' ? 4 : 2) === 0)
+        takePhoto();
+      if (studio.taken >= SPECIES.length && !at.shot) {
+        at.shot = 1;
+        $('#tools [data-t=plant] .face').replaceChildren(photo(seed));
+      }
+      adapt(real);
+    }
+    // One bad frame must not end the game: the next is asked for first, and a fault is reported once
+    let faults = 0;
+    let drawn = 0;
+    function frame(now) {
+      requestAnimationFrame(frame);
+      // A fast screen draws more than anyone needs, which costs a phone its battery. The margin lets a 90 Hz screen through.
+      if ((prefs.fps === '60' || (prefs.fps === 'auto' && touch)) && now - drawn < 1000 / 60 - 6) return;
+      drawn = now;
+      try {
+        draw(now);
+      } catch (e) {
+        if (!faults++) console.error(e);
+        if (faults === 90) {
+          save();
+          toast('Something is wrong', 'Your planet is saved. Reload the page to carry on', 60000);
+        }
+      }
+    }
+
+    // For tests and the curious
+    window.game = {
+      get world() {
+        return world;
+      },
+      set world(w) {
+        world = w;
+        ground.use(w);
+        stones.build(w, ground);
+        plants.settle(w);
+        plants.all(w, ground, me, quality);
+        dirty = relief = true;
+      },
+      me,
+      show,
+      setTool,
+      setSeed,
+      setLayer,
+      setSpeed,
+      ground,
+      plants,
+      creepers,
+      stones,
+      gl,
+      sky,
+      post,
+      life,
+      sound,
+      hand,
+      home,
+      items,
+      sleep,
+      view,
+      get can() {
+        return can;
+      },
+      set can(v) {
+        can = v;
+      },
+      get notes() {
+        return notes;
+      },
+      get touch() {
+        return touch;
+      },
+      get level() {
+        return level;
+      },
+      get aim() {
+        return aim;
+      },
+      get screen() {
+        return screen;
+      },
+      get photos() {
+        return studio.taken;
+      },
+      get hour() {
+        return hour;
+      },
+      set hour(h) {
+        hour = h;
+      },
+      face(y, p) {
+        me.yaw = yaw = y;
+        me.pitch = pitch = p;
+      },
+      skip() {
+        glide = null;
+      },
+      refresh() {
+        relief = dirty = true;
+        stones.build(world, ground);
+        plants.settle(world);
+        plants.all(world, ground, me, quality);
+      },
+    };
+    setTouch(autoTouch());
+    setSpeed(1);
+    setSeed(seed, true);
+    setLayer('land');
+    sky.life = green();
+    sky.brew = world.rained ? 1 : 0;
+    show('menu');
+    if (unread) toast("Your saved planet couldn't be opened", 'It is set aside, not deleted. This is a new one', 9000);
+    // Every shader is prepared together, on other threads where the browser can, before the first picture
+    resize();
+    gl.setRenderTarget(post.main);
+    const ready = gl.compileAsync(scene, cam).catch(() => {});
+    gl.setRenderTarget(null);
+    const go = (t) => {
+      if (go.done) return;
+      go.done = true;
+      last = t;
+      frame(t);
+      requestAnimationFrame(() => {
+        $('#wait').classList.add('off');
+        setTimeout(() => $('#wait').remove(), 1700);
+      });
+    };
+    ready.then(() => requestAnimationFrame(go));
+    setTimeout(() => go(performance.now()), 6000); // whatever happens, don't wait for ever
+  }
+  function boot(d) {
+    try {
+      start(d);
+    } catch (e) {
+      console.error(e);
+      const p = document.querySelector('#wait p'),
+        can3D = !!document.createElement('canvas').getContext('webgl2');
+      if (p)
+        p.textContent = can3D
+          ? 'Something went wrong while landing. Your saved planet is untouched. Reload to try again.'
+          : "This device can't show 3D graphics. Try another browser, or turn on hardware acceleration.";
+    }
+  }
+  if (window.claude?.hot?.ready) window.claude.hot.ready(boot);
+  else boot(window.claude?.hot?.data);
+}

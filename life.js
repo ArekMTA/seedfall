@@ -1,0 +1,160 @@
+/* What moves in the air: dust, blown sand, rain, and storms passing in the distance. */
+class Life {
+  constructor(scene) {
+    this.scene = scene;
+    this.here = 0;
+    this.bow = 0;
+    this.seen = new WeakSet();
+    const r = rng(31);
+    const dots = (n, box, uniforms, head, body, frag, more = {}) => {
+      const g = new THREE.BufferGeometry(),
+        a = new Float32Array(n * 4);
+      for (let i = 0; i < n * 4; i++) a[i] = r();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+      g.setAttribute('s', new THREE.BufferAttribute(a, 4));
+      const m = new THREE.Points(
+        g,
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          uniforms: Object.assign({}, U, uniforms, { uPx: Life.px }),
+          vertexShader: `attribute vec4 s;varying float vA;varying vec4 vS;uniform float uPx;${GLSL.replace(/vec3 air[\s\S]*$/, '')}${head}\nvec3 around(vec3 p,vec3 b){return uEye+mod(p-uEye+b*.5,b)-b*.5;}void main(){vS=s;vA=1.;float size=.02;vec3 w;${body}\nvec4 mv=viewMatrix*vec4(w,1.);gl_Position=projectionMatrix*mv;gl_PointSize=min(size*uPx/-mv.z,90.);}`,
+          fragmentShader: `varying float vA;varying vec4 vS;${GLSL}\nvoid main(){vec2 q=gl_PointCoord*2.-1.;float r=length(q);vec4 c;${frag}\ngl_FragColor=c;}`,
+          ...more,
+        }),
+      );
+      m.frustumCulled = false;
+      m.renderOrder = 4;
+      scene.add(m);
+      return m;
+    };
+    // Dust hanging in the light by day, thinning into pollen as the land greens
+    this.motes = dots(
+      420,
+      0,
+      {},
+      '',
+      'w=around(s.xyz*vec3(26.,9.,26.)+vec3(uTime*(.35+s.w*.5),sin(uTime*.4+s.w*20.)*.6,sin(uTime*.3+s.x*20.)*.7),vec3(26.,9.,26.));size=.016+.016*s.w;float d=distance(w,uEye);vA=smoothstep(.6,2.5,d)*smoothstep(13.,7.,d)*(1.-uNight*.9)*(1.-uStorm);',
+      'float b=pow(max(dot(normalize(vec3(0.,0.,0.)+uSunDir),uSunDir),0.),1.);c=vec4(uSunCol*.42+vec3(.1,.08,.02),smoothstep(1.,.0,r)*vA*(.28+.35*vS.w)*b);',
+    );
+    // Blown sand: long soft streaks at the speed of the wind where you stand
+    const strip = (n, frag, vert, uniforms) => {
+      const g = new THREE.InstancedBufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0]), 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2));
+      g.setIndex([0, 1, 2, 1, 3, 2]);
+      const a = new Float32Array(n * 4);
+      for (let i = 0; i < n * 4; i++) a[i] = r();
+      g.setAttribute('s', new THREE.InstancedBufferAttribute(a, 4));
+      const m = new THREE.Mesh(
+        g,
+        airMaterial({
+          side: THREE.DoubleSide,
+          uniforms,
+          head: 'attribute vec4 s;varying float vA;vec3 around(vec3 p,vec3 b){return uEye+mod(p-uEye+b*.5,b)-b*.5;}uniform float uK;uniform vec3 uGo;',
+          vert,
+          fhead: 'varying float vA;',
+          frag,
+        }),
+      );
+      m.frustumCulled = false;
+      m.renderOrder = 4;
+      scene.add(m);
+      return m;
+    };
+    this.dust = strip(
+      240,
+      'float e=(1.-pow(abs(vUv.y*2.-1.),1.5))*smoothstep(0.,.35,vUv.x)*smoothstep(1.,.6,vUv.x);c=vec4(uSunCol*.18+uSkyCol*.5+vec3(.12,.06,.0),e*vA);',
+      'vec3 b=vec3(46.,5.,46.),p=around(s.xyz*b+uGo*(.7+.6*s.w),b);p.y=uEye.y-1.62+s.y*s.y*2.6;vec3 dir=normalize(vec3(1.,.02*sin(uTime+s.w*9.),.18)),sd=normalize(cross(dir,normalize(uEye-p)));w=vec4(p+dir*position.x*(.5+s.w*1.6)+sd*position.y*(.010+.05*s.z*s.z),1.);float d=distance(p,uEye);vA=uK*(.10+.22*s.w)*smoothstep(1.5,5.,d)*smoothstep(23.,14.,d);',
+      { uK: { value: 0 }, uGo: { value: new THREE.Vector3() } },
+    );
+    this.rain = strip(
+      1500,
+      'c=vec4(uSkyCol*.9+uSunCol*.25,vA*(1.-abs(vUv.y*2.-1.))*smoothstep(0.,.5,vUv.x));',
+      'vec3 b=vec3(26.,15.,26.),p=around(s.xyz*b+uGo+vec3(0.,-uTime*(12.+s.w*3.),0.),b);vec3 dir=normalize(vec3(.10,-1.,.02)),sd=normalize(cross(dir,normalize(uEye-p)));w=vec4(p+dir*position.x*.5+sd*position.y*.0045,1.);float d=distance(p,uEye);vA=uK*.42*smoothstep(.5,2.,d)*smoothstep(13.,7.,d)*step(s.w,uK+.15);',
+      { uK: { value: 0 }, uGo: { value: new THREE.Vector3() } },
+    );
+    // Storms you can see coming: a slanting grey veil under a dark cloud base
+    const cyl = new THREE.CylinderGeometry(1, 1, 1, 40, 8, true),
+      disc = new THREE.PlaneGeometry(2, 2).rotateX(Math.PI / 2);
+    this.fx = Array.from({ length: 5 }, () => {
+      const u = { uA: { value: 0 }, uC: { value: new THREE.Vector3() } },
+        veil = new THREE.Mesh(
+          cyl,
+          airMaterial({
+            side: THREE.DoubleSide,
+            uniforms: u,
+            vert: 'w.x-=(1.-uv.y)*6.;',
+            fhead: 'uniform float uA;uniform vec3 uC;',
+            frag: 'vec3 e=normalize(vec3(cameraPosition.x-vW.x,0.,cameraPosition.z-vW.z)),n=normalize(vec3(vW.x-uC.x,0.,vW.z-uC.z));float f=pow(abs(dot(e,n)),1.4);float s=nz(vec2(vUv.x*5.,vUv.y*.10+uTime*.17)).g*.6+nz(vec2(vUv.x*11.,vUv.y*.2+uTime*.24)).r*.4;c=vec4(uSkyCol*.55+uFogCol*.25,uA*f*(.12+.55*s)*smoothstep(0.,.10,vUv.y)*smoothstep(1.,.75,vUv.y));',
+          }),
+        ),
+        cloud = new THREE.Mesh(
+          disc,
+          airMaterial({
+            side: THREE.DoubleSide,
+            uniforms: u,
+            vert: '',
+            fhead: 'uniform float uA;',
+            frag: 'vec2 q=vUv*2.-1.;float r=length(q);float k=nz(vUv*.42+uTime*.003).r*.65+nz(vUv*1.3-uTime*.004).g*.35;float a=smoothstep(1.,.35,r+(k-.5)*.7);c=vec4(uSkyCol*(.30+.45*k)+uSunCol*.05,a*uA*.9);',
+          }),
+        );
+      veil.visible = cloud.visible = false;
+      veil.renderOrder = 3;
+      cloud.renderOrder = 3;
+      scene.add(veil, cloud);
+      return { veil, cloud, u, age: 99 };
+    });
+  }
+  clear() {
+    this.here = this.bow = 0;
+    U.uDamp.value = 0;
+    for (const f of this.fx) f.age = 99;
+  }
+  catch(world) {
+    for (const q of world.storms) {
+      if (this.seen.has(q)) continue;
+      this.seen.add(q);
+      const f = this.fx.reduce((a, b) => (a.age > b.age ? a : b));
+      if (f.age < 6) continue;
+      Object.assign(f, { age: 0, x: toX(q.x), z: toZ(q.y), rad: q.rad * T });
+    }
+  }
+  update(dt, eye, world, still) {
+    let here = 0;
+    for (const f of this.fx) {
+      f.age += dt;
+      const a = clamp(f.age / 3) * clamp((19 - f.age) / 6);
+      f.veil.visible = f.cloud.visible = a > 0;
+      if (!a) continue;
+      f.x += dt * 1.1;
+      const d = Math.hypot(eye.x - f.x, eye.z - f.z),
+        ins = clamp((f.rad + 2 - d) / 9);
+      here = Math.max(here, a * ins);
+      f.u.uA.value = a * (1 - ins * 0.9);
+      f.u.uC.value.set(f.x, 0, f.z);
+      f.veil.scale.set(f.rad * 0.9, 50, f.rad * 0.9);
+      f.veil.position.set(f.x, 23, f.z);
+      f.cloud.scale.set(f.rad * 1.8, 1, f.rad * 1.8);
+      f.cloud.position.set(f.x, 47, f.z);
+    }
+    const was = this.here;
+    this.here += (here - this.here) * Math.min(1, dt * 1.1);
+    this.bow = clamp(this.bow + (this.here < was && this.here > 0.02 ? dt * 0.5 : -dt * 0.035));
+    U.uDamp.value = clamp(U.uDamp.value + (this.here > 0.15 ? dt * 0.16 * this.here : -dt * 0.022));
+    const tx = clamp(toTX(eye.x) | 0, 0, W - 1),
+      ty = clamp(toTY(eye.z) | 0, 0, H - 1),
+      v = (this.wind = world.wind[ty * W + tx]),
+      bl = clamp((v - 3) / 7) * (1 - this.here) * (still ? 0 : 1);
+    const D = this.dust.material.uniforms;
+    D.uK.value += (bl - D.uK.value) * Math.min(1, dt * 2);
+    D.uGo.value.x += dt * v * 1.15;
+    D.uGo.value.z += dt * v * 0.2;
+    this.dust.visible = D.uK.value > 0.02;
+    const R = this.rain.material.uniforms;
+    R.uK.value = this.here;
+    R.uGo.value.x += dt * v * 0.22;
+    this.rain.visible = this.here > 0.02;
+  }
+}
+Life.px = { value: 900 };

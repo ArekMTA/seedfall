@@ -1,0 +1,1501 @@
+/* The ecosystem model. No drawing or DOM in here, so it can run headless (see test.js).
+   One tick is one week. A year is 48 weeks. */
+if (typeof module !== 'undefined') Object.assign(globalThis, require('./species.js'), require('./terrain.js'));
+
+const W = 96,
+  H = 64,
+  N = W * H,
+  YEAR = 48;
+const FKEYS = FACTORS.map((f) => f.id); // order used by packed needs
+const SHADE = FKEYS.indexOf('shade'),
+  WATER = FKEYS.indexOf('water');
+const SLOPE = 0.18; // the wind drifts this many tiles down for each tile across
+const DEW = 0.026,
+  DEW_MAX = 0.37; // water the night air leaves on the ground each week, for each % of humidity, and the most it can leave
+const MAX_H = 3; // metres you can dig or raise
+const FINE = 4,
+  FW = W * FINE,
+  FH = H * FINE,
+  FN = FW * FH,
+  CELL = 2 / FINE,
+  CELL_V = CELL * CELL; // the ground itself is finer: 4 x 4 cells of half a metre in every tile
+const WALL_H = 1.6; // height of a stone wall in metres
+const AROUND = [
+  [1, 0, 1],
+  [-1, 0, 1],
+  [0, 1, 1],
+  [0, -1, 1],
+  [1, 1, 1.4],
+  [1, -1, 1.4],
+  [-1, 1, 1.4],
+  [-1, -1, 1.4],
+];
+const smooth = (a, b, v) => {
+  v = v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a);
+  return v * v * (3 - 2 * v);
+};
+const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
+
+// Seeds that are awake from the first day, and how many tiles must suit any other before it wakes
+const STARTERS = ['crust', 'wheat', 'saltbush'],
+  ROOM = 12;
+const OLD_GOALS = ['pioneers', 'hollows', 'calm', 'builders', 'rich', 'trees', 'saguaro', 'humid', 'cottonwood', 'fern'];
+
+// Pack the readable species table into flat arrays for the hot loop.
+for (const s of SPECIES) {
+  const pack = (n) => Object.entries(n).map(([k, r]) => ({ f: FKEYS.indexOf(k), r }));
+  s.packed = pack(s.needs);
+  s.packedYoung = pack({ ...s.needs, ...(s.young || {}) });
+}
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// Smooth value noise, 0..1
+function noiseField(rand, cell, octaves = 3) {
+  const out = new Float32Array(N);
+  let amp = 1,
+    tot = 0;
+  for (let o = 0; o < octaves; o++) {
+    const c = cell / 2 ** o,
+      gw = Math.ceil(W / c) + 2,
+      g = Float32Array.from({ length: gw * (Math.ceil(H / c) + 2) }, rand);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const u = x / c,
+          v = y / c,
+          i = u | 0,
+          j = v | 0;
+        let a = u - i,
+          b = v - j;
+        a = a * a * (3 - 2 * a);
+        b = b * b * (3 - 2 * b);
+        const p = j * gw + i;
+        out[y * W + x] += amp * ((g[p] * (1 - a) + g[p + 1] * a) * (1 - b) + (g[p + gw] * (1 - a) + g[p + gw + 1] * a) * b);
+      }
+    tot += amp;
+    amp /= 2;
+  }
+  return out.map((v) => v / tot);
+}
+
+class World {
+  constructor(seed = (Math.random() * 1e9) | 0, flat = false) {
+    this.seed = seed;
+    this.flat = flat;
+    this.rand = rng(seed);
+    const r = this.rand;
+    const f = () => new Float32Array(N);
+    // Fixed character of the land. Flat, but not uniform.
+    const g = noiseField(r, 26),
+      h = noiseField(r, 14),
+      v = noiseField(r, 20);
+    this.ground0 = g.map((a) => clamp((a - 0.48) * 4.2) * 100); // groundwater within root reach of the original surface, %
+    this.hollow = h.map((a) => clamp((a - 0.5) * 3)); // shallow dips where runoff collects
+    this.vary = v.map((a) => a - 0.5);
+    // The landform: mesas, cliffs and the wash, in metres per fine cell. It never changes. `fine` and `elev` below are measured from it,
+    // so digging, sand and floods work the same on a mesa top as on the flat. `bed` marks bare cliff, too steep to hold anything.
+    this.base = new Float32Array(FN);
+    this.land = f();
+    this.bed = new Uint8Array(FN);
+    this.cliff = f();
+    this.terrain = flat ? null : new Terrain(seed);
+    this.high = f();
+    this.lofty = f();
+    this.gravel = f();
+    if (!flat) this.carve();
+    // Height of the ground in metres. elev0 is how you found it: gentle dips, never deeper than 30 cm.
+    this.elev0 = this.hollow.map((a) => -a * 0.3);
+    this.elev = this.elev0.slice();
+    this.ground = this.ground0.slice();
+    // What the ground is made of. `soil` is organic matter in %, `stone` is how much of the rest is rock (0..1), and what remains is sand.
+    // `rock` is the same rock as a % of everything. `dead` is litter lying on top that has not rotted yet.
+    const st = noiseField(rng(seed ^ 0x51ed), 17);
+    this.stone0 = st.map((a, i) =>
+      clamp((a - 0.5) * 2.1 + 0.34 + this.cliff[i] * 0.5 + clamp(this.land[i] / 12) * 0.2, 0.04, 0.92),
+    );
+    this.stone = this.stone0.slice();
+    this.rock = f();
+    this.dead = f();
+    // The ground in detail. `fine` is height per cell, `elev` the average of each tile; `loose` marks earth that has been moved, `cut` earth freshly exposed.
+    this.fine = new Float32Array(FN);
+    this.loose = new Float32Array(FN);
+    this.cut = new Float32Array(FN);
+    this.active = new Uint8Array(N);
+    this.slid = 0;
+    this.touched = null;
+    this.stale = false;
+    this.hopper = { rock: 0, sand: 0, organic: 0, water: 0 };
+    this.lay(this.elev0);
+    this.average();
+    this.elev0.set(this.elev);
+    this.pool = f(); // standing water on the surface
+    this.lee = f();
+    this.walls = f();
+    this._s = f();
+    this._q = f(); // wind and shade caused by the lie of the land
+    // Conditions
+    this.temp = f();
+    this.hum = f().fill(12);
+    this.wind = f();
+    this.water = f();
+    this.soil = f();
+    this.nitro = f();
+    this.shade = f();
+    this.wet = f(); // water right now; `water` is its running average
+    this.shadeShrub = f();
+    this.shadeTree = f();
+    this._t = f();
+    // Plants, per layer: species index + 1, size 0..1, health 0..1, age in weeks
+    this.sp = [0, 1, 2].map(() => new Uint8Array(N));
+    // Where in its tile each plant stands, in 1/256 of a tile from the middle. Looks only: the climate works in whole tiles.
+    this.sx = [0, 1, 2].map(() => new Int8Array(N));
+    this.sy = [0, 1, 2].map(() => new Int8Array(N));
+    this.dice = rng(seed ^ 0x2f6b);
+    this.size = [0, 1, 2].map(f);
+    this.hp = [0, 1, 2].map(f);
+    this.age = [0, 1, 2].map(f);
+    for (let i = 0; i < N; i++) {
+      this.temp[i] = 37.5 + this.vary[i] * 5;
+      this.wind[i] = 8.2;
+      this.wet[i] = this.water[i] = 7 + this.hollow[i] * 6 + this.ground[i] * 0.03;
+      this.soil[i] = 2 + this.hollow[i] * 3;
+      this.nitro[i] = 5 + this.hollow[i] * 3 + this.vary[i] * 4;
+      this.rock[i] = this.stone[i] * (100 - this.soil[i]);
+    }
+    this.week = 0;
+    // Rain has to be earned. `brew` is how close the air over each tile is to forming cloud, %. Once enough of the land is there it rains,
+    // and from then on the planet has weather. `rained` is the week that happened, `showers` counts the rains since.
+    this.rained = this.showers = 0;
+    this.brew = f();
+    this.guest = [W / 2, H / 2]; // where the player stands
+    this.part = 0;
+    this.goal = 0;
+    this.best = {};
+    this.storms = [];
+    this.green = 0;
+    this.wall = new Uint8Array(N);
+    this._h = f(); // stone walls, and ground height including them
+    this.silt = f();
+    this.grip = f(); // earth carried by water, in metres; how firmly the ground is held, %
+    // Things buried in the ground, waiting for a spade: [fine cell, depth in metres, which kind, found]
+    {
+      const q = rng(seed ^ 0x3b1d);
+      this.buried = [];
+      for (let n = 0; n < 900 && this.buried.length < 84; n++) {
+        const c = (q() * FN) | 0,
+          i = this.tileOf(c);
+        if (this.bed[c] || this.cliff[i] > 0.3 || Math.hypot((i % W) - W / 2, ((i / W) | 0) - H / 2) < 4) continue;
+        this.buried.push([c, 0.22 + q() * q() * 1.5, this.buried.length % 12, 0]);
+      }
+    }
+    this.tread = new Uint8Array(FN);
+    this.lost = []; // where you have walked; plants that just came out of the ground
+    // Lichen and moss come by themselves once the air is humid enough, on ground, cliffs, boulders and trunks. Both 0..100.
+    this.lichen = f();
+    this.moss = f();
+    // Every seed is aboard, but each stays asleep until the planet has room for it
+    this.awake = new Uint8Array(SPECIES.length);
+    for (const s of STARTERS) this.awake[SPECIES.findIndex((p) => p.id === s)] = 1;
+    this.woke = []; // seeds that have just woken, for the game to announce
+    this.turn = 0;
+    this.shape();
+    this.lee0 = this.lee.slice();
+    this.climate();
+    this.measure();
+    this.rouse(SPECIES.length);
+    this.woke.length = 0;
+  }
+  // Wakes seeds that at least ROOM tiles would suit. Looks at n species at a time and takes turns, because each look covers the whole land.
+  rouse(n) {
+    for (let t = 0; t < SPECIES.length && n > 0; t++) {
+      const k = (this.turn = (this.turn + 1) % SPECIES.length);
+      if (this.awake[k]) continue;
+      n--;
+      let room = 0;
+      for (let i = 0; i < N && room < ROOM; i++) room += this.cliff[i] < 0.3 && this.fit(k, i) > 0.5;
+      if (room < ROOM) continue;
+      this.awake[k] = 1;
+      this.woke.push(k);
+    }
+  }
+  // Lichen wants only slightly humid air. Moss wants more, and shade, which cliffs have of their own. Both spread slowly from where they are.
+  creepers() {
+    const { hum, shade, cliff } = this,
+      go = (a, i, want, rate) => {
+        const x = i % W,
+          v = a[i],
+          near = ((x ? a[i - 1] : v) + (x < W - 1 ? a[i + 1] : v) + (i >= W ? a[i - W] : v) + (i < N - W ? a[i + W] : v)) / 400;
+        a[i] += (want - v) * (want > v ? rate * (0.3 + near) : 0.012);
+      };
+    for (let i = 0; i < N; i++) {
+      const rough = clamp(cliff[i] * 4);
+      go(this.lichen, i, clamp((hum[i] - 15) / 7) * (45 + 55 * Math.max(rough, this.stone[i])), 0.02);
+      go(this.moss, i, clamp((hum[i] - 21) / 13) * Math.max(rough, 0.15 + (0.85 * shade[i]) / 100) * 100, 0.014);
+    }
+  }
+  tileOf(c) {
+    return ((((c / FW) | 0) / FINE) | 0) * W + (((c % FW) / FINE) | 0);
+  }
+  carve() {
+    const { base: B, terrain: t, bed, cliff, land } = this;
+    for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) B[y * FW + x] = t.h((x + 0.5) * CELL - W, (y + 0.5) * CELL - H);
+    for (let y = 0; y < FH; y++)
+      for (let x = 0; x < FW; x++) {
+        const c = y * FW + x,
+          a = B[y * FW + Math.min(FW - 1, x + 1)] - B[y * FW + Math.max(0, x - 1)],
+          b = B[Math.min(FH - 1, y + 1) * FW + x] - B[Math.max(0, y - 1) * FW + x];
+        bed[c] = +(Math.hypot(a, b) > 1.05);
+        cliff[this.tileOf(c)] += bed[c] / 16;
+        land[this.tileOf(c)] += B[c] / 16;
+      }
+    // Mesa tops stand far above the groundwater. The wash runs closer to it, so its floor is where trees find water first.
+    for (let i = 0; i < N; i++) {
+      const w = t.bed(((i % W) + 0.5) * 2 - W, (((i / W) | 0) + 0.5) * 2 - H);
+      this.ground0[i] = clamp(this.ground0[i] * (1 - clamp((land[i] - 1) / 4)) + w * 34, 0, 100);
+      this.hollow[i] = Math.max(this.hollow[i] * (1 - cliff[i]), w * 0.55);
+      this.gravel[i] = w;
+    }
+  }
+  get season() {
+    return Math.sin(((this.week % YEAR) / YEAR) * Math.PI * 2 - Math.PI / 2);
+  } // -1 winter .. 1 summer
+
+  /* How well a species does on a tile, 0..1. Growth follows the scarcest factor (Liebig's law of the minimum);
+     this.limit is set to that factor's index. */
+  fit(k, i, young = true) {
+    const s = SPECIES[k],
+      list = young ? s.packedYoung : s.packed;
+    let best = 1;
+    this.limit = -1;
+    for (let n = 0; n < list.length; n++) {
+      const { f, r } = list[n],
+        v = this.value(f, i, s);
+      const q = v < r[1] ? (v - r[0]) / (r[1] - r[0]) : v > r[2] ? (r[3] - v) / (r[3] - r[2]) : 1;
+      if (q < best) {
+        best = q;
+        this.limit = f;
+      }
+    }
+    return best < 0 ? 0 : best;
+  }
+  // The value a given species experiences: roots reach groundwater, and shade counts only what is above it.
+  value(f, i, s) {
+    switch (f) {
+      case 0:
+        return this.temp[i];
+      case 1:
+        return this.hum[i];
+      case 2:
+        return this.wind[i];
+      case 3:
+        return Math.min(100, this.water[i] + s.roots * this.ground[i] * 0.45);
+      case 4:
+        return this.soil[i];
+      case 5:
+        return this.nitro[i];
+      case 7:
+        return this.rock[i];
+      default:
+        return s.layer === 0 ? this.shade[i] : s.layer === 1 ? this.shadeTree[i] : this.shadeNext(i);
+    }
+  }
+  // Shade on a tree seedling: shrubs on the tile plus neighbouring crowns, not its own crown.
+  shadeNext(i) {
+    const own = this.sp[2][i] ? SPECIES[this.sp[2][i] - 1].gives.shade * this.size[2][i] : 0;
+    const t = 1 - (1 - this.shadeTree[i] / 100) / Math.max(0.02, 1 - own * 0.95);
+    return clamp(1 - (1 - t) * (1 - this.shadeShrub[i])) * 100;
+  }
+
+  /* One week. `tick` runs it in one go. The game calls `step` instead, one part per frame, so a week never holds up the picture.
+     Returns true when the week is complete. */
+  tick() {
+    while (!this.step());
+  }
+  step() {
+    this[WEEK[this.part]]();
+    this.part = (this.part + 1) % WEEK.length;
+    return !this.part;
+  }
+  begin() {
+    this.week++;
+    if (this.stale) this.shape();
+    this.rain();
+  }
+  // The month's erosion, in three parts
+  erode() {
+    const n = this.week % 4;
+    if (!n) this.drift(4);
+    else if (n === 1) {
+      this.sync();
+      this.creep();
+    } else if (n === 2) this.shape();
+    this.slide(3);
+  }
+  // The shares of the land behind the goals, once a month
+  tally() {
+    this.creepers();
+    this.rouse(4);
+    if (this.week % 4 === 0) this.measure();
+  }
+
+  rain() {
+    const r = this.rand,
+      s = this.season;
+    this.storms = this.storms.filter((q) => --q.left > 0);
+    if (!this.rained) return; // the air is still too hot and dry to hold a cloud
+    // Two wet seasons. Vegetation feeds moisture back and makes rain likelier.
+    const p = (0.16 + 0.3 * Math.max(0, s - 0.3) + 0.22 * Math.max(0, -s - 0.3)) * (1 + this.green * 1.3);
+    const first = this.showers === 0; // the first rain always comes, and falls where you are
+    if (r() > p && !first) return;
+    const q = { x: r() * W, y: r() * H, rad: 13 + r() * 15, amt: 11 + r() * 11, left: 3 };
+    if (first) Object.assign(q, { x: this.guest[0], y: this.guest[1], rad: 28, amt: 13, left: 4 });
+    this.showers++;
+    this.storms.push(q);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const d = ((x - q.x) ** 2 + (y - q.y) ** 2) / q.rad ** 2;
+        if (d > 1) continue;
+        const i = y * W + x,
+          a = q.amt * (1 - d),
+          soak = clamp(0.52 - this.rock[i] * 0.0028 + this.soil[i] * 0.006 + this.holds(i), 0, 0.97);
+        this.wet[i] += a * soak;
+        this.pool[i] += a * (1 - soak); // what doesn't soak in runs off
+      }
+  }
+  /* Runoff. Water moves to the lowest neighbour, then soaks in or dries up. Both happen at the surface, so a thin
+     film spread over flat sand is mostly lost, while the same water gathered in a hollow has time to sink in. */
+  flow() {
+    const { pool, elev, wet, wind, shade, temp, soil, hum, silt, grip, wall, stone, rock, land, cliff, lofty } = this,
+      D = 200; // D units of water stand one metre deep
+    for (let n = 0; n < 6; n++)
+      for (let q = 0; q < N; q++) {
+        const i = n & 1 ? N - 1 - q : q;
+        if (pool[i] < 0.05) continue;
+        const x = i % W,
+          h = land[i] + elev[i] + wall[i] * WALL_H + pool[i] / D;
+        let low = h,
+          j = -1,
+          k;
+        if (x && (k = land[i - 1] + elev[i - 1] + wall[i - 1] * WALL_H + pool[i - 1] / D) < low) {
+          low = k;
+          j = i - 1;
+        }
+        if (x < W - 1 && (k = land[i + 1] + elev[i + 1] + wall[i + 1] * WALL_H + pool[i + 1] / D) < low) {
+          low = k;
+          j = i + 1;
+        }
+        if (i >= W && (k = land[i - W] + elev[i - W] + wall[i - W] * WALL_H + pool[i - W] / D) < low) {
+          low = k;
+          j = i - W;
+        }
+        if (i < N - W && (k = land[i + W] + elev[i + W] + wall[i + W] * WALL_H + pool[i + W] / D) < low) {
+          low = k;
+          j = i + W;
+        }
+        if (j >= 0) {
+          const m = Math.min(pool[i], (h - low) * D * 0.45);
+          // Moving water cuts loose ground, more so where it is fast and plentiful, and carries the earth along
+          const cut = elev[i] > -MAX_H ? 0.00066 * m * Math.min(lofty[i], h - low) * (1 - grip[i] / 100) * (1 - cliff[i]) : 0,
+            ride = (silt[i] * m) / pool[i];
+          elev[i] -= cut;
+          silt[i] -= ride;
+          silt[j] += ride + cut;
+          soil[i] *= 1 - Math.min(0.5, cut * 1.5);
+          stone[i] += (1 - stone[i]) * Math.min(0.2, cut * 1.2); // the sand goes and the stones stay
+          pool[i] -= m;
+          pool[j] += m;
+        }
+      }
+    for (let i = 0; i < N; i++) {
+      if (silt[i] > 0) {
+        const s = Math.min(MAX_H - elev[i], pool[i] > 5 ? silt[i] * 0.3 : silt[i]);
+        elev[i] += s;
+        silt[i] -= s;
+        stone[i] *= 1 - Math.min(0.5, s * 1.2);
+      } // settles as the water slows
+      if (wet[i] > 100) {
+        pool[i] += wet[i] - 100;
+        wet[i] = 100;
+      }
+      // A deep hollow over shallow groundwater fills from below, as desert oases do
+      const deep = -elev[i] - 1;
+      if (deep > 0 && this.ground0[i] > 35 && pool[i] < deep * D * 0.4) pool[i] += this.ground0[i] * 0.03 * Math.min(1, deep);
+      if (pool[i] <= 0) continue;
+      const soak = Math.min(pool[i], 100 - wet[i], 1.65 - rock[i] * 0.01 + soil[i] * 0.05 + this.holds(i) * 2.5);
+      wet[i] += soak;
+      pool[i] -= soak;
+      const dry = Math.min(pool[i], 3.6 * (temp[i] / 36) * (0.25 + wind[i] / 11) * (1 - shade[i] * 0.006));
+      pool[i] -= dry;
+      if (this.gravel[i] > 0.3 && elev[i] > -0.8 && this.soil[i] < 25) pool[i] = Math.max(0, pool[i] - this.gravel[i] * 7); // a dry wash drinks its floods, unless you dig it a basin
+      hum[i] = Math.min(92, hum[i] + dry * 0.14);
+    }
+  }
+
+  /* Blown sand. The wind arrives carrying as much as it can. Where it slows, in a hollow or behind a ridge, sand drops;
+     where it is fast over loose dry ground it picks more up. Plants catch passing sand and keep the ground under them.
+     Measured against lee0, so land you have never touched stays as it was. */
+  drift(weeks) {
+    const { elev: e, grip, water, wall, lee, lee0, stone, soil, rock, cliff, _t, _q: q } = this,
+      Q = 0.007 * weeks;
+    for (let x = 0; x < W; x++)
+      for (let y = 0; y < H; y++) {
+        const i = y * W + x,
+          held = grip[i] / 100,
+          g = wall[i] ? 1 : clamp(1 - (1 - held) / ((1 - soil[i] * 0.004) * (1 - rock[i] * 0.006))),
+          w = (lee[i] / lee0[i]) * (1 - _t[i] * 0.92),
+          can = Q * clamp((w - 0.3) / 0.7, 0, 1.6);
+        let load = Q;
+        if (x) {
+          const p = Math.max(0, y - SLOPE),
+            j = p | 0,
+            m = p - j,
+            a = j * W + x - 1;
+          load = q[a] * (1 - m) + q[j + 1 < H ? a + W : a] * m;
+        }
+        if (cliff[i] > 0.4) {
+          q[i] = load;
+          continue;
+        }
+        if (wall[i]) {
+          q[i] = load * 0.1;
+          continue;
+        } // a wall stops most of the sand
+        load *= 1 - 0.3 * g;
+        if (load > can) {
+          const d = Math.min((load - can) * 0.3 * (1 - 0.9 * g), MAX_H - e[i]);
+          e[i] += d;
+          load -= d;
+          stone[i] *= 1 - Math.min(0.5, d * 1.2);
+          soil[i] *= 1 - Math.min(0.5, d * 0.5);
+        } else {
+          const d = Math.min((can - load) * 0.064 * (1 - held) * clamp(1.6 - water[i] / 25), e[i] + MAX_H);
+          e[i] -= d;
+          load += d;
+          stone[i] += (1 - stone[i]) * Math.min(0.2, d * 1.2);
+        } // stones are left behind as desert pavement
+        q[i] = load;
+      }
+  }
+
+  /* ---- The ground in detail ---- */
+  // Smoothly spreads one value per tile over the fine cells, adding to what is there
+  lay(v) {
+    const F = this.fine;
+    for (let y = 0; y < FH; y++) {
+      const ty = clamp((y + 0.5) / FINE - 0.5, 0, H - 1),
+        j = Math.min(H - 2, ty | 0),
+        b = ty - j;
+      for (let x = 0; x < FW; x++) {
+        const tx = clamp((x + 0.5) / FINE - 0.5, 0, W - 1),
+          i = Math.min(W - 2, tx | 0),
+          a = tx - i,
+          p = j * W + i;
+        F[y * FW + x] += (v[p] * (1 - a) + v[p + 1] * a) * (1 - b) + (v[p + W] * (1 - a) + v[p + W + 1] * a) * b;
+      }
+    }
+  }
+  mean(i) {
+    let s = 0;
+    const o = ((i / W) | 0) * FINE * FW + (i % W) * FINE;
+    for (let b = 0; b < FINE; b++) for (let a = 0; a < FINE; a++) s += this.fine[o + b * FW + a];
+    return s / (FINE * FINE);
+  }
+  average() {
+    for (let i = 0; i < N; i++) this.elev[i] = this.mean(i);
+  }
+  // Wind and water work on whole tiles. This carries their changes into the detail.
+  sync() {
+    const d = this._s;
+    let any = 0;
+    for (let i = 0; i < N; i++) any = Math.max(any, Math.abs((d[i] = this.elev[i] - this.mean(i))));
+    if (any > 1e-5) {
+      this.lay(d);
+      this.average();
+      this.touch(0, 0, W - 1, H - 1);
+    }
+  }
+  touch(x0, y0, x1, y1) {
+    const t = this.touched;
+    this.touched = t ? [Math.min(t[0], x0), Math.min(t[1], y0), Math.max(t[2], x1), Math.max(t[3], y1)] : [x0, y0, x1, y1];
+  }
+
+  /* Weathering, every few weeks. Wind and rain blur small bare features, moved earth packs down, and any bank that has become
+     too steep for its new dampness is woken up so it can slide. */
+  creep() {
+    const { fine: F, loose, cut, grip, active, tread } = this,
+      d = (this._f ||= new Float32Array(FN));
+    d.fill(0);
+    for (let ty = 0; ty < H; ty++)
+      for (let tx = 0; tx < W; tx++) {
+        const t = ty * W + tx,
+          k = 1 - grip[t] / 100,
+          kx = tx < W - 1 ? Math.min(k, 1 - grip[t + 1] / 100) : 0,
+          ky = ty < H - 1 ? Math.min(k, 1 - grip[t + W] / 100) : 0;
+        this.bank(t);
+        let most = 0;
+        for (let b = 0; b < FINE; b++)
+          for (let a = 0; a < FINE; a++) {
+            const x = tx * FINE + a,
+              y = ty * FINE + b,
+              c = y * FW + x;
+            loose[c] *= 0.86;
+            cut[c] *= 0.8;
+            if (tread[c] && this.week % 12 === 0) tread[c]--;
+            if (x < FW - 1) {
+              const s = F[c + 1] - F[c],
+                m = s * 0.014 * (a === FINE - 1 ? kx : k);
+              d[c] += m;
+              d[c + 1] -= m;
+              if (s > most) most = s;
+              else if (-s > most) most = -s;
+            }
+            if (y < FH - 1) {
+              const s = F[c + FW] - F[c],
+                m = s * 0.014 * (b === FINE - 1 ? ky : k);
+              d[c] += m;
+              d[c + FW] -= m;
+              if (s > most) most = s;
+              else if (-s > most) most = -s;
+            }
+          }
+        if (most > this._lim * CELL * 1.08) {
+          active[t] = 3;
+          if (tx < W - 1) active[t + 1] = 3;
+          if (ty < H - 1) active[t + W] = 3;
+        }
+      }
+    for (let c = 0; c < FN; c++) F[c] += d[c];
+    this.average();
+  }
+  /* How steep a bank of this tile's earth can stand (rise over run), given what it is made of and how wet it is.
+     Dry sand lies at about 33 degrees. Damp sand clings and holds a steep face. Soaked sand runs like slurry.
+     Rock locks together, organic matter and roots bind. `_lim` is for undisturbed ground, `_run` for earth already moving. */
+  bank(i) {
+    if (this.wall[i]) {
+      this._lim = this._run = 9;
+      this._pace = 0;
+      return;
+    }
+    const rock = this.rock[i] / 100,
+      org = this.soil[i] / 100,
+      wet = this.pool[i] > 12 ? 100 : this.wet[i],
+      soaked = smooth(62, 96, wet) * (1 - rock * 0.7) * (1 - org * 0.5),
+      damp = smooth(12, 26, wet) * (1 - smooth(55, 85, wet));
+    let bind = 1;
+    for (let l = 0; l < 3; l++) {
+      const k = this.sp[l][i];
+      if (k) bind *= 1 - SPECIES[k - 1].gives.bind * this.size[l][i];
+    }
+    this._run = 0.64 + rock * 0.42 + org * 0.2 + damp * 0.22 - soaked * 0.34;
+    this._lim = this._run + damp * (1.5 - rock * 0.6) + org * 1.1 + rock * 0.35 + (1 - bind) * 1.3 * (1 - soaked * 0.6);
+    this._pace = 0.5 - rock * 0.22 - damp * 0.12;
+  }
+  // One word for the ground, for the readout
+  nature(i) {
+    const o = this.soil[i],
+      r = this.rock[i],
+      w = this.pool[i] > 12 ? 100 : this.wet[i],
+      what =
+        o > 34
+          ? 'rich soil'
+          : o > 14
+            ? r > 40
+              ? 'stony soil'
+              : 'sandy soil'
+            : r > 62
+              ? 'rock and rubble'
+              : r > 38
+                ? 'stony sand'
+                : 'sand';
+    this.bank(i);
+    return {
+      what: `${w > 78 ? 'Soaked' : w > 22 ? 'Wet' : w > 13 ? 'Damp' : 'Dry'} ${what}`,
+      bank:
+        this._lim > 2.2
+          ? 'stands steep'
+          : this._lim > 1.15
+            ? 'holds a bank'
+            : this._lim > 0.6
+              ? 'slides easily'
+              : 'runs like slurry',
+    };
+  }
+  // Mixes earth into the top of a tile. dz is how many metres deep it would lie across the whole tile.
+  blend(i, stone, soil, wet, dz) {
+    const k = 1 - Math.exp(-dz / 0.22);
+    this.stone[i] += (stone - this.stone[i]) * k;
+    this.soil[i] += (soil - this.soil[i]) * k;
+    this.wet[i] += (wet - this.wet[i]) * k;
+    this.dead[i] *= 1 - k;
+    this.rock[i] = this.stone[i] * (100 - this.soil[i]);
+  }
+  // Takes dz off the top of a tile, which shows what lies beneath: less organic matter, more rock the deeper you go
+  bare(i, dz) {
+    const under = clamp(this.stone0[i] + Math.max(0, this.elev0[i] - this.elev[i] - 0.3) * 0.24, 0, 0.96),
+      k = 1 - Math.exp(-dz / 0.3);
+    this.stone[i] += (under - this.stone[i]) * k;
+    this.soil[i] *= Math.exp(-dz / 0.55);
+    this.dead[i] *= Math.exp(-dz / 0.1);
+    this.rock[i] = this.stone[i] * (100 - this.soil[i]);
+  }
+
+  /* Landslides. Wherever a slope is steeper than its earth can hold, some runs down to the lowest neighbour and takes its mix with it.
+     Only disturbed tiles are worked on. Call it often for smooth movement; returns the volume moved in cubic metres. */
+  slide(rounds = 1) {
+    const { fine: F, base: B, bed, loose, active, elev, wall } = this;
+    let total = 0;
+    this._n = this._n || 0;
+    for (let n = 0; n < rounds; n++) {
+      const back = this._n++ & 1;
+      let busy = false;
+      for (let q = 0; q < N; q++) {
+        const t = back ? N - 1 - q : q;
+        if (!active[t]) continue;
+        busy = true;
+        active[t]--;
+        this.bank(t);
+        if (!this._pace) continue;
+        const lim = this._lim,
+          run = this._run,
+          pace = this._pace,
+          tx = t % W,
+          ty = (t / W) | 0;
+        for (let k = 0; k < FINE * FINE; k++) {
+          const z = back ? FINE * FINE - 1 - k : k,
+            x = tx * FINE + (z % FINE),
+            y = ty * FINE + ((z / FINE) | 0),
+            c = y * FW + x,
+            h = F[c];
+          let best = 0,
+            to = -1,
+            len = CELL;
+          for (let e = 0; e < 8; e++) {
+            const X1 = x + AROUND[e][0],
+              Y1 = y + AROUND[e][1];
+            if (X1 < 0 || Y1 < 0 || X1 >= FW || Y1 >= FH) continue;
+            const j = Y1 * FW + X1,
+              L = CELL * AROUND[e][2],
+              s = (h - F[j] + B[c] - B[j]) / L;
+            if (s > best) {
+              best = s;
+              to = j;
+              len = L;
+            }
+          }
+          const L = Math.min(1, loose[c]),
+            still = to < 0 ? 0 : (B[c] - B[to]) / len,
+            hold = Math.max((lim + (run - lim) * L) * (0.93 + ((c * 7919) % 97) / 690), bed[c] ? 0 : still * 1.02 * (1 - L));
+          if (to < 0 || best <= hold || (bed[c] && h <= 0.001)) continue;
+          const u = ((((to / FW) | 0) / FINE) | 0) * W + (((to % FW) / FINE) | 0);
+          if (wall[u] && F[to] + WALL_H > h) continue; // a wall holds the bank back
+          const m = Math.min(0.3, (best - hold) * len * 0.5 * pace + 0.002, bed[c] ? h : 9);
+          F[c] -= m;
+          F[to] += m;
+          total += m * CELL_V;
+          loose[c] = Math.min(1, loose[c] + m * 5);
+          loose[to] = Math.min(1, loose[to] + m * 9);
+          active[t] = 3;
+          active[u] = Math.max(active[u], 3);
+          if (tx) active[t - 1] ||= 1;
+          if (tx < W - 1) active[t + 1] ||= 1;
+          if (ty) active[t - W] ||= 1;
+          if (ty < H - 1) active[t + W] ||= 1;
+          if (u !== t) {
+            const dz = m / (FINE * FINE);
+            elev[t] -= dz;
+            elev[u] += dz;
+            this.blend(u, this.stone[t], this.soil[t], this.wet[t], dz);
+            this.bare(t, dz);
+          }
+          this.touch(Math.max(0, tx - 1), Math.max(0, ty - 1), Math.min(W - 1, tx + 1), Math.min(H - 1, ty + 1));
+        }
+      }
+      if (!busy) break;
+    }
+    if (total) this.stale = true;
+    this.slid = total;
+    return total;
+  }
+
+  /* The earth tools. x, y and r are in tiles and can be fractions; `by` is metres at the middle of the brush.
+     Nothing is created or lost: earth dug up goes into the hopper with its own mix, and only what is in there can be poured. */
+  each(x, y, r, f) {
+    const a = r * FINE,
+      cx = x * FINE - 0.5,
+      cy = y * FINE - 0.5,
+      box = [
+        Math.max(0, Math.floor(cx - a)),
+        Math.max(0, Math.floor(cy - a)),
+        Math.min(FW - 1, Math.ceil(cx + a)),
+        Math.min(FH - 1, Math.ceil(cy + a)),
+      ];
+    for (let j = box[1]; j <= box[3]; j++)
+      for (let i = box[0]; i <= box[2]; i++) {
+        const d = Math.hypot(i - cx, j - cy) / a;
+        if (d < 1) {
+          const t = ((j / FINE) | 0) * W + ((i / FINE) | 0);
+          if (!this.wall[t]) f(j * FW + i, t, 1 - smooth(0.55, 1, d));
+        }
+      }
+    const [x0, y0, x1, y1] = box.map((v) => (v / FINE) | 0);
+    this.touch(Math.max(0, x0 - 1), Math.max(0, y0 - 1), Math.min(W - 1, x1 + 1), Math.min(H - 1, y1 + 1));
+    for (let v = Math.max(0, y0 - 1); v <= Math.min(H - 1, y1 + 1); v++)
+      for (let u = Math.max(0, x0 - 1); u <= Math.min(W - 1, x1 + 1); u++) this.active[v * W + u] = 4;
+    this.stale = true;
+  }
+  get load() {
+    const h = this.hopper;
+    return h.rock + h.sand + h.organic;
+  }
+  take(c, t, m) {
+    m = Math.min(m, this.bed[c] ? this.fine[c] : this.fine[c] + MAX_H);
+    if (m <= 0) return 0;
+    const v = m * CELL_V,
+      h = this.hopper,
+      dz = m / (FINE * FINE),
+      o = this.soil[t] / 100,
+      r = this.rock[t] / 100;
+    h.rock += v * r;
+    h.organic += v * o;
+    h.sand += v * (1 - o - r);
+    h.water += v * this.wet[t];
+    this.fine[c] -= m;
+    this.elev[t] -= dz;
+    this.cut[c] = Math.min(1, this.cut[c] + m * 6);
+    this.loose[c] *= 1 - Math.min(1, m * 6);
+    this.tread[c] = 0;
+    this.bare(t, dz);
+    return v;
+  }
+  give(c, t, m) {
+    const have = this.load,
+      h = this.hopper;
+    m = Math.min(m, MAX_H - this.fine[c], have / CELL_V);
+    if (m <= 0) return 0;
+    const v = m * CELL_V,
+      k = v / have,
+      dz = m / (FINE * FINE),
+      min = h.rock + h.sand;
+    this.blend(t, min > 0 ? h.rock / min : this.stone[t], (h.organic / have) * 100, h.water / have, dz);
+    for (const p in h) h[p] = Math.max(0, h[p] * (1 - k));
+    this.fine[c] += m;
+    this.elev[t] += dz;
+    this.loose[c] = Math.min(1, this.loose[c] + m * 8);
+    this.cut[c] = Math.max(this.cut[c], 0.5);
+    this.tread[c] = 0;
+    this.harm(t, dz);
+    return v;
+  }
+  // Burying a plant damages it. Small ones go first.
+  harm(t, dz) {
+    for (let l = 0; l < 3; l++)
+      if (this.sp[l][t]) {
+        this.hp[l][t] -= dz / ([0.3, 0.7, 1.5][l] * (0.4 + 0.6 * this.size[l][t]));
+        if (this.hp[l][t] <= 0) {
+          this.shed(l, t);
+          this.kill(l, t);
+          this.uprooted = true;
+        }
+      }
+  }
+  // Rock is slow going, and roots a little. Damp sand cuts cleanly.
+  ease(t) {
+    return 1 / (1 + (this.rock[t] / 100) ** 1.5 * 3.2 + this.soil[t] * 0.004);
+  }
+  dig(x, y, r, by) {
+    let v = 0;
+    this.each(x, y, r, (c, t, k) => {
+      v += this.take(c, t, by * k * this.ease(t));
+    });
+    if (v > 0) this.lift(x, y, r);
+    this.unearth(x, y, r);
+    return v;
+  }
+  pour(x, y, r, by) {
+    let v = 0;
+    this.each(x, y, r, (c, t, k) => {
+      v += this.give(c, t, by * k);
+    });
+    return v;
+  }
+  // Eases everything under the brush to one height: shaves the high parts into the hopper, fills the low parts from it
+  level(x, y, r, to, rate) {
+    let v = 0;
+    let cut = 0;
+    for (const up of [false, true])
+      this.each(x, y, r, (c, t, k) => {
+        const d = to - this.fine[c] - this.base[c];
+        if (up ? d > 0.004 : d < -0.004)
+          v += up
+            ? this.give(c, t, Math.min(d, rate * k))
+            : (d < -0.03 && cut++, this.take(c, t, Math.min(-d, rate * k * this.ease(t))));
+      });
+    if (cut > 6) this.lift(x, y, r);
+    return v;
+  }
+  // Which plants stand inside a circle: [layer, tile]
+  within(x, y, r) {
+    const o = [],
+      R = Math.ceil(r) + 1,
+      X = x | 0,
+      Y = y | 0;
+    for (let b = Math.max(0, Y - R); b <= Math.min(H - 1, Y + R); b++)
+      for (let a = Math.max(0, X - R); a <= Math.min(W - 1, X + R); a++) {
+        const i = b * W + a;
+        for (let l = 0; l < 3; l++) if (this.sp[l][i] && Math.hypot(this.px(l, i) - x, this.py(l, i) - y) < r) o.push([l, i]);
+      }
+    return o;
+  }
+  // A spade takes up whatever is rooted there. Leaves, stem and root go into the hopper as organic matter, ready to feed other ground.
+  lift(x, y, r) {
+    for (const [l, i] of this.within(x, y, r)) {
+      const k = this.sp[l][i] - 1,
+        z = this.size[l][i],
+        v = [0.05, 0.14, 0.4][l] * (0.25 + z);
+      this.hopper.organic += v;
+      this.hopper.water += v * 30;
+      this.lost.push({ l, i, k, size: z, x: this.px(l, i), y: this.py(l, i), v });
+      this.kill(l, i);
+      this.uprooted = true;
+    }
+  }
+  // Anything buried that the digging has reached
+  unearth(x, y, r) {
+    for (const b of this.buried) {
+      if (b[3]) continue;
+      const c = b[0],
+        d = Math.hypot(((c % FW) + 0.5) / FINE - x, (((c / FW) | 0) + 0.5) / FINE - y);
+      if (d < r + 0.2 && this.elev0[this.tileOf(c)] - this.fine[c] > b[1]) {
+        b[3] = 1;
+        (this.dug ||= []).push(b);
+      }
+    }
+  }
+  /* The watering can. Water sinks into the ground, and what it can't hold stands on top. Thirsty plants pick up at once. */
+  sprinkle(x, y, r, by) {
+    let v = 0;
+    const R = Math.ceil(r);
+    for (let b = Math.max(0, (y | 0) - R); b <= Math.min(H - 1, (y | 0) + R); b++)
+      for (let a = Math.max(0, (x | 0) - R); a <= Math.min(W - 1, (x | 0) + R); a++) {
+        const i = b * W + a,
+          k = 1 - smooth(0.5, 1.05, Math.hypot(a + 0.5 - x, b + 0.5 - y) / (r + 0.5));
+        if (k <= 0 || this.wall[i]) continue;
+        const m = by * k;
+        v += m;
+        this.wet[i] += m;
+        if (this.wet[i] > 88) {
+          this.pool[i] += this.wet[i] - 88;
+          this.wet[i] = 88;
+        }
+        this.water[i] += Math.max(0, Math.min(m * 0.5, this.wet[i] - this.water[i]));
+        this.active[i] = Math.max(this.active[i], 2);
+        for (let l = 0; l < 3; l++) if (this.sp[l][i]) this.hp[l][i] = Math.min(1, this.hp[l][i] + m * 0.004);
+      }
+    return v;
+  }
+  // Feet press a path into bare ground. Where you stop walking it slowly fades.
+  walkOn(x, y) {
+    const cx = x * FINE - 0.5,
+      cy = y * FINE - 0.5;
+    for (let b = Math.floor(cy); b <= Math.floor(cy) + 1; b++)
+      for (let a = Math.floor(cx); a <= Math.floor(cx) + 1; a++)
+        if (a >= 0 && b >= 0 && a < FW && b < FH) {
+          const c = b * FW + a;
+          this.tread[c] = Math.min(255, this.tread[c] + 20);
+        }
+  }
+  reform() {
+    if (this.stale) {
+      this.shape();
+      this.light();
+      this.blow();
+    }
+  }
+
+  /* Stone walls. Solid, so they shelter the ground behind them like a ridge does, stop blown sand, and dam running water. */
+  build(tiles, up = true) {
+    let n = 0;
+    for (const i of tiles) {
+      if (this.wall[i] === +up) continue;
+      if (up) this.clear(i);
+      this.wall[i] = +up;
+      n++;
+    }
+    if (n) {
+      this.shape();
+      this.light();
+      this.blow();
+    }
+    return n;
+  }
+  // Everything that depends only on the shape of the land. Runs when it changes.
+  shape() {
+    this.stale = false;
+    const { elev: e, lee, walls, wall, land, high, lofty, _s: s, _h: h } = this,
+      u = (this._u ||= new Float32Array(N));
+    for (let i = 0; i < N; i++) {
+      h[i] = e[i] + wall[i] * WALL_H;
+      high[i] = e[i] + land[i];
+    }
+    if (!this.flat)
+      for (let x = 0; x < W; x++)
+        for (let y = 0; y < H; y++) {
+          const i = y * W + x,
+            p = Math.max(0, y - SLOPE),
+            j = p | 0,
+            m = p - j,
+            a = j * W + x - 1;
+          u[i] = Math.max(land[i], x ? u[a] * (1 - m) + u[j + 1 < H ? a + W : a] * m - 0.5 : -9);
+        } // a cliff shelters a long stretch of ground behind it
+    for (let x = 0; x < W; x++)
+      for (let y = 0; y < H; y++) {
+        const i = y * W + x;
+        let up = h[i];
+        if (x) {
+          const p = Math.max(0, y - SLOPE),
+            j = p | 0,
+            m = p - j,
+            a = j * W + x - 1;
+          up = s[a] * (1 - m) + s[j + 1 < H ? a + W : a] * m - 0.16;
+        } // sheltered air behind high ground thins out downwind
+        s[i] = Math.max(h[i], up);
+        let sum = 0,
+          n = 0,
+          sky = 0;
+        for (let b = -4; b <= 4; b += 2)
+          for (let a = -4; a <= 4; a += 2) {
+            const X1 = x + a,
+              Y1 = y + b;
+            if (X1 >= 0 && Y1 >= 0 && X1 < W && Y1 < H) {
+              sum += e[Y1 * W + X1];
+              n++;
+            }
+          }
+        for (const [a, b, l] of AROUND) {
+          let t = 0;
+          for (let k = 1; k < 5; k++) {
+            const X1 = x + a * k,
+              Y1 = y + b * k;
+            if (X1 < 0 || Y1 < 0 || X1 >= W || Y1 >= H) break;
+            t = Math.max(t, (h[Y1 * W + X1] - e[i] + (land[Y1 * W + X1] - land[i]) * 0.8) / (k * l));
+          }
+          sky += t;
+        }
+        walls[i] = Math.min(0.4, (sky / 8) * 0.55);
+        // Below the sheltered line the wind passes overhead; a crest squeezes it and speeds it up
+        lee[i] = (1 - clamp((s[i] - e[i]) / 1.1) * 0.8) * (1 + clamp((e[i] - sum / n) * 0.28, 0, 0.35));
+        lofty[i] = 1;
+        if (!this.flat) {
+          lee[i] *= (1 - clamp((u[i] - land[i]) / 4.5) * 0.62) * (1 + clamp((land[i] - 3) / 14) * 0.22);
+          lofty[i] = 0.12;
+        }
+        this.ground[i] = this.ground0[i] > 0 ? clamp(this.ground0[i] - (e[i] - this.elev0[i]) * 14, 0, 100) : 0;
+      }
+  }
+
+  holds(i) {
+    let h = 0;
+    for (let l = 0; l < 3; l++) {
+      const k = this.sp[l][i];
+      if (k) h += SPECIES[k - 1].gives.hold * this.size[l][i];
+    }
+    return h;
+  }
+
+  light() {
+    const { sp, size, shade, shadeShrub, shadeTree, walls } = this;
+    // Light: tree crowns reach over neighbouring tiles
+    for (let i = 0; i < N; i++) shadeTree[i] = 1 - walls[i];
+    shadeShrub.fill(0);
+    for (let i = 0; i < N; i++) {
+      if (sp[1][i]) shadeShrub[i] = SPECIES[sp[1][i] - 1].gives.shade * size[1][i];
+      if (!sp[2][i]) continue;
+      const c = SPECIES[sp[2][i] - 1].gives.shade * size[2][i],
+        x = i % W,
+        y = (i / W) | 0;
+      for (let b = -1; b < 2; b++)
+        for (let a = -1; a < 2; a++) {
+          const X1 = x + a,
+            Y1 = y + b;
+          if (X1 < 0 || Y1 < 0 || X1 >= W || Y1 >= H) continue;
+          shadeTree[Y1 * W + X1] *= 1 - c * (a && b ? 0.4 : a || b ? 0.62 : 0.95);
+        }
+    }
+    for (let i = 0; i < N; i++) {
+      shade[i] = (1 - shadeTree[i] * (1 - shadeShrub[i])) * 100;
+      shadeTree[i] = (1 - shadeTree[i]) * 100;
+    }
+  }
+
+  blow() {
+    const { sp, size, wind, _t, lee } = this;
+
+    // Wind blows left to right and slightly down. Each plant casts shelter that fades downwind.
+    _t.fill(0);
+    for (let x = 0; x < W; x++)
+      for (let y = 0; y < H; y++) {
+        const i = y * W + x;
+        let up = 0;
+        if (x) {
+          const p = Math.max(0, y - SLOPE),
+            j = p | 0,
+            m = p - j,
+            q = i - y * W + j * W - 1;
+          up = _t[q] * (1 - m) + _t[j + 1 < H ? q + W : q] * m;
+        }
+        // Shelter also leaks sideways, so a single bush casts a short wake and a long hedge a deep one
+        const a = x ? _t[i - 1 - (y ? W : 0)] : 0,
+          b = x ? _t[i - 1 + (y < H - 1 ? W : 0)] : 0;
+        up = (up * 0.7 + a * 0.15 + b * 0.15) * 0.93;
+        let block = 0;
+        for (let l = 0; l < 3; l++) {
+          const k = sp[l][i];
+          if (k) block = 1 - (1 - block) * (1 - SPECIES[k - 1].gives.block * size[l][i]);
+        }
+        _t[i] = Math.max(up, 1 - (1 - up * 0.92) * (1 - block * 0.8));
+        wind[i] = (8.2 + this.vary[i] * 1.6) * (1 - _t[i] * 0.92) * lee[i];
+      }
+  }
+
+  climate() {
+    this.light();
+    this.blow();
+    const { sp, size, age, shade, wind, hum, temp, soil, nitro, wet, water, ground, elev, grip, stone, rock, dead } = this;
+
+    // Water, air, soil
+    const baseHum = 12 + this.green * 9,
+      hot = 1 + this.season * 0.3;
+    let green = 0;
+    for (let y = 0; y < H; y++)
+      for (let x = W - 1; x >= 0; x--) {
+        // right to left: reads last week's upwind air
+        const i = y * W + x;
+        let litter = 0,
+          fix = 0,
+          sweat = 0,
+          cover = 0,
+          loose = (1 - soil[i] * 0.004) * (1 - rock[i] * 0.006);
+        for (let l = 0; l < 3; l++) {
+          const k = sp[l][i];
+          if (!k) continue;
+          const v = SPECIES[k - 1].gives,
+            z = size[l][i];
+          litter += v.litter * z * (0.85 + 0.3 * Math.min(1, age[l][i] / SPECIES[k - 1].life)); // older plants shed more
+          fix += v.fix * z;
+          sweat += v.sweat * z;
+          loose *= 1 - v.bind * Math.min(1, z * 1.2);
+          cover += z * [0.4, 0.6, 1][l];
+        }
+        grip[i] = this.wall[i] ? 100 : (1 - loose) * 100;
+        cover = Math.min(1, cover);
+        green += cover * (sweat > 0 ? 1 : 0.3);
+        const sh = shade[i] / 100,
+          drink = Math.min(1.6, sweat);
+        const evap =
+          0.034 *
+          hot *
+          (temp[i] / 36) *
+          (0.45 + wind[i] / 9.5) *
+          (1 - 0.55 * sh) *
+          (1 - soil[i] * 0.006) *
+          (1 - 0.3 * cover) *
+          (1.1 - rock[i] * 0.003); // stones on top slow drying
+        wet[i] +=
+          Math.min(DEW_MAX, DEW * hum[i]) + ground[i] * 0.0016 - wet[i] * (evap + 0.011 * drink * (1 - (hum[i] - 12) * 0.01));
+        water[i] += (wet[i] - water[i]) * 0.05;
+        const wetness = Math.min(1, (water[i] + ground[i] * 0.3) / 30);
+        const up = x ? hum[i - 1] : baseHum,
+          side = (hum[y ? i - W : i] + hum[y < H - 1 ? i + W : i]) / 2;
+        const mix = Math.min(1, 0.35 + wind[i] / 12),
+          air = hum[i] * (1 - 0.6 * mix) + (up * 0.35 + side * 0.25) * mix; // still air stays put
+        hum[i] = Math.min(92, air + (baseHum - air) * 0.05 * (0.4 + wind[i] / 8) + 1.05 * drink * wetness + water[i] * 0.003);
+        temp[i] +=
+          (37.5 +
+            this.vary[i] * 5 -
+            8.5 * sh -
+            1.5 * cover -
+            0.13 * (hum[i] - 12) -
+            0.035 * Math.max(0, water[i] - 10) +
+            (rock[i] - 32) * 0.012 -
+            temp[i]) *
+          0.08;
+        const baseSoil = (2 + this.hollow[i] * 3) * clamp(1.5 - wind[i] / 14) + clamp(-elev[i] - 0.3, 0, 1.5) * 2; // blown dust and litter settle in hollows
+        // Leaves and stems fall as litter, then rot into the ground. Rot needs damp, and in turn uses the organic matter up
+        const moist = clamp((water[i] + ground[i] * 0.1) / 30),
+          rot = dead[i] * (0.03 + 0.07 * moist);
+        dead[i] += 0.0075 * litter - rot;
+        soil[i] = clamp(soil[i] + rot + 0.0075 * (baseSoil - soil[i] * (0.88 + 0.16 * moist)), 0, 100);
+        stone[i] *= 1 - 0.00012 * drink - 0.00008 * Math.min(1, fix / 10) * (fix > 0) - 0.000002 * soil[i];
+        rock[i] = stone[i] * (100 - soil[i]); // roots, crusts and acids slowly break rock down
+        nitro[i] = clamp(nitro[i] + 0.01 * (5 + this.hollow[i] * 3 + this.vary[i] * 4 + fix + soil[i] * 0.55 - nitro[i]), 0, 100);
+      }
+    this.green += (Math.min(1, green / N) - this.green) * 0.1;
+    // Litter and nutrients creep to neighbouring tiles
+    for (const a of [soil, nitro, wet])
+      for (let i = W; i < N - W; i++) {
+        const x = i % W;
+        if (x === 0 || x === W - 1) continue;
+        a[i] += ((a[i - 1] + a[i + 1] + a[i - W] + a[i + W]) / 4 - a[i]) * 0.02;
+      }
+  }
+
+  grow() {
+    const r = this.rand,
+      warm = 1 + this.season * 0.35;
+    for (let l = 0; l < 3; l++) {
+      const sp = this.sp[l],
+        size = this.size[l],
+        hp = this.hp[l],
+        age = this.age[l];
+      for (let i = 0; i < N; i++) {
+        if (!sp[i]) continue;
+        const k = sp[i] - 1,
+          s = SPECIES[k],
+          young = size[i] < 0.35;
+        let q = this.fit(k, i, young);
+        if (!young) q = Math.min(1, q + 0.22); // established plants are hardier
+        age[i]++;
+        const cap = 0.25 + 0.75 * q;
+        if (size[i] < cap) size[i] += s.grow * warm * q * (size[i] + 0.06) * (1 - size[i]);
+        else size[i] -= (size[i] - cap) * 0.02;
+        hp[i] = Math.min(1, hp[i] + (q - 0.3) * (q < 0.3 ? 0.14 : 0.05));
+        if (age[i] > s.life * (0.8 + ((i * 7919) % 100) / 250)) {
+          // old age: maybe leaves a seedling in place
+          this.shed(l, i);
+          if (q > 0.4 && r() < 0.8) {
+            size[i] = 0.06;
+            age[i] = 0;
+            hp[i] = 0.6;
+          } else {
+            this.kill(l, i);
+            continue;
+          }
+        }
+        if (hp[i] <= 0) {
+          this.shed(l, i);
+          this.kill(l, i);
+          continue;
+        }
+        if (size[i] > 0.5) {
+          if (r() < s.spread) {
+            const x = (i % W) + Math.round((r() * 2 - 0.8) * s.reach),
+              y = ((i / W) | 0) + Math.round((r() * 2 - 1) * s.reach);
+            if (x >= 0 && y >= 0 && x < W && y < H) {
+              const j = y * W + x;
+              if (this.room(k, j) && this.fit(k, j) > 0.45) this.place(k, j);
+            }
+          }
+        }
+      }
+    }
+  }
+  // A dead plant drops everything it was made of
+  shed(l, i) {
+    const k = this.sp[l][i];
+    if (k) this.dead[i] = Math.min(60, this.dead[i] + SPECIES[k - 1].gives.litter * this.size[l][i] * 0.09);
+  }
+  kill(l, i) {
+    this.sp[l][i] = 0;
+    this.size[l][i] = this.hp[l][i] = this.age[l][i] = 0;
+  }
+  // Later-stage plants may take over a tile from earlier ones. That is succession.
+  room(k, i) {
+    if (this.wall[i] || this.cliff[i] > 0.5) return false;
+    const s = SPECIES[k],
+      o = this.sp[s.layer][i];
+    return !o || (o - 1 !== k && SPECIES[o - 1].stage < s.stage);
+  }
+  place(k, i, x, y) {
+    const l = SPECIES[k].layer;
+    this.sp[l][i] = k + 1;
+    this.size[l][i] = 0.05;
+    this.hp[l][i] = 0.5;
+    this.age[l][i] = 0;
+    if (x === undefined) this.nestle(l, i);
+    else this.stand(l, i, x, y);
+  }
+  // x, y: the exact point, in tiles. Without them the plant finds its own place.
+  plant(k, i, x, y) {
+    if (!this.awake[k] || !this.room(k, i)) return false;
+    this.place(k, i, x, y);
+    return true;
+  }
+  px(l, i) {
+    return (i % W) + 0.5 + this.sx[l][i] / 256;
+  }
+  py(l, i) {
+    return ((i / W) | 0) + 0.5 + this.sy[l][i] / 256;
+  }
+  stand(l, i, x, y) {
+    this.sx[l][i] = clamp(Math.round((x - (i % W) - 0.5) * 256), -124, 124);
+    this.sy[l][i] = clamp(Math.round((y - ((i / W) | 0) - 0.5) * 256), -124, 124);
+  }
+  // Of a few random places in the tile, take the one furthest from its neighbours, so wild growth is uneven but never piled up
+  nestle(l, i) {
+    const x0 = i % W,
+      y0 = (i / W) | 0,
+      d = this.dice;
+    let best = -1,
+      X = 0,
+      Y = 0;
+    for (let n = 0; n < 5; n++) {
+      const x = x0 + 0.02 + d() * 0.96,
+        y = y0 + 0.02 + d() * 0.96;
+      let m = 1.3 + d() * 0.3;
+      for (let b = Math.max(0, y0 - 1); b <= Math.min(H - 1, y0 + 1); b++)
+        for (let a = Math.max(0, x0 - 1); a <= Math.min(W - 1, x0 + 1); a++) {
+          const j = b * W + a;
+          if (this.wall[j]) m = Math.min(m, Math.hypot(a + 0.5 - x, b + 0.5 - y) - 0.2);
+          if (j !== i && this.sp[l][j]) m = Math.min(m, Math.hypot(this.px(l, j) - x, this.py(l, j) - y));
+        }
+      if (m > best) {
+        best = m;
+        X = x;
+        Y = y;
+      }
+    }
+    this.stand(l, i, X, Y);
+  }
+  clear(i) {
+    let any = false;
+    for (let l = 0; l < 3; l++)
+      if (this.sp[l][i]) {
+        this.shed(l, i);
+        this.kill(l, i);
+        any = true;
+      }
+    return any;
+  }
+
+  measure() {
+    const s = {
+      cloud: 0,
+      rained: 0,
+      cover: [0, 0, 0, 0],
+      grown: {},
+      trees: 0,
+      calm: 0,
+      rich: 0,
+      humid: 0,
+      catch: 0,
+      any: 0,
+      kinds: 0,
+      walls: 0,
+    };
+    for (const p of SPECIES) s.grown[p.id] = 0;
+    if (!this.open) {
+      this.open = 0;
+      this.rough = 0;
+      for (let i = 0; i < N; i++) {
+        this.open += this.cliff[i] <= 0.5;
+        this.rough += this.cliff[i] > 0.3;
+      }
+    }
+    if (!this.rough) s.walls = 1; // old flat planets have no cliffs to green
+    const N1 = this.open; // cliffs don't count
+    for (let i = 0; i < N; i++) {
+      let any = 0;
+      const seen = [0, 0, 0, 0];
+      const damp = (this.hum[i] - 12) / (RAIN.hum - 12),
+        cool = (38 - this.temp[i]) / (38 - RAIN.temp);
+      this.brew[i] = clamp(Math.min(damp, cool)) * 100;
+      if (this.cliff[i] > 0.3 && this.moss[i] > 35) s.walls += 1 / this.rough;
+      if (this.cliff[i] > 0.5) continue;
+      if (damp >= 1 && cool >= 1) s.cloud += 100 / N1;
+      for (let l = 0; l < 3; l++) {
+        const k = this.sp[l][i];
+        if (!k || this.size[l][i] < 0.3) continue;
+        const p = SPECIES[k - 1];
+        any = 1;
+        seen[p.stage] = 1;
+        s.grown[p.id]++;
+        if (l === 2) s.trees++;
+      }
+      for (let t = 0; t < 4; t++) s.cover[t] += seen[t] / N1;
+      if (this.elev[i] - this.elev0[i] < -0.7 && this.water[i] > 18) s.catch++;
+      s.any += any / N1;
+      if (this.wind[i] < 5.5 && (8.2 + this.vary[i] * 1.6) * this.lee0[i] >= 5.5) s.calm += 1 / N1; // only shelter you made, not what the cliffs gave you
+      if (this.soil[i] > 14) s.rich += 1 / N1;
+      if (this.hum[i] > 25) s.humid += 1 / N1;
+    }
+    for (const k in s.grown) if (s.grown[k]) s.kinds++;
+    if (!this.rained && s.cloud >= RAIN.share) this.rained = this.week || 1;
+    s.rained = this.rained;
+    this.stats = s;
+    // Goals count the best you have ever done, so nothing is lost if woodland later grows over your saguaros
+    for (const g of GOALS) this.best[g.id] = Math.max(this.best[g.id] || 0, g.test(s)[0]);
+    while (this.goal < GOALS.length && this.progress()[0] >= this.progress()[1]) this.goal++;
+  }
+  // [best so far, target] for the goal in hand
+  progress() {
+    const g = GOALS[this.goal];
+    return [this.best[g.id], g.test(this.stats)[1]];
+  }
+
+  // Saving: one byte per value keeps a whole world around 170 KB
+  static F = [
+    ['temp', 4],
+    ['hum', 2],
+    ['wind', 20],
+    ['water', 2.5],
+    ['wet', 2.5],
+    ['soil', 2.5],
+    ['nitro', 2.5],
+    ['stone', 255],
+    ['dead', 4],
+    ['lichen', 2.5],
+    ['moss', 2.5],
+  ];
+  save() {
+    const b = (a) => {
+      let s = '';
+      for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192));
+      return btoa(s);
+    };
+    const q = (a, m) => {
+      const o = new Uint8ClampedArray(a.length); // rounds and clamps by itself
+      for (let i = 0; i < a.length; i++) o[i] = a[i] * m;
+      return b(o);
+    };
+    this.sync();
+    const two = (a) => {
+      const o = new Uint8Array(a.length * 2);
+      for (let i = 0; i < a.length; i++) {
+        const n = Math.round(a[i] * 1000) + 32768;
+        o[i * 2] = n & 255;
+        o[i * 2 + 1] = n >> 8;
+      }
+      return b(o);
+    };
+    // Height is stored per tile, plus the detail of tiles that have any (tile number, then its 16 cells, in millimetres)
+    const full = this.fine,
+      base = (this.fine = new Float32Array(FN));
+    this.lay(this.elev);
+    this.fine = full;
+    const det = [];
+    for (let i = 0; i < N; i++) {
+      const o = ((i / W) | 0) * FINE * FW + (i % W) * FINE,
+        cell = (k) => o + (k >> 2) * FW + (k & 3);
+      let big = 0;
+      for (let k = 0; k < 16; k++) big = Math.max(big, Math.abs(full[cell(k)] - base[cell(k)]));
+      if (big <= 0.006) continue;
+      det.push(i / 1000 - 32);
+      for (let k = 0; k < 16; k++) det.push(full[cell(k)] - base[cell(k)]);
+    }
+    const paths = [];
+    for (let c = 0; c < FN && paths.length < 6000; c++) if (this.tread[c] > 24) paths.push(c * 16 + (this.tread[c] >> 4));
+    return {
+      v: 4,
+      t: this.flat ? 0 : 1,
+      u: this.buried.map((b) => b[3]).join(''),
+      k: paths,
+      s: [0, 1, 2].map((l) => [this.sx[l], this.sy[l]].map((a) => b(new Uint8Array(a.buffer)))),
+      b: b(this.wall),
+      e: two(this.elev),
+      d: two(Float64Array.from(det)),
+      h: this.hopper,
+      w: q(this.pool, 1),
+      seed: this.seed,
+      week: this.week,
+      goal: GOALS[this.goal]?.id ?? 'done',
+      best: this.best,
+      r: [this.rained, this.showers],
+      a: SPECIES.filter((s, k) => this.awake[k]).map((s) => s.id),
+      green: this.green,
+      f: World.F.map(([k, m]) => q(this[k], m)),
+      p: [0, 1, 2].map((l) => [b(this.sp[l]), q(this.size[l], 255), q(this.hp[l], 255), q(this.age[l], 1 / 32)]),
+    };
+  }
+  static load(d) {
+    if (!d || !(d.v >= 1 && d.v <= 4)) return null;
+    const w = new World(d.seed, !d.t),
+      u = (s, a, m) => {
+        const t = atob(s);
+        if (t.length !== N) throw Error('bad save');
+        for (let i = 0; i < N; i++) a[i] = t.charCodeAt(i) / m;
+      };
+    World.F.forEach(([k, m], n) => {
+      if (d.f[n]) u(d.f[n], w[k], m);
+    });
+    for (let i = 0; i < N; i++) w.rock[i] = w.stone[i] * (100 - w.soil[i]);
+    if (d.u)
+      [...d.u].forEach((v, n) => {
+        if (w.buried[n]) w.buried[n][3] = +v;
+      });
+    if (d.k) for (const v of d.k) w.tread[v >> 4] = (v & 15) * 16 + 8;
+    d.p.forEach((p, l) => {
+      u(p[0], w.sp[l], 1);
+      u(p[1], w.size[l], 255);
+      u(p[2], w.hp[l], 255);
+      u(p[3], w.age[l], 1 / 32);
+    });
+    Object.assign(w, { week: d.week, green: d.green });
+    w.rand = rng(d.seed + d.week);
+    const two = (s) => {
+      const t = atob(s),
+        o = new Float32Array(t.length / 2);
+      for (let i = 0; i < o.length; i++) o[i] = (t.charCodeAt(i * 2) + t.charCodeAt(i * 2 + 1) * 256 - 32768) / 1000;
+      return o;
+    };
+    if (d.v >= 3) {
+      w.elev.set(two(d.e));
+      w.fine.fill(0);
+      w.lay(w.elev);
+      u(d.w, w.pool, 1);
+      Object.assign(w.hopper, d.h);
+      const t = two(d.d);
+      for (let p = 0; p + 16 < t.length; p += 17) {
+        const i = Math.round((t[p] + 32) * 1000),
+          o = ((i / W) | 0) * FINE * FW + (i % W) * FINE;
+        for (let k = 0; k < 16; k++) w.fine[o + (k >> 2) * FW + (k & 3)] += t[p + 1 + k];
+      }
+      w.average();
+    } else if (d.v === 2) {
+      u(d.e, w.elev, 42);
+      for (let i = 0; i < N; i++) w.elev[i] -= MAX_H;
+      w.fine.fill(0);
+      w.lay(w.elev);
+      w.average();
+      u(d.w, w.pool, 1);
+    }
+    if (d.b) u(d.b, w.wall, 1);
+    // Planets saved before plants had their own places: everyone shuffles into one
+    if (d.s)
+      d.s.forEach((a, l) => {
+        u(a[0], w.sx[l], 1);
+        u(a[1], w.sy[l], 1);
+      });
+    else for (let l = 0; l < 3; l++) for (let i = 0; i < N; i++) if (w.sp[l][i]) w.nestle(l, i);
+    // Goals are saved by name. Before version 4 they were numbered, in another order, and it had rained from the first week.
+    if (d.v >= 4) {
+      [w.rained, w.showers] = d.r;
+      Object.assign(w.best, d.best);
+    } else w.rained = w.showers = 1;
+    const at = d.v >= 4 ? GOALS.findIndex((g) => g.id === d.goal) : -1,
+      n = d.goal + (d.v === 1 && d.goal > 1), // version 1 had no terrain, and no digging goal
+      met = new Set(OLD_GOALS.slice(0, n));
+    if (d.v < 4) w.goal = GOALS.findIndex((g) => g.id !== 'rain' && !met.has(g.id));
+    else w.goal = at;
+    if (w.goal < 0) w.goal = GOALS.length;
+    w.shape();
+    w.climate();
+    w.measure();
+    // Older saves don't say which seeds were awake: whatever grows there is, and whatever could
+    const up = new Set(d.a);
+    for (let l = 0; l < 3; l++) for (const k of w.sp[l]) if (k) up.add(SPECIES[k - 1].id);
+    SPECIES.forEach((s, k) => up.has(s.id) && (w.awake[k] = 1));
+    if (!d.a) w.rouse(SPECIES.length);
+    w.woke.length = 0;
+    return w;
+  }
+}
+// The parts of a week, in order
+const WEEK = ['begin', 'flow', 'erode', 'climate', 'grow', 'tally'];
+if (typeof module !== 'undefined') module.exports = { World, WEEK, ROOM, W, H, N, YEAR, FINE, FW, FH, FN, CELL };

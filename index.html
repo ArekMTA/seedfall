@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Seedfall remastered</title>
+<meta name="claude:search" content="Seedfall remastered is a slow, cosy first-person ecosystem game. You land on a dead desert planet with a vault of 34 kinds of seed and bring it back to life: planting, digging, watering, building dry-stone walls, and watching grass, flowers, trees and, one day, rain return to a land of mesas, cliffs and a winding dry wash. Painterly 3D with a moving sun, golden evenings, starry nights and gentle music. Keyboard and mouse or touch. A relaxing terraforming and gardening sandbox.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Averia+Sans+Libre:wght@400;700&family=Averia+Serif+Libre:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="title">
+<canvas id="view" tabindex="0" aria-label="First-person view of the planet"></canvas>
+<div id="touch" aria-hidden="true"><div id="stick"><i></i></div></div>
+<div id="hud">
+  <div id="cross"></div>
+  <div id="tag"></div>
+  <div id="tl">
+    <button id="season" data-do="notes" aria-label="Open field notes"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 33a19 19 0 0 1 38 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="1 4" stroke-linecap="round" opacity=".7"/><path d="M3 38h42" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".7"/><circle id="orb" r="5.5"/></svg><span id="date"></span></button>
+    <section id="goal" aria-live="polite"><h2></h2><div class="line"><i></i></div><p></p></section>
+    <section id="card" hidden></section>
+  </div>
+  <div id="tr">
+    <button id="mini" data-do="map" aria-label="Open the map"><canvas width="192" height="192"></canvas></button>
+    <div id="legend" hidden><b></b><i></i><span></span><span></span></div>
+    <div id="speeds" role="group" aria-label="Time"></div>
+    <button id="pause" data-do="menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+  </div>
+  <div id="toast" role="status"></div>
+  <div id="dock"><div id="tools" role="group" aria-label="Tools"></div><div id="acts" role="group" aria-label="Actions"></div></div>
+  <button id="jump" class="pad">Jump</button><button id="use" class="pad">Use</button>
+</div>
+
+<div id="vault" class="sheet" hidden role="dialog" aria-label="Seed vault">
+  <div id="pick"><span></span><button data-do="more">About this plant</button></div>
+  <div id="shelf"><header><h1>Seed vault</h1><p id="where"></p></header><div id="sorts" role="group" aria-label="Sort seeds"></div><div id="trays"></div></div>
+  <section id="seed"></section>
+  <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+
+<div id="map" class="sheet" hidden role="dialog" aria-label="Map">
+  <div id="chart"><div id="you"><svg viewBox="0 0 24 24"><path d="M12 2l7 19-7-4-7 4z"/></svg></div><div id="base">Lander</div></div>
+  <header><h1>Map</h1><p>North is up. The wind blows east.</p></header>
+  <div id="stages"></div>
+  <div id="layers" role="group" aria-label="Scan layers"></div>
+  <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+
+<div id="notes" class="sheet" hidden role="dialog" aria-label="Field notes">
+  <div class="page"><h1>Field notes</h1><p id="story"></p><h3>The work</h3><ol id="goals"></ol><h3>What has taken hold</h3><div id="found" class="shelf"></div><h3>Dug from the ground</h3><div id="finds" class="shelf"></div></div>
+  <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+
+<div id="menu" class="sheet" role="dialog" aria-label="Menu">
+  <div id="cover"><h1>Seedfall</h1><p id="blurb"></p>
+    <nav><button id="go">Begin</button><button data-do="settings" id="b-set" aria-expanded="false">Settings</button><button data-do="keys" id="b-keys" aria-expanded="false">Controls</button><button id="new">New planet</button><button id="last" hidden>Last planet</button></nav>
+  </div>
+  <div id="settings" class="side" hidden>
+    <div class="set"><span>Controls</span><div class="group" id="s-controls"><button data-s="auto">Auto</button><button data-s="pc">Keyboard</button><button data-s="touch">Touch</button></div></div>
+    <div class="set"><span>Graphics</span><div class="group" id="s-quality"><button data-s="auto">Auto</button><button data-s="low">Low</button><button data-s="medium">Medium</button><button data-s="high">High</button></div></div>
+    <div class="set"><span>Frame rate</span><div class="group" id="s-fps"><button data-s="auto">Auto</button><button data-s="60">Save power</button><button data-s="full">Full</button></div></div>
+    <div class="set"><span>Nights</span><div class="group" id="s-nights"><button data-s="on">On</button><button data-s="off">Always day</button></div></div>
+    <label class="set" for="s-music"><span>Music</span><input id="s-music" type="range" min="0" max="1" step="0.05"></label>
+    <label class="set" for="s-sound"><span>Sounds</span><input id="s-sound" type="range" min="0" max="1" step="0.05"></label>
+    <label class="set" for="s-look"><span>Look speed</span><input id="s-look" type="range" min="0.3" max="2.5" step="0.1"></label>
+  </div>
+  <div id="keys" class="side" hidden></div>
+</div>
+<div id="rest" hidden><p>Resting. Move or tap to stand up</p><button data-do="sleep" class="big">Sleep until morning</button></div>
+<div id="dream" hidden role="dialog" aria-label="Morning"><div><h1></h1><ul></ul><button data-do="wake" class="big">Get up</button></div></div>
+<div id="wait"><p>Coming in to land</p></div>
+
+<script src="three.min.js"></script>
+<script src="species.js"></script>
+<script src="describe.js"></script>
+<script src="config.js"></script>
+<script src="terrain.js"></script>
+<script src="sim.js"></script>
+<script src="layers.js"></script>
+<script src="core.js"></script>
+<script src="sky.js"></script>
+<script src="post.js"></script>
+<script src="flora.js"></script>
+<script src="land.js"></script>
+<script src="home.js"></script>
+<script src="moss.js"></script>
+<script src="life.js"></script>
+<script src="finds.js"></script>
+<script src="effects.js"></script>
+<script src="studio.js"></script>
+<script src="sowing.js"></script>
+<script src="minimap.js"></script>
+<script src="store.js"></script>
+<script src="audio.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

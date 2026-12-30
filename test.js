@@ -1,0 +1,429 @@
+/* Headless checks: node test.js
+   Plays with a simple bot and checks that succession has to happen in order. */
+const { World, W, H, N, YEAR, FINE, FW, FN, CELL } = require('./sim.js');
+// Shapes the ground quickly: r in tiles, by in metres (up needs earth, so the hopper is filled first)
+const mould = (p, x, y, r, by) => {
+  if (by < 0) p.dig(x + 0.5, y + 0.5, r, -by * 1.6);
+  else {
+    if (p.load < 5000) p.hopper.sand += 9000;
+    p.pour(x + 0.5, y + 0.5, r, by);
+  }
+  for (let n = 0; n < 40 && p.slide(1); n++);
+  p.reform();
+};
+const assert = require('assert'),
+  idx = (id) => SPECIES.findIndex((s) => s.id === id),
+  fmt = (a) => a.map((v) => (v * 100).toFixed(1)).join('/');
+// A world where it already rains, for testing what rain does
+const rainy = (w) => Object.assign(w, { rained: 1, showers: 1 });
+const avg = (a) => a.reduce((x, y) => x + y) / a.length;
+const verbose = process.argv.includes('-v');
+
+const picked = process.argv.slice(2).map(Number).filter(Boolean);
+for (const seed of picked.length ? picked : [1, 2, 3]) {
+  // 1. Untouched desert stays desert; late species find no home in it
+  let w = new World(seed);
+  for (let t = 0; t < 10 * YEAR; t++) w.tick();
+  console.log(
+    `seed ${seed} bare y10: temp ${avg(w.temp).toFixed(1)} hum ${avg(w.hum).toFixed(1)} wind ${avg(w.wind).toFixed(1)} water ${avg(w.water).toFixed(1)} (max ${Math.max(...w.water).toFixed(0)}) soil ${avg(w.soil).toFixed(1)} nitro ${avg(w.nitro).toFixed(1)} rock ${avg(w.rock).toFixed(0)} (${Math.min(...w.rock).toFixed(0)}-${Math.max(...w.rock).toFixed(0)})`,
+  );
+  const share = (w, k) => {
+    let c = 0;
+    for (let i = 0; i < N; i++) c += w.fit(k, i) > 0.5;
+    return c / N;
+  };
+  if (verbose) console.log('   fits', SPECIES.map((s, k) => s.id + ' ' + (share(w, k) * 100).toFixed(0)).join(', '));
+  SPECIES.forEach((s, k) => {
+    if (s.stage === 0) assert(share(w, k) > 0.4, s.id + ' should suit bare desert');
+    if (s.stage >= 2) assert(share(w, k) < 0.02, s.id + ' should not suit bare desert');
+  });
+
+  assert.equal(w.showers, 0, 'an empty desert gets no rain');
+  assert.equal(w.stats.cloud, 0);
+  assert(w.awake[0] && w.awake[2] && !w.awake[idx('cottonwood')] && !w.awake[idx('fern')], 'late seeds start asleep');
+  assert.equal(Math.max(...w.moss, ...w.lichen), 0, 'nothing creeps over dry rock');
+
+  // 2. Cottonwoods first: all die
+  w = new World(seed);
+  assert.equal(w.plant(idx('cottonwood'), 7), false, 'a sleeping seed cannot be planted');
+  for (let i = 0; i < N; i += 7) if (w.room(idx('cottonwood'), i)) w.place(idx('cottonwood'), i);
+  for (let t = 0; t < 2 * YEAR; t++) w.tick();
+  assert.equal(
+    w.sp[2].reduce((a, b) => a + (b > 0), 0),
+    0,
+  );
+
+  // Terrain: the same planet, flat and with one hollow and one ridge, under the same weather
+  const flat = rainy(new World(seed, true)),
+    made = rainy(new World(seed, true)),
+    mid = 32 * W + 30,
+    spot = 40 * W + 66;
+  for (let n = 0; n < 6; n++) mould(made, 30, 32, 4, -0.35);
+  for (let y = 34; y <= 46; y++) for (let n = 0; n < 5; n++) mould(made, 60, y, 1.6, 0.16);
+  // Loose sand slides back in, so the floor ends up shallower on sandy planets
+  assert(made.elev[mid] < -1.2 && Math.max(...made.elev) <= 3);
+  let sum = [0, 0, 0, 0, 0, 0, 0, 0],
+    ticks = 5 * YEAR;
+  for (let t = 0; t < ticks; t++) {
+    flat.tick();
+    made.tick();
+    [flat, made].forEach((p, o) => ['wind', 'water', 'hum', 'temp'].forEach((k, n) => (sum[o * 4 + n] += p[k][mid] / ticks)));
+  }
+  console.log(
+    `   hollow vs flat: wind ${sum[4].toFixed(1)}/${sum[0].toFixed(1)} water ${sum[5].toFixed(0)}/${sum[1].toFixed(0)} hum ${sum[6].toFixed(1)}/${sum[2].toFixed(1)} temp ${sum[7].toFixed(1)}/${sum[3].toFixed(1)}; ridge: behind ${made.wind[spot - 3].toFixed(1)} crest ${made.wind[40 * W + 60].toFixed(1)} open ${flat.wind[spot].toFixed(1)}, crest water ${made.water[40 * W + 60].toFixed(0)}/${flat.water[40 * W + 60].toFixed(0)}, ponded tiles ${made.pool.filter((v) => v > 10).length}`,
+  );
+  assert(
+    sum[4] < sum[0] * (made.elev[mid] < -1.4 ? 0.6 : 0.8) && sum[5] > sum[1] * 1.5 && sum[6] > sum[2] && sum[7] < sum[3] - 0.5,
+    'a hollow should be calmer, wetter, more humid and cooler',
+  );
+  assert(
+    made.wind[spot - 3] < flat.wind[spot - 3] * 0.7 && made.wind[40 * W + 60] > flat.wind[40 * W + 60],
+    'a ridge should shelter its lee and speed up wind on top',
+  );
+  for (let n = 0; n < 60; n++) made.level(30.5, 32.5, 3, -0.5, 0.1);
+  assert(Math.abs(made.elev[mid] + 0.5) < 0.1, 'level should bring the ground to one height');
+
+  // Earth is conserved, and how it lies depends on what it is and how wet it is
+  {
+    const heap = (stone, soil, wet) => {
+      const p = new World(seed, true);
+      p.elev.fill(0);
+      p.fine.fill(0);
+      p.elev0.fill(0);
+      p.stone0.fill(stone);
+      p.stone.fill(stone);
+      p.soil.fill(soil);
+      p.wet.fill(wet);
+      p.rock.fill(stone * (100 - soil));
+      const sum = () => p.fine.reduce((a, b) => a + b, 0) * CELL * CELL + p.load,
+        tall = () => {
+          let h = 0;
+          for (let y = 20 * FINE; y < 44 * FINE; y++)
+            for (let x = 20 * FINE; x < 40 * FINE; x++) {
+              const c = y * FW + x;
+              h = Math.max(h, Math.abs(p.fine[c + 1] - p.fine[c]) / CELL);
+            }
+          return Math.atan(h) * 57.3;
+        },
+        s0 = sum();
+      for (let n = 0; n < 200 && p.fine[32 * FINE * FW + 30 * FINE] > -1.6; n++) p.dig(30, 32, 0.9, 0.1);
+      const v = p.load;
+      for (let n = 0; n < 900 && p.slide(1); n++);
+      const bank = tall();
+      assert(Math.abs(sum() - s0) < 0.02, 'digging conserves earth');
+      const q = new World(seed, true);
+      q.elev.fill(0);
+      q.fine.fill(0);
+      q.stone.fill(stone);
+      q.stone0.fill(stone);
+      q.soil.fill(soil);
+      q.wet.fill(wet);
+      q.rock.fill(stone * (100 - soil));
+      q.hopper = {
+        rock: 12 * stone * (1 - soil / 100),
+        sand: 12 * (1 - stone) * (1 - soil / 100),
+        organic: (12 * soil) / 100,
+        water: 12 * wet,
+      };
+      for (let n = 0; n < 400 && q.load > 0.001; n++) {
+        q.pour(30, 32, 0.6, 0.1);
+        q.slide(4);
+      }
+      for (let n = 0; n < 900 && q.slide(1); n++);
+      const top = Math.max(...q.fine);
+      assert(Math.abs(q.fine.reduce((a, b) => a + b, 0) * CELL * CELL + q.load - 12) < 0.02, 'pouring conserves earth');
+      return { bank: +bank.toFixed(0), top: +top.toFixed(2), vol: +v.toFixed(1) };
+    };
+    const dry = heap(0.1, 2, 6),
+      damp = heap(0.1, 2, 32),
+      soaked = heap(0.1, 2, 100),
+      rocky = heap(0.85, 2, 6),
+      rich = heap(0.1, 60, 20),
+      say = (o) => `${o.bank}° heap ${o.top}`;
+    console.log(
+      `   banks: dry sand ${say(dry)} | damp ${say(damp)} | soaked ${say(soaked)} | rock ${say(rocky)} | rich ${say(rich)}`,
+    );
+    assert(
+      dry.bank > 28 &&
+        dry.bank < 40 &&
+        damp.bank > 55 &&
+        soaked.bank < dry.bank - 5 &&
+        rocky.bank > dry.bank + 6 &&
+        rich.bank > dry.bank + 6,
+    );
+    assert(soaked.top < dry.top && dry.top < rocky.top);
+    const p = new World(seed, true);
+    p.soil.fill(50);
+    p.dig(30, 32, 1.5, 0.4);
+    assert(p.hopper.organic / p.load > 0.25, 'topsoil goes into the hopper');
+    const a = (p.soil[20 * W + 60] = 2);
+    p.pour(60.5, 20.5, 1, 0.5);
+    assert(p.soil[20 * W + 60] > a + 8, 'and enriches where it is poured');
+    const r0 = p.rock[10 * W + 20];
+    for (let n = 0; n < 60; n++) p.dig(20.5, 10.5, 1.5, 0.15);
+    assert(p.rock[10 * W + 20] > r0 + 15, 'rock lies deeper');
+    p.place(0, 50 * W + 50);
+    p.size[0][50 * W + 50] = 1;
+    for (let n = 0; n < 8; n++) p.dig(50.5, 50.5, 1, 0.2);
+    assert.equal(p.sp[0][50 * W + 50], 0);
+  }
+
+  // Digging takes plants out whole and into the hopper; cliffs can't be dug or planted; finds turn up; water soaks in
+  {
+    const p = new World(seed, true),
+      i = 20 * W + 60;
+    p.place(idx('mesquite'), i, 60.5, 20.5);
+    p.size[2][i] = 1;
+    p.place(0, i + 3, 63.5, 20.5);
+    const o = p.hopper.organic;
+    p.dig(60.5, 20.5, 1, 0.02);
+    assert.equal(p.sp[2][i], 0);
+    assert(p.hopper.organic > o + 0.4);
+    assert.equal(p.lost.length, 1);
+    assert(p.sp[0][i + 3] > 0, 'plants outside the ring stay');
+    const b = p.buried[0],
+      bx = ((b[0] % FW) + 0.5) / FINE,
+      by = (((b[0] / FW) | 0) + 0.5) / FINE;
+    for (let n = 0; n < 60 && !b[3]; n++) p.dig(bx, by, 0.8, 0.1);
+    assert(b[3], 'a find turns up');
+    const w0 = p.wet[40 * W + 20];
+    p.sprinkle(20.5, 40.5, 1, 20);
+    assert(p.wet[40 * W + 20] > w0 + 15);
+    const h = new World(seed),
+      c = h.cliff.findIndex((v) => v > 0.8);
+    assert(c > 0 && !h.room(0, c));
+    const f = h.fine.slice();
+    h.dig((c % W) + 0.5, ((c / W) | 0) + 0.5, 0.4, 0.5);
+    for (let y = 0; y < 4; y++)
+      for (let x = 0; x < 4; x++) {
+        const q = (((c / W) | 0) * 4 + y) * FW + (c % W) * 4 + x;
+        if (h.bed[q]) assert(Math.abs(h.fine[q] - f[q]) < 0.4);
+      }
+    const g = World.load(JSON.parse(JSON.stringify(h.save())));
+    assert(!g.flat && g.base[5000] === h.base[5000]);
+  }
+  // A stone wall: calm behind it, no plants on it, sand and water stopped
+  {
+    const p = new World(seed, true),
+      line = Array.from({ length: 11 }, (_, n) => (27 + n) * W + 50),
+      at = 32 * W + 53,
+      was = p.wind[at];
+    p.place(0, line[0]);
+    assert.equal(p.build(line), 11);
+    assert(p.wind[at] < was * 0.5, 'a wall should shelter its east side');
+    assert(p.wind[32 * W + 47] > 7, 'and not its west side');
+    assert.equal(p.sp[0][line[0]], 0);
+    assert.equal(p.plant(0, line[0]), false);
+    p.pool.fill(0);
+    p.elev.fill(0);
+    p.fine.fill(0);
+    for (let y = 0; y < H; y++) for (let x = 45; x < 50; x++) p.pool[y * W + x] = 60;
+    p.build(Array.from({ length: H }, (_, y) => y * W + 50));
+    p.flow();
+    let past = 0;
+    for (let y = 0; y < H; y++) for (let x = 51; x < 60; x++) past += p.pool[y * W + x];
+    assert(past < 1, 'a wall should dam water');
+    const z = World.load(JSON.parse(JSON.stringify(p.save())));
+    assert.deepEqual([...z.wall], [...p.wall]);
+    console.log(`   wall: wind ${was.toFixed(1)} to ${p.wind[at].toFixed(1)} three tiles behind`);
+    p.build(line, false);
+    assert.equal(p.wall[line[5]], 0);
+  }
+  if (seed === 1) {
+    const { checkup, changes, suitedTo } = require('./describe.js');
+    const p = new World(1);
+    SPECIES.forEach((s, k) => {
+      const c = checkup(p, k, 3000);
+      assert(!/undefined|NaN/.test(changes(s) + suitedTo(s) + c.word + c.missing.map((m) => m.want + m.wrong + m.fix)), s.id);
+      assert.equal(
+        c.q <= 0.3,
+        c.missing.some((m) => m.state === 'bad'),
+        s.id,
+      );
+    });
+  }
+
+  // Erosion, one force at a time. Plants are frozen in place so only the ground changes.
+  const run = (force, planted, years = 15, hilly = false) => {
+    const p = rainy(new World(seed, !hilly));
+    p.grow = () => {};
+    if (force !== 'water') p.rain = () => {};
+    if (force === 'water') p.drift = () => {};
+    if (force !== 'none')
+      for (let n = 0; n < 6; n++) {
+        mould(p, 30, 32, 4, -0.35);
+        mould(p, 60, 32, 4, 0.35);
+      }
+    if (planted)
+      for (let i = 0; i < N; i++)
+        if (Math.hypot((i % W) - 30, ((i / W) | 0) - 32) < 9 || Math.hypot((i % W) - 60, ((i / W) | 0) - 32) < 9) {
+          p.place(idx('galleta'), i);
+          p.size[0][i] = 1;
+        }
+    const e = p.elev.slice(),
+      sum = (a) => a.reduce((x, y) => x + y, 0),
+      before = sum(p.elev),
+      was = [e[mid], e[mid + 30]];
+    for (let t = 0; t < years * YEAR; t++) p.tick();
+    let moved = 0;
+    for (let i = 0; i < N; i++) moved += Math.abs(p.elev[i] - e[i]);
+    return {
+      pit: p.elev[mid] - was[0],
+      hill: p.elev[mid + 30] - was[1],
+      moved,
+      lost: sum(p.elev) + sum(p.silt) - before,
+      most: Math.max(...p.elev.map((v, i) => Math.abs(v - e[i]))),
+    };
+  };
+  const wild = run('none', false, 15, true),
+    storm = (() => {
+      const p = rainy(new World(seed)),
+        e = p.elev.slice();
+      for (let t = 0; t < 15 * YEAR; t++) p.tick();
+      let m = 0,
+        k = 0;
+      for (let i = 0; i < N; i++) {
+        const d = Math.abs(p.elev[i] - e[i]);
+        m += d;
+        k = Math.max(k, d);
+      }
+      return [m / N, k, p.pool.filter((v) => v > 7).length];
+    })(),
+    still = run('none'),
+    wb = run('wind'),
+    wp = run('wind', true),
+    rb = run('water'),
+    rp = run('water', true),
+    f2 = (o) => `pit ${o.pit.toFixed(2)} hill ${o.hill.toFixed(2)} moved ${o.moved.toFixed(0)}`;
+  console.log(
+    `   15 years, metres. wind bare: ${f2(wb)} | planted: ${f2(wp)} || water bare: ${f2(rb)} | planted: ${f2(rp)} || untouched land, most change ${still.most.toFixed(3)}`,
+  );
+  console.log(
+    `   hills, 15 bare years: calm air ${wild.most.toFixed(3)} most; all weather ${storm[0].toFixed(3)} m average, ${storm[1].toFixed(2)} m most, ${storm[2]} tiles under water`,
+  );
+  assert(wild.most < 0.06 && storm[0] < 0.12, 'hills should not wear away by themselves');
+  assert(still.most < 0.05, 'wind should leave untouched land alone');
+  assert(wb.pit > 0.5 && wp.pit < wb.pit * 0.3, 'plants should keep sand out of a hollow');
+  assert(rb.moved > rp.moved * 2 && rb.pit > rp.pit * 1.5 && rb.pit > 0.3, 'water should cut bare ground more than planted');
+  assert(Math.abs(rb.lost) < 1, 'water moves earth, it does not destroy it');
+
+  // 3. A bot that works one patch, planting the latest-stage seed that fits
+  w = new World(seed);
+  let best = 0,
+    at = [48, 32],
+    reached = {};
+  for (let y = 12; y < H - 12; y += 4)
+    for (let x = 14; x < W - 20; x += 4) {
+      const g = w.ground[y * W + x] + w.hollow[y * W + x] * 30;
+      if (g > best) {
+        best = g;
+        at = [x, y];
+      }
+    }
+  for (const [a, b] of [
+    [-5, -4],
+    [3, -3],
+    [-3, 4],
+    [5, 4],
+  ])
+    for (let n = 0; n < 4; n++) mould(w, at[0] + a, at[1] + b, 3, -0.35);
+  let lastGoal = 0;
+  const woke = {},
+    start = w.awake.reduce((a, b) => a + b, 0);
+  const ever = new Set();
+  for (let t = 0; t < 60 * YEAR; t++) {
+    if (t % 6 === 0)
+      for (let n = 0; n < 25; n++) {
+        const R = 6 + (t / YEAR) * 0.5,
+          x = Math.round(at[0] + (w.rand() * 2 - 1) * R),
+          y = Math.round(at[1] + (w.rand() * 2 - 1) * R);
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const i = y * W + x;
+        let pick = -1,
+          score = 0.5,
+          now;
+        SPECIES.forEach((s, k) => {
+          if (s.layer === 2 && (x + y) % 2) return;
+          const q = w.fit(k, i);
+          if (
+            q > 0.5 &&
+            w.room(k, i) &&
+            (now = s.stage * 0.5 + q + w.rand() * 1.3 + (GOALS[w.goal] && GOALS[w.goal].text.includes(s.id) ? 1.5 : 0)) > score
+          ) {
+            score = now;
+            pick = k;
+          }
+        });
+        if (pick >= 0) w.plant(pick, i);
+      }
+    w.tick();
+    if (t % 48 === 0) for (const k in w.stats.grown) if (w.stats.grown[k] > 2) ever.add(k);
+    for (const k of w.woke.splice(0)) woke[SPECIES[k].id] = +(w.week / YEAR).toFixed(1);
+    if (w.goal !== lastGoal) {
+      for (; lastGoal < w.goal; lastGoal++) reached[lastGoal + 1] = +(w.week / YEAR).toFixed(1);
+    }
+    if (verbose && t % (6 * YEAR) === 0)
+      console.log(
+        `   y${t / YEAR} cover ${fmt(w.stats.cover)} humMax ${Math.max(...w.hum).toFixed(0)} waterMax ${Math.max(...w.water).toFixed(0)} soilMax ${Math.max(...w.soil).toFixed(0)} tMin ${Math.min(...w.temp).toFixed(1)} ` +
+          JSON.stringify(w.stats.grown),
+      );
+  }
+  const nth = GOALS.findIndex((g) => g.id === 'rain') + 1;
+  console.log('   first rain: year', (w.rained / YEAR).toFixed(1), 'showers since', w.showers, `goal ${reached[nth]}`);
+  assert(w.rained > 2 * YEAR && w.rained < 20 * YEAR, 'rain should be earned, but not take for ever');
+  console.log(
+    '   never established:',
+    SPECIES.filter((s) => !ever.has(s.id))
+      .map((s) => s.id)
+      .join(' ') || 'none',
+  );
+  console.log('   goals reached (year):', JSON.stringify(reached), 'cover', fmt(w.stats.cover));
+  console.log('   awake at landing', start, '| woke (year)', JSON.stringify(woke));
+  assert(w.awake.every(Boolean), 'every seed should wake in time');
+  console.log(
+    '   cliffs mossy',
+    (w.stats.walls * 100).toFixed(0) + '%',
+    'lichen',
+    fmt([w.lichen.reduce((a, b) => a + b, 0) / N / 100]),
+  );
+  assert(w.goal >= 9, 'bot should reach humid air');
+  for (const a of [w.temp, w.hum, w.wind, w.water, w.soil, w.nitro]) assert(a.every(Number.isFinite));
+
+  // 4. Save and load round trip
+  const z = World.load(JSON.parse(JSON.stringify(w.save())));
+  assert.equal(z.week, w.week);
+  assert.deepEqual([...z.awake], [...w.awake]);
+  assert(z.moss.every((v, i) => Math.abs(v - w.moss[i]) < 0.3));
+  assert.deepEqual([z.goal, z.rained, z.showers], [w.goal, w.rained, w.showers]);
+  assert.deepEqual([...z.sp[2]], [...w.sp[2]]);
+  assert(z.elev.every((v, i) => Math.abs(v - w.elev[i]) < 0.006));
+  assert(
+    z.fine.every((v, i) => Math.abs(v - w.fine[i]) < 0.012),
+    'detail survives saving',
+  );
+  assert(z.stone.every((v, i) => Math.abs(v - w.stone[i]) < 0.01));
+  const old = w.save();
+  old.v = 1;
+  old.goal = 4;
+  delete old.r;
+  delete old.t;
+  old.f.length = 7;
+  delete old.e;
+  delete old.w;
+  delete old.d;
+  assert(World.load(old).goal >= 5 && World.load(old).rained);
+  const dry = new World(seed),
+    v3 = Object.assign(dry.save(), { v: 3, goal: 2, r: undefined }), // pioneers and hollows done
+    back = World.load(v3);
+  assert.equal(GOALS[back.goal].id, 'calm');
+  assert(back.rained, 'planets that already had rain keep it');
+  const t0 = process.hrtime.bigint();
+  for (let t = 0; t < 200; t++) z.tick();
+  console.log(
+    '   ms per tick',
+    (Number(process.hrtime.bigint() - t0) / 2e8).toFixed(2),
+    'save KB',
+    JSON.stringify(w.save()).length >> 10,
+  );
+}
+console.log('ok');

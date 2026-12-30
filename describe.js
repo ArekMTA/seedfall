@@ -1,0 +1,338 @@
+/* Turns a species' numbers into plain words, so the descriptions always match the simulation. */
+if (typeof module !== 'undefined') Object.assign(globalThis, require('./species.js'));
+
+// First phrase whose threshold the value reaches. List thresholds from high to low.
+const phrase = (v, steps) => (steps.find(([t]) => v >= t) || [])[1];
+const listed = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+
+function suitedTo(s) {
+  const n = s.needs,
+    out = [];
+  out.push(
+    phrase(n.water[1], [
+      [75, 'standing water'],
+      [30, 'wet ground'],
+      [14, 'damp ground'],
+      [7, 'dry ground with some moisture'],
+      [0, 'very dry ground'],
+    ]),
+  );
+  out.push(
+    n.soil
+      ? phrase(n.soil[1], [
+          [25, 'deep rich soil'],
+          [12, 'established soil'],
+          [0, 'a thin layer of soil'],
+        ])
+      : 'bare ground',
+  );
+  if (n.nitro && n.nitro[1] > 5)
+    out.push(
+      phrase(n.nitro[1], [
+        [20, 'very fertile land'],
+        [13, 'fertile land'],
+        [0, 'a little nitrogen'],
+      ]),
+    );
+  if (n.rock)
+    out.push(n.rock[1] > 0 ? 'some rock among the sand' : n.rock[2] < 47 ? 'loose sand' : 'ground that is not too rocky');
+  if (n.wind)
+    out.push(
+      phrase(n.wind[2], [
+        [8.3, 'open wind'],
+        [6.2, 'light shelter from the wind'],
+        [4.8, 'good shelter from the wind'],
+        [0, 'nearly still air'],
+      ]),
+    );
+  if (n.hum)
+    out.push(
+      phrase(n.hum[1], [
+        [28, 'humid air'],
+        [0, 'air that has begun to moisten'],
+      ]),
+    );
+  if (n.temp && n.temp[2] < 36)
+    out.push(
+      phrase(n.temp[2], [
+        [34, 'cooler ground'],
+        [0, 'cool ground'],
+      ]),
+    );
+  if (n.shade)
+    out.push(
+      n.shade[1] > 0
+        ? 'deep shade'
+        : phrase(n.shade[2], [
+            [70, 'sun or shade'],
+            [50, 'sun or part shade'],
+            [0, 'full sun'],
+          ]),
+    );
+  if (s.young && s.young.shade) out.push('shade while it is a seedling');
+  const t = listed(out);
+  return t[0].toUpperCase() + t.slice(1) + '.' + (s.roots >= 0.6 ? ' Its deep roots do best over groundwater.' : '');
+}
+
+/* Everything a plant can do for the land. `max` scales the bars; `words` runs from strong to weak. */
+const EFFECTS = [
+  {
+    id: 'block',
+    name: 'Blocks wind',
+    max: 0.85,
+    words: [
+      [0.5, 'Blocks a lot of wind, sheltering the land east of it'],
+      [0.25, 'Takes the edge off the wind'],
+      [0.12, 'Slows the wind slightly'],
+    ],
+  },
+  {
+    id: 'shade',
+    name: 'Gives shade',
+    max: 0.94,
+    words: [
+      [0.5, 'Casts deep shade and cools the ground'],
+      [0.25, 'Casts part shade and cools the ground a little'],
+      [0.1, 'Casts a little shade'],
+    ],
+  },
+  {
+    id: 'litter',
+    name: 'Builds soil',
+    max: 58,
+    words: [
+      [30, 'Builds rich soil'],
+      [16, 'Builds a good layer of soil'],
+      [1, 'Builds a little soil'],
+    ],
+  },
+  {
+    id: 'fix',
+    name: 'Adds nitrogen',
+    max: 20,
+    words: [
+      [13, 'Adds a lot of nitrogen'],
+      [5, 'Adds nitrogen'],
+      [1, 'Adds a trace of nitrogen'],
+    ],
+  },
+  {
+    id: 'sweat',
+    name: 'Moistens the air',
+    max: 1,
+    words: [
+      [0.7, 'Draws up a lot of water and makes the air humid'],
+      [0.3, 'Draws up water and moistens the air'],
+      [0.1, 'Draws up a little water into the air'],
+    ],
+  },
+  {
+    id: 'hold',
+    name: 'Soaks in rain',
+    max: 0.6,
+    words: [
+      [0.4, 'Helps far more rain soak in'],
+      [0.2, 'Helps rain soak in'],
+    ],
+  },
+  {
+    id: 'bind',
+    name: 'Holds the ground',
+    max: 0.95,
+    words: [
+      [0.7, 'Holds sand and banks firmly in place'],
+      [0.4, 'Helps hold loose ground in place'],
+      [0.25, 'Holds loose ground a little'],
+    ],
+  },
+];
+const effects = (s) =>
+  EFFECTS.map((e) => ({
+    ...e,
+    text: phrase(s.gives[e.id], e.words),
+    level: Math.max(0, Math.min(1, s.gives[e.id] / e.max)),
+  })).filter((e) => e.text);
+const costs = (s) => (s.gives.fix < 0 ? ['Uses up some nitrogen'] : []);
+const changes = (s) => [...effects(s).map((e) => e.text), ...costs(s)];
+
+/* What to say when a condition is wrong: [short want, what is wrong, how to fix it, effect that helps]. */
+const LACKS = {
+  wind: {
+    high: ['shelter', 'Too windy', 'Plant a windbreak or build a wall to the west, or sow in a hollow.', 'block'],
+    low: ['more wind', 'Too still', 'Choose a more open spot.'],
+  },
+  water: {
+    low: ['water', 'Too dry', 'Water it by hand, plant in a hollow, or grow plants that help water soak in.', 'hold'],
+    high: ['drier ground', 'Too wet', 'Sow higher up the slope, or raise the ground.'],
+  },
+  soil: {
+    low: [
+      'soil',
+      'Not enough organic matter',
+      'Grow soil builders and let them die back, or dig rich soil elsewhere and pour it here.',
+      'litter',
+    ],
+    high: ['poorer soil', 'Soil too rich', 'Choose barer ground.'],
+  },
+  rock: {
+    low: ['rocky ground', 'Too little rock', 'Choose a rockier spot, or dig: there is more rock lower down.'],
+    high: ['looser ground', 'Too rocky', 'Dig sand or soil elsewhere and pour it here.'],
+  },
+  nitro: {
+    low: ['nitrogen', 'Not enough nitrogen', 'Grow plants that add nitrogen here first.', 'fix'],
+    high: ['less nitrogen', 'Too much nitrogen', 'Choose barer ground.'],
+  },
+  shade: {
+    low: ['shade', 'Not enough shade', 'Sow beside something taller, or against a wall.', 'shade'],
+    high: ['sun', 'Too shaded', 'Choose an open spot, or remove what is above it.'],
+  },
+  hum: {
+    low: ['humid air', 'Air too dry', 'Grow leafy plants to the west that moisten the air.', 'sweat'],
+    high: ['drier air', 'Air too humid', 'Choose a more open spot.'],
+  },
+  temp: {
+    high: ['cooler ground', 'Too hot', 'Add shade, or water: damp ground stays cooler.', 'shade'],
+    low: ['warmer ground', 'Too cold', 'Choose a sunnier spot.'],
+  },
+};
+/* Compares a species with one tile, worst problem first. state: bad (it would die), poor (it would struggle), ok. */
+function checkup(world, k, i) {
+  const s = SPECIES[k],
+    q = world.fit(k, i),
+    list = Object.entries({ ...s.needs, ...s.young })
+      .map(([id, r]) => {
+        const n = FACTORS.findIndex((f) => f.id === id),
+          v = world.value(n, i, s),
+          side = v < r[1] ? 'low' : v > r[2] ? 'high' : '';
+        const fit = side === 'low' ? (v - r[0]) / (r[1] - r[0]) : side ? (r[3] - v) / (r[3] - r[2]) : 1,
+          state = !side || fit >= 0.97 ? 'ok' : fit > 0.3 ? 'poor' : 'bad',
+          L = state === 'ok' ? [] : LACKS[id][side];
+        return {
+          id,
+          factor: FACTORS[n],
+          v,
+          r,
+          fit,
+          state,
+          side,
+          want: L[0],
+          wrong: L[1],
+          fix: L[2],
+          helps: L[3],
+          aim: side === 'low' ? r[1] : r[2],
+        };
+      })
+      .sort((a, b) => a.fit - b.fit);
+  const missing = list.filter((n) => n.state !== 'ok');
+  return {
+    q,
+    list,
+    missing,
+    good: list.filter((n) => n.state === 'ok'),
+    state: q <= 0.3 ? 'bad' : missing.length ? 'poor' : 'ok',
+    word:
+      q <= 0.3
+        ? 'Would die here'
+        : !missing.length
+          ? 'Ready to plant here'
+          : q > 0.7
+            ? 'Would grow well here'
+            : 'Would struggle here',
+  };
+}
+/* What a sleeping seed is waiting for. Each condition counts the tiles that already meet it; all must be met on ROOM tiles at once. */
+function waiting(world, k) {
+  const s = SPECIES[k],
+    list = Object.entries({ ...s.needs, ...s.young }).map(([id, r]) => {
+      const f = FACTORS.findIndex((x) => x.id === id);
+      return { id, f, r, factor: FACTORS[f], tiles: 0, low: 0, high: 0 };
+    });
+  let tiles = 0;
+  for (let i = 0; i < N; i++) {
+    if (world.cliff[i] >= 0.3) continue;
+    let all = true;
+    for (const n of list) {
+      const v = world.value(n.f, i, s),
+        under = v < (n.r[0] + n.r[1]) / 2,
+        over = v > (n.r[2] + n.r[3]) / 2;
+      if (under) n.low++;
+      if (over) n.high++;
+      if (under || over) all = false;
+      else n.tiles++;
+    }
+    tiles += all;
+  }
+  for (const n of list) {
+    const side = n.low >= n.high ? 'low' : 'high',
+      L = LACKS[n.id][side] || [];
+    n.met = n.tiles >= ROOM;
+    n.aim = side === 'low' ? (n.r[0] + n.r[1]) / 2 : (n.r[2] + n.r[3]) / 2;
+    n.side = side;
+    [n.want, , n.fix, n.helps] = L;
+  }
+  return { tiles, met: list.filter((n) => n.met), short: list.filter((n) => !n.met).sort((a, b) => a.tiles - b.tiles) };
+}
+const WALL = {
+  name: 'Build a stone wall',
+  note: 'Patch and Field lay a line across your view. Stone is everywhere, so walls are free.',
+  does: [
+    'Shelters the land east of it for about ten tiles',
+    'Stops most blown sand',
+    'Holds back running water like a dam',
+    'Shades the ground at its foot',
+  ],
+  care: 'Nothing grows on the wall itself, and building over plants removes them. It is no help to plants on its west side. Use Remove to take it down.',
+};
+if (typeof module !== 'undefined') module.exports = { suitedTo, changes, effects, checkup, waiting, EFFECTS };
+
+/* The terraforming tools, described the same way as seeds. */
+const TERRA = {
+  dig: {
+    name: 'Dig',
+    note: 'Hold to dig exactly where the ring is, down to 3 m. The earth goes into your hopper.',
+    does: [
+      'Wind passes over a hollow, so its floor is calm',
+      'Rain runs in from the land around it',
+      'Its walls cast shade, and the damp floor stays cool',
+      'Brings roots closer to groundwater. Where that is shallow, a deep hollow fills from below',
+    ],
+    care: "Plants inside the ring come up with the first spadeful and go into your hopper as organic matter. Damp sand and rich soil hold a steep bank. Dry sand slides back in, soaked sand flows. Cliffs are solid rock and can't be dug. Old things turn up now and then.",
+  },
+  raise: {
+    name: 'Pour',
+    note: 'Hold to pour earth out of your hopper, up to 3 m high. You can only pour what you have dug.',
+    does: [
+      'A ridge shelters the land east of it, further the taller it is',
+      'Sheds rain onto the ground below',
+      'Brings its own mix with it: pour rich soil on bare sand to give plants a start',
+      'A layer of rock protects the sand under it from wind and water',
+    ],
+    care: 'Poured earth is loose and slides until it packs down over a few months. Pouring over plants buries them.',
+  },
+  level: {
+    name: 'Level',
+    note: 'Hold to bring the ground to the height where you first pressed.',
+    does: [
+      'Shaves off what is higher, into your hopper',
+      'Fills what is lower, from your hopper',
+      'Good for terraces, flat floors and dams',
+    ],
+    care: 'It can only fill with earth you are carrying. Plants come up where the ground is cut down.',
+  },
+  water: {
+    name: 'Water',
+    note: 'Hold to sprinkle. The can fills itself by the lander, or beside any pool.',
+    does: [
+      'Soaks the ground, and perks up tired plants',
+      'Damp sand holds a steep bank, so water before you carve',
+      'Gives seedlings a start on dry ground',
+    ],
+    care: 'Bare sand dries out within weeks. Organic matter, shade and calm air make water last. Too much stands on top as a puddle.',
+  },
+};
+/* The mix of a tile as a bar and as words */
+const mixBar = (rock, organic) => {
+  const r = Math.round(rock),
+    o = Math.round(organic);
+  return `<span class="mix"><s style="width:${rock}%"></s><s style="width:${100 - rock - organic}%"></s><s style="width:${organic}%"></s></span><small class="parts">${r}% rock, ${100 - r - o}% sand, ${o}% organic</small>`;
+};

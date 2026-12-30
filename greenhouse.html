@@ -1,0 +1,11 @@
+<!DOCTYPE html><meta charset=utf-8><body style="margin:0;background:#000"><canvas id=v></canvas>
+<script src=three.min.js></script><script src=species.js></script><script src=describe.js></script><script src=sim.js></script><script src=core.js></script><script src=sky.js></script><script src=post.js></script><script src=flora.js></script>
+<script>
+const Q=new URLSearchParams(location.search),w=+Q.get('w')||1200,h=+Q.get('h')||700,ids=(Q.get('p')||'').split(',').filter(Boolean),gl=new THREE.WebGLRenderer({canvas:v,antialias:false});gl.setSize(w,h,false);gl.shadowMap.enabled=true;gl.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(+Q.get('fov')||40,w/h,.1,2000),sky=new Sky(scene),post=new Post(gl);post.size(w,h,4);
+const wind=new Uint8Array(N).fill(110);U.uWind.value=dataTex(wind,W,H,{format:THREE.RedFormat});sky.sun.castShadow=true;sky.sun.shadow.mapSize.set(2048,2048);{const c=sky.sun.shadow.camera,r=+Q.get('sr')||12;c.left=c.bottom=-r;c.right=c.top=r;c.updateProjectionMatrix();}
+const g=new THREE.Mesh(new THREE.PlaneGeometry(400,400).rotateX(-Math.PI/2),litMaterial({frag:'alb=mix(vec3(.72,.44,.24),vec3(.80,.53,.31),nz(vW.xz*.05).r)*(.9+.2*nz(vW.xz*.7).g);'}));g.receiveShadow=true;scene.add(g);
+let x=0;const gap=+Q.get('gap')||2.4,info=[];ids.forEach((id,i)=>{const F=FLORA[id],k=SPECIES.findIndex(s=>s.id===id),G=new PlantGeo(rng(k*97+5),+Q.get('q')||1);F.make(G);const geo=G.done(),m=new THREE.InstancedMesh(geo,plantMaterial(F),1);m.setMatrixAt(0,new THREE.Matrix4().makeTranslation((i-(ids.length-1)/2)*gap,0,0));m.customDepthMaterial=plantDepth;m.castShadow=m.receiveShadow=true;m.frustumCulled=false;scene.add(m);info.push(id+' '+geo.index.count/3)});
+const d=+Q.get('d')||7,eh=+Q.get('eh')||1.7,ty=+Q.get('ty')||.7,az=+Q.get('az')||0;cam.position.set(Math.sin(az)*d,eh,Math.cos(az)*d);cam.lookAt(0,ty,0);cam.updateMatrixWorld();
+const life=Q.get('life')==null?.6:+Q.get('life');sky.life=life;sky.update(0,cam.position.clone().multiplyScalar(0),+Q.get('t')||16.5,life,0,(+Q.get('sr')||12)*2);sky.uni.uCover.value=.45;U.uTime.value=3;post.render(scene,cam,U.uSunDir.value,U.uNight.value);document.title='ready';window.info=info.join(', ');
+</script>

@@ -1,0 +1,25 @@
+# Seedfall remastered
+A slow first-person game about bringing a dead desert planet back to life with seeds. Open `index.html` in a browser; there is no build step.
+- Rules: `sim.js` (climate, water, soil, digging), `species.js` (34 plants, goals), `describe.js` (plant advice). Test with `node test.js 1`.
+- Picture: `core.js`, `sky.js`, `post.js`, `flora.js`, `land.js`, `home.js`, `life.js`. Sound: `audio.js`. Screens and controls: `main.js`, `style.css`.
+- Pace: `TICKS` (weeks per second) and `DAYLEN` (seconds per day) in `config.js`. Detail levels: `QUALITY` in `config.js`.
+
+
+## Terrain, soil and visitors pass
+- `terrain.js`: the landform (mesas, cliffs, wash, spires) as one formula, inside the plot and beyond. `World.base` holds it per fine cell; `fine`/`elev` are measured from it. `new World(seed, true)` is flat. Saves without `t` load flat, as they were.
+- Digging lifts plants inside the ring into the hopper as organic matter (`World.lift`). `sprinkle` waters, `walkOn` wears paths, `buried`/`unearth` are the finds.
+- `finds.js`: the buried finds.
+- Drawing: only plants in view (`plants.view`), grass mostly ahead of you, big ground changes in bands, monthly erosion split over three weeks.
+
+## Rain, waking seeds and moss
+- No animals: butterflies, birds, fireflies and their sounds are gone too.
+- Rain is earned. `RAIN` in `species.js` sets the share of land, humidity and temperature that bring the first storm; until then plants live on dew (`DEW` in `sim.js`).
+- Every seed is aboard, but sleeps until `ROOM` tiles suit it (`World.rouse`, `World.awake`). `waiting()` in `describe.js` says what is missing.
+- `World.lichen` and `World.moss` spread with humidity (`World.creepers`). The ground, stone and bark shaders paint them; `moss.js` adds ferns, hanging plants and cushions.
+- `main.js` is split up: `config.js` (numbers and buttons), `effects.js` (dust, seeds, clods), `studio.js` (plant portraits), `sowing.js` (where seeds go), `minimap.js`, `store.js` (safe saving).
+- A week runs in six parts, one or two per frame (`World.step`). `tick` runs a whole week for tests.
+
+## Speed and comfort
+- `index.html#debug` turns shader error checking on. It is off in play, because checking makes loading wait.
+- Auto graphics remembers what it settled on (`prefs.found`), ignores start-up, and tries one step up after a minute of easy running. `prefs.fps` limits fast screens to about 60 pictures a second.
+- `Ground.sortRocks` gives far boulders a simple shape. Portraits are collected later through a pixel buffer (`Studio.collect`). `MiniMap.paint` runs only when the land has changed.

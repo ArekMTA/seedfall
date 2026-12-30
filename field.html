@@ -1,0 +1,15 @@
+<!DOCTYPE html><meta charset=utf-8><body style="margin:0;background:#000"><canvas id=v></canvas><script src=world24.js></script>
+<script src=three.min.js></script><script src=species.js></script><script src=describe.js></script><script src=sim.js></script><script src=layers.js></script><script src=core.js></script><script src=sky.js></script><script src=post.js></script><script src=flora.js></script><script src=land.js></script>
+<script>
+const Q=new URLSearchParams(location.search),w=+Q.get('w')||1280,h=+Q.get('h')||720,gl=new THREE.WebGLRenderer({canvas:v,antialias:false,preserveDrawingBuffer:true});gl.setSize(w,h,false);gl.shadowMap.enabled=true;gl.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(65,w/h,.08,2000);cam.rotation.order='YXZ';const sky=new Sky(scene),post=new Post(gl);post.size(w,h,4);
+const windPx=new Uint8Array(N);U.uWind.value=dataTex(windPx,W,H,{format:THREE.RedFormat});sky.sun.castShadow=true;sky.sun.shadow.mapSize.set(2048,2048);{const c=sky.sun.shadow.camera,r=45;c.left=c.bottom=-r;c.right=c.top=r;c.updateProjectionMatrix();}
+const world=Q.get('new')?new World(3):World.load(DATA),ground=new Ground(scene),walls=new Walls(scene,ground),plants=new Plants(scene);if(Q.get('new'))for(let i=0;i<+Q.get('new');i++)world.tick();
+if(Q.get('wall')){for(let n=0;n<14;n++)world.wall[(27+n)*W+44]=1;for(let n=0;n<6;n++)world.wall[27*W+45+n]=1;}
+if(Q.get('dig')){for(let n=0;n<60;n++)world.dig(46,37,1.6,.05);for(let n=0;n<40;n++)world.pour(50,37,1.2,.05);for(let n=0;n<30;n++)world.slide(2);world.touch(0,0,W-1,H-1)}
+ground.use(world);walls.build(world,ground);ground.paint(Q.get('scan')||'land',2);U.uScan.value=Q.get('scan')?1:0;for(let i=0;i<N;i++)windPx[i]=clamp(world.wind[i]/11)*255;U.uWind.value.needsUpdate=true;
+const x=+Q.get('x')||0,z=+Q.get('z')||14;for(let i=0;i<14;i++)ground.foot(x+Math.sin(i)*.1,z-1.4-i*.75,0,i%2);
+cam.position.set(x,ground.at(x,z)+(+Q.get('up')||1.7),z);cam.rotation.set(+Q.get('p')||-.12,+Q.get('yaw')||0,0);cam.updateMatrixWorld();plants.settle(world);
+const q={near:[16,24,34],far:[70,110,400]};plants.all(world,ground,cam.position,q);U.uTime.value=3;U.uAutumn.value=+Q.get('fall')||0;const life=Q.get('life')==null?.7:+Q.get('life');sky.life=life;sky.update(0,cam.position,+Q.get('t')||16.8,life,0,90);
+const t0=performance.now();post.render(scene,cam,U.uSunDir.value,U.uNight.value);gl.getContext().finish();window.info=(performance.now()-t0|0)+'ms '+post.tris+' tris '+post.calls+' calls';
+</script>
