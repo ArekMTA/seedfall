@@ -36,6 +36,16 @@ function suitedTo(s) {
     );
   if (n.rock)
     out.push(n.rock[1] > 0 ? 'some rock among the sand' : n.rock[2] < 47 ? 'loose sand' : 'ground that is not too rocky');
+  if (n.clay)
+    out.push(
+      n.clay[1] > 0
+        ? 'soil with some clay in it'
+        : phrase(n.clay[2], [
+            [42, 'light or heavy soil'],
+            [26, 'soil without too much clay'],
+            [0, 'light, free-draining soil'],
+          ]),
+    );
   if (n.wind)
     out.push(
       phrase(n.wind[2], [
@@ -136,6 +146,16 @@ const EFFECTS = [
     ],
   },
   {
+    id: 'loosen',
+    name: 'Breaks up clay',
+    max: 1,
+    words: [
+      [0.6, 'Strong roots break heavy clay into loam'],
+      [0.35, 'Roots help break up clay'],
+      [0.2, 'Loosens clay a little'],
+    ],
+  },
+  {
     id: 'bind',
     name: 'Holds the ground',
     max: 0.95,
@@ -177,6 +197,10 @@ const LACKS = {
   rock: {
     low: ['rocky ground', 'Too little rock', 'Choose a rockier spot, or dig: there is more rock lower down.'],
     high: ['looser ground', 'Too rocky', 'Dig sand or soil elsewhere and pour it here.'],
+  },
+  clay: {
+    low: ['some clay', 'Ground too sandy', 'Clay settles where water stands. You can also dig some up and pour it here.'],
+    high: ['lighter soil', 'Clay too heavy', 'Grow plants that break up clay here first, or pour sandy earth on it.', 'loosen'],
   },
   nitro: {
     low: ['nitrogen', 'Not enough nitrogen', 'Grow plants that add nitrogen here first.', 'fix'],
@@ -296,7 +320,7 @@ const TERRA = {
       'Its walls cast shade, and the damp floor stays cool',
       'Brings roots closer to groundwater. Where that is shallow, a deep hollow fills from below',
     ],
-    care: "Plants inside the ring come up with the first spadeful and go into your hopper as organic matter. Damp sand and rich soil hold a steep bank. Dry sand slides back in, soaked sand flows. Cliffs are solid rock and can't be dug. Old things turn up now and then.",
+    care: "Plants inside the ring come up with the first spadeful and go into your hopper as organic matter. Damp sand and rich soil hold a steep bank. Dry sand slides back in, soaked sand flows. Cliffs are solid rock and can't be dug. Clay forms under standing water and slows a pond from draining. Digging the floor breaks it. Old things turn up now and then.",
   },
   raise: {
     name: 'Pour',
@@ -305,6 +329,7 @@ const TERRA = {
       'A ridge shelters the land east of it, further the taller it is',
       'Sheds rain onto the ground below',
       'Brings its own mix with it: pour rich soil on bare sand to give plants a start',
+      'Mixes soil types: sand lightens heavy clay, and clay helps sand hold water',
       'A layer of rock protects the sand under it from wind and water',
     ],
     care: 'Poured earth is loose and slides until it packs down over a few months. Pouring over plants buries them.',
@@ -315,7 +340,7 @@ const TERRA = {
     does: [
       'Shaves off what is higher, into your hopper',
       'Fills what is lower, from your hopper',
-      'Good for terraces, flat floors and dams',
+      'Good for terraces, flat floors, and dams across the riverbed',
     ],
     care: 'It can only fill with earth you are carrying. Plants come up where the ground is cut down.',
   },
@@ -331,8 +356,44 @@ const TERRA = {
   },
 };
 /* The mix of a tile as a bar and as words */
-const mixBar = (rock, organic) => {
-  const r = Math.round(rock),
-    o = Math.round(organic);
-  return `<span class="mix"><s style="width:${rock}%"></s><s style="width:${100 - rock - organic}%"></s><s style="width:${organic}%"></s></span><small class="parts">${r}% rock, ${100 - r - o}% sand, ${o}% organic</small>`;
+const mixBar = (w, i) => {
+  const rock = w.rock[i],
+    fine = Math.max(0, 100 - rock - w.soil[i]) / 100,
+    parts = [
+      ['rock', rock],
+      ['sand', fine * (100 - w.clay[i] - w.silty[i])],
+      ['silt', fine * w.silty[i]],
+      ['clay', fine * w.clay[i]],
+      ['organic', w.soil[i]],
+    ];
+  return `<span class="mix">${parts.map(([k, v]) => `<s class="${k}" style="width:${v}%"></s>`).join('')}</span><small class="parts">${parts.map(([k, v]) => `${Math.round(v)}% ${k}`).join(', ')}</small>`;
+};
+/* The soil triangle, with a dot where this tile falls. Corners are [clay, silt] in %. */
+const TRIANGLE = [
+  ['Sand', [0, 0, 0, 15, 10, 0]],
+  ['', [0, 15, 0, 30, 15, 0, 10, 0]],
+  ['Sandy loam', [0, 30, 0, 50, 7, 50, 7, 41, 20, 28, 20, 0, 15, 0]],
+  ['Loam', [7, 41, 7, 50, 27, 50, 27, 28, 20, 28]],
+  ['Silt loam', [0, 50, 0, 80, 12, 80, 12, 88, 27, 73, 27, 50]],
+  ['Silt', [0, 80, 0, 100, 12, 88, 12, 80]],
+  ['Sandy clay loam', [20, 0, 20, 28, 27, 28, 35, 20, 35, 0]],
+  ['Clay loam', [27, 28, 27, 53, 40, 40, 40, 15]],
+  ['Silty clay loam', [27, 53, 27, 73, 40, 60, 40, 40]],
+  ['Sandy clay', [35, 0, 35, 20, 55, 0]],
+  ['Silty clay', [40, 40, 40, 60, 60, 40]],
+  ['Clay', [40, 15, 40, 40, 60, 40, 100, 0, 55, 0]],
+];
+const triangle = (w, i) => {
+  const at = (c, s) => [(20 + (s + c / 2) * 2.6).toFixed(1), (238 - c * 2.25).toFixed(1)],
+    pairs = (a) => a.flatMap((v, n) => (n % 2 ? [] : [at(v, a[n + 1])])),
+    now = texture(w.clay[i], w.silty[i]),
+    [x, y] = at(w.clay[i], w.silty[i]);
+  return `<svg class="triangle" viewBox="0 0 300 262" role="img" aria-label="Soil triangle: this is ${now}">${TRIANGLE.map(
+    ([name, a]) => {
+      const p = pairs(a);
+      return `<polygon points="${p.join(' ')}" class="${(name || 'Loamy sand').toLowerCase() === now ? 'on' : ''}"/>`;
+    },
+  ).join(
+    '',
+  )}<text x="20" y="256">Sand</text><text x="280" y="256" text-anchor="end">Silt</text><text x="162" y="18">Clay</text><circle cx="${x}" cy="${y}" r="6"/></svg><p class="type">${now[0].toUpperCase() + now.slice(1)}</p>`;
 };

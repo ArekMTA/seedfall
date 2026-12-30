@@ -11,7 +11,7 @@ const rampLUT = (cols) => {
   return out;
 };
 const FIT_RAMP = ['#7c2350', '#c4697a', '#ecc794', '#a5c65b', '#2c7d3a'];
-const LAYERS = [MIX, ...FACTORS, BREW, MOSS, GROUNDWATER, HEIGHT, GRIP];
+const LAYERS = [MIX, ...FACTORS, TEXTURE, BREW, MOSS, GROUNDWATER, HEIGHT, GRIP];
 const LUT = Object.fromEntries([...LAYERS.map((l) => [l.id, rampLUT(l.ramp)]), ['fit', rampLUT(FIT_RAMP)]]);
 const RGB = [0, 0, 0],
   blendRGB = (a, b, t) => {
@@ -19,6 +19,13 @@ const RGB = [0, 0, 0],
     return RGB;
   },
   MIXC = MIX.ramp.map(hex);
+const TEXC = TEXTURE.ramp.map(hex);
+function textureRGB(w, i) {
+  const c = clamp(w.clay[i] / 60),
+    s = clamp(w.silty[i] / 60) * (1 - c);
+  for (let k = 0; k < 3; k++) RGB[k] = TEXC[0][k] * (1 - c - s) + TEXC[1][k] * s + TEXC[2][k] * c;
+  return RGB;
+}
 function mixRGB(w, i) {
   const r = w.rock[i] / 100,
     o = clamp(w.soil[i] / 60);

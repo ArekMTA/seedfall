@@ -1,12 +1,13 @@
 /* All tunable game data lives here. Add a species by adding a row (and a sprite in render.js).
 
    needs: factor -> [dies below, happy from, happy to, dies above]. Leave a factor out if the plant doesn't care.
-     temp °C · hum % · wind m/s · water % · soil (organic matter) % · nitro % · shade % · rock %
+     temp °C · hum % · wind m/s · water % · soil (organic matter) % · nitro % · shade % · rock % · clay %
    young: overrides that apply only until the plant is established (e.g. saguaro needs a nurse plant).
    layer: 0 ground, 1 shrub, 2 tree. One plant of each layer can share a tile, so understoreys work.
    gives: how a full-grown plant changes its surroundings
      shade 0-1 · block (windbreak) 0-1 · litter (soil it builds toward) · fix (nitrogen, negative = consumes)
      sweat (moisture released to the air) 0-1 · hold (helps rain soak in) 0-1
+     loosen (roots that break heavy clay into loam) 0-1
      bind (roots and stems that keep sand from blowing or washing away) 0-1
    grow: speed per week · life: weeks · roots 0-1: how much groundwater it can tap
    spread: weekly chance of self-seeding · reach: tiles */
@@ -25,7 +26,7 @@ const SPECIES = [
     reach: 2,
     note: 'Cyanobacteria that glue loose sand together, pull nitrogen from the air and help rain soak in.',
     needs: { water: [1, 4, 45, 70], shade: [_, _, 40, 70], temp: [_, _, 41, 48] },
-    gives: { shade: 0, block: 0, litter: 6, fix: 9, sweat: 0, hold: 0.3, bind: 0.75 },
+    gives: { shade: 0, block: 0, litter: 6, fix: 9, sweat: 0, hold: 0.3, bind: 0.75, loosen: 0 },
   },
   {
     id: 'wheat',
@@ -38,8 +39,15 @@ const SPECIES = [
     spread: 0.03,
     reach: 4,
     note: 'A quick annual. Dies back every year and leaves the first litter behind.',
-    needs: { rock: [_, _, 52, 80], water: [3, 8, 45, 65], wind: [_, _, 8.5, 12], shade: [_, _, 35, 65], temp: [_, _, 40, 46] },
-    gives: { shade: 0.05, block: 0.05, litter: 11, fix: -1, sweat: 0.06, hold: 0.15, bind: 0.35 },
+    needs: {
+      clay: [_, _, 24, 52],
+      rock: [_, _, 52, 80],
+      water: [3, 8, 45, 65],
+      wind: [_, _, 8.5, 12],
+      shade: [_, _, 35, 65],
+      temp: [_, _, 40, 46],
+    },
+    gives: { shade: 0.05, block: 0.05, litter: 11, fix: -1, sweat: 0.06, hold: 0.15, bind: 0.35, loosen: 0.3 },
   },
   {
     id: 'saltbush',
@@ -52,8 +60,15 @@ const SPECIES = [
     spread: 0.004,
     reach: 3,
     note: 'Shrugs off wind and heat. Plant it in rows across the wind to shelter what comes next.',
-    needs: { water: [2, 6, 45, 65], wind: [_, _, 11, 15], nitro: [1, 4, X, X], shade: [_, _, 35, 65], temp: [_, _, 41, 47] },
-    gives: { shade: 0.32, block: 0.55, litter: 9, fix: -1, sweat: 0.1, hold: 0.15, bind: 0.5 },
+    needs: {
+      clay: [_, _, 58, 90],
+      water: [2, 6, 45, 65],
+      wind: [_, _, 11, 15],
+      nitro: [1, 4, X, X],
+      shade: [_, _, 35, 65],
+      temp: [_, _, 41, 47],
+    },
+    gives: { shade: 0.32, block: 0.55, litter: 9, fix: -1, sweat: 0.1, hold: 0.15, bind: 0.5, loosen: 0.4 },
   },
 
   {
@@ -68,6 +83,7 @@ const SPECIES = [
     reach: 3,
     note: 'Dense roots hold dunes still and turn into soil faster than any pioneer.',
     needs: {
+      clay: [_, _, 42, 72],
       rock: [_, _, 50, 76],
       water: [5, 10, 55, 75],
       soil: [3, 8, X, X],
@@ -76,7 +92,7 @@ const SPECIES = [
       shade: [_, _, 40, 70],
       temp: [_, _, 39, 44],
     },
-    gives: { shade: 0.08, block: 0.12, litter: 19, fix: -3, sweat: 0.14, hold: 0.4, bind: 0.85 },
+    gives: { shade: 0.08, block: 0.12, litter: 19, fix: -3, sweat: 0.14, hold: 0.4, bind: 0.85, loosen: 0.6 },
   },
   {
     id: 'lupine',
@@ -89,8 +105,15 @@ const SPECIES = [
     spread: 0.022,
     reach: 3,
     note: 'A legume. Feeds more nitrogen into the ground than anything this small should.',
-    needs: { water: [7, 12, 50, 70], soil: [3, 7, X, X], wind: [_, _, 6, 8.5], shade: [_, _, 45, 75], temp: [_, _, 37, 42] },
-    gives: { shade: 0.06, block: 0.05, litter: 12, fix: 20, sweat: 0.12, hold: 0.2, bind: 0.3 },
+    needs: {
+      clay: [_, _, 34, 62],
+      water: [7, 12, 50, 70],
+      soil: [3, 7, X, X],
+      wind: [_, _, 6, 8.5],
+      shade: [_, _, 45, 75],
+      temp: [_, _, 37, 42],
+    },
+    gives: { shade: 0.06, block: 0.05, litter: 12, fix: 20, sweat: 0.12, hold: 0.2, bind: 0.3, loosen: 0.65 },
   },
   {
     id: 'creosote',
@@ -104,6 +127,7 @@ const SPECIES = [
     reach: 3,
     note: 'Slow, but nearly immortal. Some living clones are thousands of years old.',
     needs: {
+      clay: [_, _, 20, 42],
       water: [3, 8, 40, 60],
       soil: [3, 7, X, X],
       nitro: [4, 9, X, X],
@@ -111,7 +135,7 @@ const SPECIES = [
       shade: [_, _, 35, 65],
       temp: [_, _, 41, 47],
     },
-    gives: { shade: 0.34, block: 0.45, litter: 14, fix: -1, sweat: 0.12, hold: 0.25, bind: 0.5 },
+    gives: { shade: 0.34, block: 0.45, litter: 14, fix: -1, sweat: 0.12, hold: 0.25, bind: 0.5, loosen: 0.1 },
   },
   {
     id: 'brittle',
@@ -125,6 +149,7 @@ const SPECIES = [
     reach: 4,
     note: 'A nurse plant. Its low dome gives seedlings the shade and still air they need.',
     needs: {
+      clay: [_, _, 22, 46],
       rock: [5, 12, X, X],
       water: [6, 11, 50, 70],
       soil: [4, 8, X, X],
@@ -133,7 +158,7 @@ const SPECIES = [
       shade: [_, _, 40, 70],
       temp: [_, _, 39, 44],
     },
-    gives: { shade: 0.48, block: 0.35, litter: 17, fix: -2, sweat: 0.16, hold: 0.3, bind: 0.45 },
+    gives: { shade: 0.48, block: 0.35, litter: 17, fix: -2, sweat: 0.16, hold: 0.3, bind: 0.45, loosen: 0.12 },
   },
 
   {
@@ -148,6 +173,7 @@ const SPECIES = [
     reach: 4,
     note: 'Its green bark keeps feeding it after it drops its leaves in drought. The first real canopy.',
     needs: {
+      clay: [_, _, 32, 60],
       rock: [_, _, 62, 88],
       water: [9, 15, 65, 85],
       soil: [7, 13, X, X],
@@ -156,7 +182,7 @@ const SPECIES = [
       shade: [_, _, 55, 85],
       temp: [_, _, 37, 41],
     },
-    gives: { shade: 0.55, block: 0.55, litter: 22, fix: 5, sweat: 0.35, hold: 0.3, bind: 0.5 },
+    gives: { shade: 0.55, block: 0.55, litter: 22, fix: 5, sweat: 0.35, hold: 0.3, bind: 0.5, loosen: 0.45 },
   },
   {
     id: 'mesquite',
@@ -170,6 +196,7 @@ const SPECIES = [
     reach: 4,
     note: 'Taproots reach water tens of metres down, and it fixes nitrogen as well. Look for groundwater.',
     needs: {
+      clay: [_, _, 55, 85],
       rock: [_, _, 55, 80],
       water: [13, 22, 75, 92],
       soil: [9, 16, X, X],
@@ -178,7 +205,7 @@ const SPECIES = [
       shade: [_, _, 55, 85],
       temp: [_, _, 36.5, 41],
     },
-    gives: { shade: 0.68, block: 0.7, litter: 32, fix: 18, sweat: 0.5, hold: 0.35, bind: 0.65 },
+    gives: { shade: 0.68, block: 0.7, litter: 32, fix: 18, sweat: 0.5, hold: 0.35, bind: 0.65, loosen: 1 },
   },
   {
     id: 'saguaro',
@@ -192,6 +219,7 @@ const SPECIES = [
     reach: 6,
     note: 'Seedlings survive only in the shade of a nurse plant. Tuck it under a brittlebush.',
     needs: {
+      clay: [_, _, 20, 42],
       rock: [4, 10, X, X],
       water: [6, 11, 46, 66],
       soil: [7, 12, X, X],
@@ -200,7 +228,7 @@ const SPECIES = [
       temp: [_, _, 37.5, 42],
     },
     young: { shade: [12, 28, 75, 92] },
-    gives: { shade: 0.12, block: 0.2, litter: 12, fix: 0, sweat: 0.05, hold: 0.1, bind: 0.15 },
+    gives: { shade: 0.12, block: 0.2, litter: 12, fix: 0, sweat: 0.05, hold: 0.1, bind: 0.15, loosen: 0 },
   },
   {
     id: 'deergrass',
@@ -214,6 +242,7 @@ const SPECIES = [
     reach: 3,
     note: 'Fills in beneath the trees, where the pioneers can no longer get enough sun.',
     needs: {
+      clay: [_, _, 45, 75],
       water: [13, 20, 75, 92],
       soil: [13, 20, X, X],
       nitro: [11, 17, X, X],
@@ -221,7 +250,7 @@ const SPECIES = [
       shade: [_, _, 72, 94],
       temp: [_, _, 36, 40],
     },
-    gives: { shade: 0.12, block: 0.15, litter: 26, fix: -3, sweat: 0.25, hold: 0.45, bind: 0.85 },
+    gives: { shade: 0.12, block: 0.15, litter: 26, fix: -3, sweat: 0.25, hold: 0.45, bind: 0.85, loosen: 0.75 },
   },
 
   {
@@ -236,6 +265,7 @@ const SPECIES = [
     reach: 5,
     note: 'Wants damp ground and softer air. A sign that the climate itself is turning.',
     needs: {
+      clay: [_, _, 38, 68],
       water: [22, 32, 88, 99],
       soil: [17, 26, X, X],
       nitro: [13, 20, X, X],
@@ -244,7 +274,7 @@ const SPECIES = [
       shade: [_, _, 60, 88],
       temp: [_, _, 34.5, 38],
     },
-    gives: { shade: 0.65, block: 0.6, litter: 36, fix: 0, sweat: 0.8, hold: 0.35, bind: 0.7 },
+    gives: { shade: 0.65, block: 0.6, litter: 36, fix: 0, sweat: 0.8, hold: 0.35, bind: 0.7, loosen: 0.45 },
   },
   {
     id: 'cottonwood',
@@ -258,6 +288,7 @@ const SPECIES = [
     reach: 6,
     note: 'A giant that breathes out water by the barrel. Needs deep soil, and humid air to start in.',
     needs: {
+      clay: [_, _, 45, 76],
       water: [32, 44, 95, X],
       soil: [25, 34, X, X],
       nitro: [18, 26, X, X],
@@ -266,7 +297,7 @@ const SPECIES = [
       shade: [_, _, 65, 90],
       temp: [_, _, 33, 36.5],
     },
-    gives: { shade: 0.88, block: 0.85, litter: 52, fix: -3, sweat: 1, hold: 0.45, bind: 0.75 },
+    gives: { shade: 0.88, block: 0.85, litter: 52, fix: -3, sweat: 1, hold: 0.45, bind: 0.75, loosen: 0.6 },
   },
   {
     id: 'fern',
@@ -280,6 +311,7 @@ const SPECIES = [
     reach: 2,
     note: 'Lives only in deep shade, still air and wet soil. If this grows, the desert has become an oasis.',
     needs: {
+      clay: [_, _, 42, 72],
       water: [25, 35, 98, X],
       soil: [30, 40, X, X],
       hum: [27, 35, X, X],
@@ -287,7 +319,7 @@ const SPECIES = [
       shade: [45, 62, X, X],
       temp: [_, _, 31, 34.5],
     },
-    gives: { shade: 0.1, block: 0.05, litter: 34, fix: 2, sweat: 0.4, hold: 0.5, bind: 0.6 },
+    gives: { shade: 0.1, block: 0.05, litter: 34, fix: 2, sweat: 0.4, hold: 0.5, bind: 0.6, loosen: 0.2 },
   },
   /* Added later. Always add to the end: saved planets refer to species by position. */
   {
@@ -301,8 +333,15 @@ const SPECIES = [
     spread: 0.03,
     reach: 4,
     note: 'Sprawls over open dunes and pins them down. Dies back each year.',
-    needs: { rock: [_, _, 38, 62], water: [3, 8, 45, 65], wind: [_, _, 9, 12.5], shade: [_, _, 35, 60], temp: [_, _, 40.5, 46] },
-    gives: { shade: 0.05, block: 0.04, litter: 9, fix: 0, sweat: 0.06, hold: 0.2, bind: 0.7 },
+    needs: {
+      clay: [_, _, 14, 32],
+      rock: [_, _, 38, 62],
+      water: [3, 8, 45, 65],
+      wind: [_, _, 9, 12.5],
+      shade: [_, _, 35, 60],
+      temp: [_, _, 40.5, 46],
+    },
+    gives: { shade: 0.05, block: 0.04, litter: 9, fix: 0, sweat: 0.06, hold: 0.2, bind: 0.7, loosen: 0.05 },
   },
   {
     id: 'ricegrass',
@@ -315,8 +354,15 @@ const SPECIES = [
     spread: 0.014,
     reach: 3,
     note: 'The first grass onto bare sand, and the longest lasting of the pioneers that build soil.',
-    needs: { rock: [_, _, 46, 72], water: [4, 9, 45, 65], wind: [_, _, 8.6, 12], shade: [_, _, 35, 62], temp: [_, _, 39.5, 45] },
-    gives: { shade: 0.06, block: 0.08, litter: 14, fix: -2, sweat: 0.08, hold: 0.28, bind: 0.65 },
+    needs: {
+      clay: [_, _, 16, 36],
+      rock: [_, _, 46, 72],
+      water: [4, 9, 45, 65],
+      wind: [_, _, 8.6, 12],
+      shade: [_, _, 35, 62],
+      temp: [_, _, 39.5, 45],
+    },
+    gives: { shade: 0.06, block: 0.08, litter: 14, fix: -2, sweat: 0.08, hold: 0.28, bind: 0.65, loosen: 0.15 },
   },
   {
     id: 'globemallow',
@@ -329,8 +375,14 @@ const SPECIES = [
     spread: 0.012,
     reach: 4,
     note: 'Quick to cover the ground in orange flowers, and quick to turn into mulch.',
-    needs: { water: [4, 9, 48, 68], wind: [_, _, 8.4, 11.5], shade: [_, _, 38, 65], temp: [_, _, 40, 45.5] },
-    gives: { shade: 0.22, block: 0.2, litter: 15, fix: -1, sweat: 0.1, hold: 0.15, bind: 0.35 },
+    needs: {
+      clay: [_, _, 46, 78],
+      water: [4, 9, 48, 68],
+      wind: [_, _, 8.4, 11.5],
+      shade: [_, _, 38, 65],
+      temp: [_, _, 40, 45.5],
+    },
+    gives: { shade: 0.22, block: 0.2, litter: 15, fix: -1, sweat: 0.1, hold: 0.15, bind: 0.35, loosen: 0.5 },
   },
   {
     id: 'ephedra',
@@ -343,8 +395,15 @@ const SPECIES = [
     spread: 0.003,
     reach: 3,
     note: 'A tangle of green stems with almost no leaves. Slow, tough and hard to shift.',
-    needs: { water: [2, 6, 42, 62], wind: [_, _, 11.5, 15], nitro: [1, 4, X, X], shade: [_, _, 35, 62], temp: [_, _, 41, 47] },
-    gives: { shade: 0.24, block: 0.42, litter: 8, fix: 0, sweat: 0.05, hold: 0.15, bind: 0.75 },
+    needs: {
+      clay: [_, _, 26, 52],
+      water: [2, 6, 42, 62],
+      wind: [_, _, 11.5, 15],
+      nitro: [1, 4, X, X],
+      shade: [_, _, 35, 62],
+      temp: [_, _, 41, 47],
+    },
+    gives: { shade: 0.24, block: 0.42, litter: 8, fix: 0, sweat: 0.05, hold: 0.15, bind: 0.75, loosen: 0.15 },
   },
 
   {
@@ -359,6 +418,7 @@ const SPECIES = [
     reach: 3,
     note: 'A thick turf that slows running water and lets it sink in.',
     needs: {
+      clay: [_, _, 48, 80],
       water: [7, 13, 58, 78],
       soil: [4, 9, X, X],
       nitro: [5, 10, X, X],
@@ -366,7 +426,7 @@ const SPECIES = [
       shade: [_, _, 45, 74],
       temp: [_, _, 38.5, 43],
     },
-    gives: { shade: 0.07, block: 0.1, litter: 17, fix: -3, sweat: 0.14, hold: 0.58, bind: 0.75 },
+    gives: { shade: 0.07, block: 0.1, litter: 17, fix: -3, sweat: 0.14, hold: 0.58, bind: 0.75, loosen: 0.7 },
   },
   {
     id: 'indigo',
@@ -379,8 +439,15 @@ const SPECIES = [
     spread: 0.006,
     reach: 4,
     note: 'A shrub that fixes nitrogen, so it feeds the ground and shelters it too.',
-    needs: { water: [5, 10, 45, 65], soil: [3, 6, X, X], wind: [_, _, 8, 11], shade: [_, _, 38, 66], temp: [_, _, 40, 45] },
-    gives: { shade: 0.3, block: 0.34, litter: 14, fix: 16, sweat: 0.12, hold: 0.2, bind: 0.45 },
+    needs: {
+      clay: [_, _, 28, 56],
+      water: [5, 10, 45, 65],
+      soil: [3, 6, X, X],
+      wind: [_, _, 8, 11],
+      shade: [_, _, 38, 66],
+      temp: [_, _, 40, 45],
+    },
+    gives: { shade: 0.3, block: 0.34, litter: 14, fix: 16, sweat: 0.12, hold: 0.2, bind: 0.45, loosen: 0.45 },
   },
   {
     id: 'agave',
@@ -394,6 +461,7 @@ const SPECIES = [
     reach: 2,
     note: 'Its leaves funnel every drop of rain to its own feet. Flowers once, then dies.',
     needs: {
+      clay: [_, _, 18, 40],
       rock: [9, 20, X, X],
       water: [3, 7, 36, 54],
       soil: [2, 5, X, X],
@@ -401,7 +469,7 @@ const SPECIES = [
       shade: [_, _, 45, 72],
       temp: [_, _, 40.5, 46],
     },
-    gives: { shade: 0.18, block: 0.15, litter: 13, fix: 0, sweat: 0.02, hold: 0.5, bind: 0.55 },
+    gives: { shade: 0.18, block: 0.15, litter: 13, fix: 0, sweat: 0.02, hold: 0.5, bind: 0.55, loosen: 0 },
   },
   {
     id: 'pricklypear',
@@ -415,6 +483,7 @@ const SPECIES = [
     reach: 3,
     note: 'Fallen pads root where they land, and rot into some of the best early soil.',
     needs: {
+      clay: [_, _, 26, 50],
       water: [4, 8, 38, 56],
       soil: [3, 6, X, X],
       nitro: [4, 8, X, X],
@@ -422,7 +491,7 @@ const SPECIES = [
       shade: [_, _, 45, 72],
       temp: [_, _, 40.5, 46],
     },
-    gives: { shade: 0.22, block: 0.25, litter: 21, fix: -1, sweat: 0.03, hold: 0.3, bind: 0.5 },
+    gives: { shade: 0.22, block: 0.25, litter: 21, fix: -1, sweat: 0.03, hold: 0.3, bind: 0.5, loosen: 0.05 },
   },
   {
     id: 'ocotillo',
@@ -436,6 +505,7 @@ const SPECIES = [
     reach: 5,
     note: 'A fan of tall thorny wands. Planted close together, it makes a living fence.',
     needs: {
+      clay: [_, _, 18, 40],
       rock: [9, 20, X, X],
       water: [4, 9, 38, 56],
       soil: [3, 7, X, X],
@@ -443,7 +513,7 @@ const SPECIES = [
       shade: [_, _, 32, 58],
       temp: [_, _, 41, 46.5],
     },
-    gives: { shade: 0.14, block: 0.48, litter: 10, fix: 0, sweat: 0.06, hold: 0.15, bind: 0.45 },
+    gives: { shade: 0.14, block: 0.48, litter: 10, fix: 0, sweat: 0.06, hold: 0.15, bind: 0.45, loosen: 0.05 },
   },
   {
     id: 'jojoba',
@@ -457,6 +527,7 @@ const SPECIES = [
     reach: 3,
     note: 'Dense and evergreen from the ground up. The best living windbreak before there are trees.',
     needs: {
+      clay: [_, _, 20, 42],
       rock: [4, 10, X, X],
       water: [7, 12, 50, 70],
       soil: [5, 9, X, X],
@@ -465,7 +536,7 @@ const SPECIES = [
       shade: [_, _, 48, 76],
       temp: [_, _, 39.5, 44.5],
     },
-    gives: { shade: 0.45, block: 0.7, litter: 16, fix: -2, sweat: 0.16, hold: 0.25, bind: 0.55 },
+    gives: { shade: 0.45, block: 0.7, litter: 16, fix: -2, sweat: 0.16, hold: 0.25, bind: 0.55, loosen: 0.35 },
   },
 
   {
@@ -480,6 +551,7 @@ const SPECIES = [
     reach: 4,
     note: 'Can live 1,000 years or more. Its shade nurses seedlings, and it feeds the ground with nitrogen.',
     needs: {
+      clay: [_, _, 32, 60],
       water: [9, 15, 62, 82],
       soil: [8, 14, X, X],
       nitro: [6, 11, X, X],
@@ -487,7 +559,7 @@ const SPECIES = [
       shade: [_, _, 55, 85],
       temp: [_, _, 38, 42],
     },
-    gives: { shade: 0.74, block: 0.62, litter: 30, fix: 14, sweat: 0.3, hold: 0.3, bind: 0.6 },
+    gives: { shade: 0.74, block: 0.62, litter: 30, fix: 14, sweat: 0.3, hold: 0.3, bind: 0.6, loosen: 0.5 },
   },
   {
     id: 'catclaw',
@@ -501,6 +573,7 @@ const SPECIES = [
     reach: 4,
     note: 'A thorny thicket along dry washes. Fast for a tree, and it adds nitrogen.',
     needs: {
+      clay: [_, _, 45, 75],
       water: [11, 18, 75, 92],
       soil: [7, 13, X, X],
       nitro: [6, 10, X, X],
@@ -508,7 +581,7 @@ const SPECIES = [
       shade: [_, _, 50, 80],
       temp: [_, _, 37.5, 41.5],
     },
-    gives: { shade: 0.5, block: 0.66, litter: 24, fix: 16, sweat: 0.32, hold: 0.3, bind: 0.8 },
+    gives: { shade: 0.5, block: 0.66, litter: 24, fix: 16, sweat: 0.32, hold: 0.3, bind: 0.8, loosen: 0.55 },
   },
   {
     id: 'joshua',
@@ -522,6 +595,7 @@ const SPECIES = [
     reach: 5,
     note: 'Barely drinks. Good for high, dry ground where no other tree will stand.',
     needs: {
+      clay: [_, _, 18, 40],
       water: [5, 9, 34, 50],
       soil: [6, 11, X, X],
       nitro: [6, 10, X, X],
@@ -529,7 +603,7 @@ const SPECIES = [
       shade: [_, _, 45, 75],
       temp: [_, _, 37.5, 41.5],
     },
-    gives: { shade: 0.2, block: 0.32, litter: 14, fix: 0, sweat: 0.05, hold: 0.12, bind: 0.45 },
+    gives: { shade: 0.2, block: 0.32, litter: 14, fix: 0, sweat: 0.05, hold: 0.12, bind: 0.45, loosen: 0.05 },
   },
   {
     id: 'hackberry',
@@ -543,6 +617,7 @@ const SPECIES = [
     reach: 4,
     note: 'A shrub that is happy under trees, where it thickens the shelter and the leaf litter.',
     needs: {
+      clay: [_, _, 46, 78],
       water: [13, 20, 75, 92],
       soil: [11, 18, X, X],
       nitro: [10, 16, X, X],
@@ -550,7 +625,7 @@ const SPECIES = [
       shade: [_, _, 74, 94],
       temp: [_, _, 36.5, 40.5],
     },
-    gives: { shade: 0.5, block: 0.5, litter: 30, fix: -2, sweat: 0.3, hold: 0.32, bind: 0.55 },
+    gives: { shade: 0.5, block: 0.5, litter: 30, fix: -2, sweat: 0.3, hold: 0.32, bind: 0.55, loosen: 0.5 },
   },
   {
     id: 'sacaton',
@@ -564,6 +639,7 @@ const SPECIES = [
     reach: 3,
     note: 'A grass as tall as you are. Nothing holds a bank or a flooded hollow better.',
     needs: {
+      clay: [1, 6, 68, 95],
       rock: [_, _, 45, 72],
       water: [16, 26, 96, X],
       soil: [8, 14, X, X],
@@ -572,7 +648,7 @@ const SPECIES = [
       shade: [_, _, 50, 78],
       temp: [_, _, 37, 41.5],
     },
-    gives: { shade: 0.18, block: 0.36, litter: 26, fix: -4, sweat: 0.3, hold: 0.6, bind: 0.95 },
+    gives: { shade: 0.18, block: 0.36, litter: 26, fix: -4, sweat: 0.3, hold: 0.6, bind: 0.95, loosen: 0.9 },
   },
 
   {
@@ -587,6 +663,7 @@ const SPECIES = [
     reach: 6,
     note: 'Marks a desert spring. Stands the heat as long as its roots are in groundwater.',
     needs: {
+      clay: [_, _, 48, 80],
       water: [34, 48, X, X],
       soil: [14, 21, X, X],
       nitro: [11, 17, X, X],
@@ -594,7 +671,7 @@ const SPECIES = [
       shade: [_, _, 55, 85],
       temp: [_, _, 37.5, 41.5],
     },
-    gives: { shade: 0.58, block: 0.4, litter: 30, fix: 0, sweat: 0.72, hold: 0.25, bind: 0.5 },
+    gives: { shade: 0.58, block: 0.4, litter: 30, fix: 0, sweat: 0.72, hold: 0.25, bind: 0.5, loosen: 0.2 },
   },
   {
     id: 'sycamore',
@@ -608,6 +685,7 @@ const SPECIES = [
     reach: 6,
     note: 'White bark and huge leaves. Casts the deepest shade of all, and buries the ground in litter.',
     needs: {
+      clay: [_, _, 38, 66],
       water: [30, 42, 92, X],
       soil: [26, 35, X, X],
       nitro: [17, 24, X, X],
@@ -616,7 +694,7 @@ const SPECIES = [
       shade: [_, _, 65, 90],
       temp: [_, _, 33.5, 37],
     },
-    gives: { shade: 0.94, block: 0.8, litter: 58, fix: -3, sweat: 0.85, hold: 0.4, bind: 0.7 },
+    gives: { shade: 0.94, block: 0.8, litter: 58, fix: -3, sweat: 0.85, hold: 0.4, bind: 0.7, loosen: 0.55 },
   },
   {
     id: 'seepwillow',
@@ -637,7 +715,7 @@ const SPECIES = [
       shade: [_, _, 58, 85],
       temp: [_, _, 37, 41],
     },
-    gives: { shade: 0.42, block: 0.52, litter: 28, fix: 0, sweat: 0.62, hold: 0.35, bind: 0.9 },
+    gives: { shade: 0.42, block: 0.52, litter: 28, fix: 0, sweat: 0.62, hold: 0.35, bind: 0.9, loosen: 0.35 },
   },
   {
     id: 'cattail',
@@ -650,8 +728,15 @@ const SPECIES = [
     spread: 0.014,
     reach: 3,
     note: 'Grows in the water itself. The plant for a flooded hollow, and it pours moisture into the air.',
-    needs: { water: [74, 88, X, X], soil: [3, 6, X, X], wind: [_, _, 7.5, 10.5], shade: [_, _, 55, 82], temp: [_, _, 37, 42] },
-    gives: { shade: 0.2, block: 0.3, litter: 36, fix: 0, sweat: 0.9, hold: 0.1, bind: 0.85 },
+    needs: {
+      clay: [1, 6, X, X],
+      water: [74, 88, X, X],
+      soil: [3, 6, X, X],
+      wind: [_, _, 7.5, 10.5],
+      shade: [_, _, 55, 82],
+      temp: [_, _, 37, 42],
+    },
+    gives: { shade: 0.2, block: 0.3, litter: 36, fix: 0, sweat: 0.9, hold: 0.1, bind: 0.85, loosen: 0 },
   },
   {
     id: 'yerba',
@@ -665,6 +750,7 @@ const SPECIES = [
     reach: 3,
     note: 'White flowers over a mat of runners. Covers wet, open ground and enriches it.',
     needs: {
+      clay: [1, 6, 72, 98],
       water: [34, 48, X, X],
       soil: [19, 27, X, X],
       nitro: [11, 17, X, X],
@@ -673,7 +759,7 @@ const SPECIES = [
       shade: [_, _, 60, 86],
       temp: [_, _, 35.5, 39.5],
     },
-    gives: { shade: 0.1, block: 0.05, litter: 38, fix: 6, sweat: 0.45, hold: 0.5, bind: 0.75 },
+    gives: { shade: 0.1, block: 0.05, litter: 38, fix: 6, sweat: 0.45, hold: 0.5, bind: 0.75, loosen: 0.25 },
   },
 ];
 const STAGES = ['Pioneers', 'Builders', 'Woodland', 'Oasis'];
@@ -761,8 +847,18 @@ const FACTORS = [
     low: 'soft sand',
     high: 'mostly rock',
   },
+  {
+    id: 'clay',
+    name: 'Clay',
+    unit: '%',
+    min: 0,
+    max: 80,
+    ramp: ['#f3dcae', '#dcae7c', '#b97a55', '#8a4d3d', '#53292b'],
+    low: 'drains freely',
+    high: 'heavy, holds water',
+  },
 ];
-/* The three parts of the ground, mixed into one colour: rock, sand, organic matter. */
+/* The ground as a whole, mixed into one colour: rock, fine earth, organic matter. */
 const MIX = {
   id: 'mix',
   name: 'Soil mix',
@@ -771,7 +867,7 @@ const MIX = {
   max: 1,
   ramp: ['#5a6c9c', '#f2cf7c', '#2f5a2c'],
   low: 'rock',
-  mid: 'sand',
+  mid: 'fine earth',
   high: 'organic',
 };
 const GROUNDWATER = {
@@ -803,6 +899,18 @@ const GRIP = {
   ramp: ['#f6dba6', '#d8b36a', '#9a9a4c', '#54733a', '#22452c'],
   low: 'loose sand',
   high: 'held firm',
+};
+/* What the fine part of the ground is: the soil triangle as one colour */
+const TEXTURE = {
+  id: 'texture',
+  name: 'Soil type',
+  unit: '',
+  min: 0,
+  max: 1,
+  ramp: ['#f2cf7c', '#7f9f8e', '#a8483a'],
+  low: 'sand',
+  mid: 'silt',
+  high: 'clay',
 };
 const BREW = {
   id: 'brew',
@@ -857,6 +965,13 @@ const GOALS = [
     hint: 'Pick Dig and hold it on the ground. Rain runs into hollows, and the wind passes over them. Sow around the rim, or sand will slide in and fill them.',
     test: (s) => [s.catch, 25],
     unit: '',
+  },
+  {
+    id: 'river',
+    text: 'Keep the river running for a year',
+    hint: 'Rain sends floods down the dry riverbed. Each one lifts the water table and leaves clay behind, so the next lasts longer. Greener land rains more often, and a wall or bank across the bed holds water back.',
+    test: (s) => [s.steady, 48],
+    unit: ' weeks',
   },
   {
     id: 'builders',
@@ -916,4 +1031,4 @@ const GOALS = [
   },
 ];
 if (typeof module !== 'undefined')
-  module.exports = { SPECIES, STAGES, FACTORS, MIX, GROUNDWATER, HEIGHT, GRIP, BREW, MOSS, RAIN, GOALS };
+  module.exports = { SPECIES, STAGES, FACTORS, MIX, GROUNDWATER, HEIGHT, GRIP, TEXTURE, BREW, MOSS, RAIN, GOALS };

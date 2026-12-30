@@ -819,13 +819,13 @@ h4 {
   overflow: hidden;
   margin: 7px 0 3px;
 }
-.mix s:nth-child(1) {
+.mix .rock {
   background: #9c8077;
 }
-.mix s:nth-child(2) {
+.mix .sand {
   background: #f0c391;
 }
-.mix s:nth-child(3) {
+.mix .organic {
   background: #6d4c33;
 }
 .parts {
@@ -1797,4 +1797,41 @@ body[data-lesson='4'] #vault:has(.seed[data-k='0'][aria-pressed='true']) [data-d
     left: 62%;
     width: 42vw;
   }
+}
+@media (min-width: 861px) {
+  #toast {
+    width: min(620px, 100vw - 720px); /* clear of the goal on one side and the map on the other */
+    min-width: 300px;
+  }
+}
+.mix .silt {
+  background: #a9b6a0;
+}
+.mix .clay {
+  background: #b0563f;
+}
+.triangle {
+  display: block;
+  width: min(230px, 100%);
+  margin: 4px auto 0;
+}
+.triangle polygon {
+  fill: rgba(255, 240, 215, 0.07);
+  stroke: rgba(255, 240, 215, 0.4);
+}
+.triangle polygon.on {
+  fill: rgba(255, 184, 108, 0.45);
+}
+.triangle text {
+  fill: var(--dim);
+  font-size: 15px;
+}
+.triangle circle {
+  fill: var(--sun);
+  stroke: #fff;
+  stroke-width: 2;
+}
+.type {
+  text-align: center;
+  margin: 0;
 }

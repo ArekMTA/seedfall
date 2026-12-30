@@ -368,7 +368,7 @@
       else {
         const g = world.nature(i);
         t = `${g.what}, ${g.bank}`;
-        bar = mixBar(world.rock[i], world.soil[i]);
+        bar = mixBar(world, i);
         if (tool === 'water') {
           const h = world.wet[i];
           chips.push(
@@ -383,10 +383,16 @@
               world.load < 0.05 ? 'Hopper empty' : `Hopper ${world.load.toFixed(1)} m³`,
             ],
           );
-        if (world.pool[i] > 7) chips.push(['', 'Under water']);
+        if (tool === 'plant' && world.clay[i] > 18) {
+          const t = texture(world.clay[i], world.silty[i]);
+          chips.push(['', t[0].toUpperCase() + t.slice(1)]);
+        }
       }
+      if (world.pool[i] > POOL) chips.unshift(['ok', `Water ${(world.pool[i] / DEEP).toFixed(1)} m deep`]);
+      else if (tool === 'plant' && world.gravel[i] > 0.5 && !world.wall[i])
+        chips.unshift(['poor', 'Riverbed, floods in the rain']);
       if (tool === 'wall') chips.push(['', `Wind here ${world.wind[i].toFixed(1)} m/s`]);
-      if (layer === 'mix') bar = mixBar(world.rock[i], world.soil[i]);
+      if (layer === 'mix' || layer === 'texture') bar = mixBar(world, i);
       else if (layer !== 'land' && layer !== 'fit') {
         const L = LAYERS.find((l) => l.id === layer);
         chips.unshift(['', `${L.name} ${world[layer][i].toFixed(layer === 'wind' || layer === 'high' ? 1 : 0)}${L.unit}`]);
@@ -427,7 +433,7 @@
         top +
         `<p class="note">${s.note}</p>${best}<p class="verdict ${c.state}">${world.wall[i] ? 'A wall stands here' : c.word}</p>` +
         (c.missing.length ? lacks(c.missing.slice(0, 2)) : '') +
-        `<details><summary>More about this plant</summary>${c.missing.length ? `<h4>What is wrong here</h4>${lacks(c.missing, true)}` : ''}<h4>What it does for the land</h4>${gives(s)}<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p><h4>The ground here</h4>${mixBar(world.rock[i], world.soil[i])}<h4>Every condition</h4>` +
+        `<details><summary>More about this plant</summary>${c.missing.length ? `<h4>What is wrong here</h4>${lacks(c.missing, true)}` : ''}<h4>What it does for the land</h4>${gives(s)}<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p><h4>The soil here</h4>${triangle(world, i)}${mixBar(world, i)}<h4>Every condition</h4>` +
         Object.entries({ ...s.needs, ...s.young })
           .map(([id, r]) => {
             const n = FKEYS.indexOf(id),
@@ -570,7 +576,7 @@
       if (world.goal > goalSeen) {
         toast(
           GOALS[world.goal - 1].text.replace(
-            /^(Make|Bring|Turn|Raise|Hold|Grow|Establish|Shelter)/,
+            /^(Make|Bring|Turn|Raise|Hold|Grow|Establish|Shelter|Keep)/,
             (m) =>
               ({
                 Make: 'You made',
@@ -581,6 +587,7 @@
                 Grow: 'You grew',
                 Establish: 'You established',
                 Shelter: 'You sheltered',
+                Keep: 'You kept',
               })[m],
           ),
           G ? 'Next: ' + G.text.toLowerCase() : 'Every goal is met. This world is alive again.',
@@ -1811,7 +1818,7 @@
       }
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || (touch && l > 0.95),
         i = spot(),
-        wade = world.pool[i] > 40 ? 0.55 : 1,
+        wade = 1 - 0.5 * smooth(0.12, 0.9, ground.surface(me.x, me.z) - ground.at(me.x, me.z)),
         rise = ground.at(me.x + (me.gx || 0) * 0.09, me.z + (me.gz || 0) * 0.09) - ground.at(me.x, me.z),
         v = ((run ? 8 : 4.1) * wade) / (1 + Math.max(0, rise - 0.22) * 4),
         c = Math.cos(yaw),
@@ -1877,7 +1884,8 @@
         }
       me.x = clamp(X1, (-W * T) / 2 - 12, (W * T) / 2 + 12);
       me.z = clamp(Z1, (-H * T) / 2 - 12, (H * T) / 2 + 12);
-      const g = ground.at(me.x, me.z),
+      // Where the river is deeper than your chest you float
+      const g = Math.max(ground.at(me.x, me.z), ground.surface(me.x, me.z) - 1.12),
         air = me.y > g + 0.05;
       me.vy = Math.max(-8.5, me.vy - 12 * dt);
       me.y += me.vy * dt;
@@ -2090,6 +2098,14 @@
         life.catch(world);
         if (world.showers && !rainSeen) firstRain();
         rainSeen = world.showers > 0;
+        if (!notes.seen.flood && world.stats.river > 0.3) {
+          notes.seen.flood = 1;
+          toast(
+            'The riverbed is filling',
+            'It will sink away again. Every rain leaves more clay behind, and the water stays longer',
+            8000,
+          );
+        }
         const woke = wakened();
         if (woke) {
           toast(`${woke} woke up`, 'There is ground that suits it now. Look in the seed vault', 5200);
@@ -2097,6 +2113,38 @@
         }
       }
       if (speed) hour = (hour + ((dt * 24) / DAYLEN) * Math.min(speed, 3) * (hour > 20.4 || hour < 4.6 ? 1.7 : 1)) % 24;
+    }
+    // Water keeps moving between the weeks, even while time stands still, so what you dig fills as you watch
+    const brook = { owed: 0, at: 0 };
+    function runWater(now, dt) {
+      if (ground.wetNow) {
+        brook.owed = Math.min(brook.owed + dt * 30, 3);
+        if (brook.owed >= 1) {
+          world.swash(brook.owed | 0, false);
+          brook.owed %= 1;
+        }
+        if (now - brook.at > 160) {
+          brook.at = now;
+          ground.pools();
+        }
+      }
+      ground.ripple(dt);
+    }
+    // How loud the water is from where you stand: nearer, deeper and faster is louder
+    function babble() {
+      if (!ground.wetNow) return 0;
+      const x = toTX(me.x),
+        y = toTY(me.z);
+      let most = 0;
+      for (let b = Math.max(0, (y | 0) - 7); b <= Math.min(H - 1, (y | 0) + 7); b++)
+        for (let a = Math.max(0, (x | 0) - 7); a <= Math.min(W - 1, (x | 0) + 7); a++) {
+          const j = b * W + a;
+          if (world.pool[j] < POOL) continue;
+          const near = 1 - Math.hypot(a + 0.5 - x, b + 0.5 - y) / 8,
+            fast = Math.min(1, Math.hypot(ground.vx[j], ground.vz[j]) * 1.6);
+          if (near > 0) most = Math.max(most, near * near * (0.25 + fast) * Math.min(1, world.pool[j] / 60));
+        }
+      return clamp(most);
     }
     // Earth on the move, and everything that rests on it
     function settle(now, dt) {
@@ -2318,6 +2366,7 @@
         slipping += (Math.min(1, v * 3) - slipping) * 0.12;
       }
       settle(now, dt);
+      runWater(now, dt);
       if (dirty && now - (at.paint || 0) > 180) {
         dirty = false;
         at.paint = now;
@@ -2369,7 +2418,7 @@
           slip: slipping,
           tool: now - dugAt < 130 ? 1 : 0,
           tone: work.tone || 500,
-          pool: clamp(ground.water.visible ? world.pool[i] / 40 : 0),
+          pool: babble(),
           life: smooth(0.02, 0.6, g),
           night: U.uNight.value,
           clock,

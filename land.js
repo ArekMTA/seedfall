@@ -2,6 +2,7 @@
 const HEIGHT_GLSL = `uniform sampler2D uHigh;
 float hAt(ivec2 p){return texelFetch(uHigh,clamp(p,ivec2(0),ivec2(${FW - 1},${FH - 1})),0).r;}
 float high(vec2 xz){vec2 p=(xz/uSize+.5)*vec2(${FW}.,${FH}.)-.5,f=fract(p);ivec2 i=ivec2(floor(p));return mix(mix(hAt(i),hAt(i+ivec2(1,0)),f.x),mix(hAt(i+ivec2(0,1)),hAt(i+ivec2(1,1)),f.x),f.y);}\n`;
+const REACHES = 40; // points along each ribbon of river outside the plot
 class Ground {
   constructor(scene) {
     const NX = FW + 2,
@@ -51,11 +52,13 @@ vec2 at=vW.xz/uSize+.5;float dist=length(cameraPosition-vW),close=1.-smoothstep(
 vec4 A=nz(vW.xz*.011),B=nz(vW.xz*.057+.3),D=nz(vW.xz*.31);
 vec2 at2=at+(vec2(B.r,B.g)-.5)*1.5/uSize;float out_=max(max(-at.x,at.x-1.)*uSize.x,max(-at.y,at.y-1.)*uSize.y),in_=step(out_,0.),blend_=smoothstep(26.,0.,out_);
 vec4 det=texture2D(uDetail,at)*in_,mx=mix(vec4(.30+.25*A.g,.0,.0,.05),texture2D(uMix,at2),blend_),cv=texture2D(uCov,at2)*smoothstep(9.,1.,out_+(A.g-.4)*14.);
-vec2 lv=texture2D(uLive,at2).rg*smoothstep(46.,8.,out_);
+vec4 lv=texture2D(uLive,at2)*smoothstep(46.,8.,out_);
 float steep=1.-smoothstep(.62,.9,N.y),crag=(1.-smoothstep(.60,.80,N.y+(B.g-.5)*.16))*max(step(.5,out_),smoothstep(.02,.22,texture2D(uCov,at).a)),org=clamp(mx.g*2.5,0.,1.);
 float trail=smoothstep(.10,.75,det.a+(D.g-.5)*.22*step(.02,det.a));float grass=smoothstep(.30,.62,cv.r*1.25+(D.r-.5)*.55+(B.g-.5)*.35)*(1.-steep*.7)*(1.-det.r)*(1.-trail*.85);
 // Sand: warm drifts of two tones, a little rosier in the hollows between them
 vec3 sand=mix(vec3(.60,.325,.190),vec3(.76,.500,.330),smoothstep(.25,.75,A.r*.6+B.r*.4));sand=mix(sand,vec3(.66,.36,.235),smoothstep(.55,.85,A.g)*.45);
+// Silt is paler and greyer. Clay is brick red, and splits into plates when it dries
+sand=mix(sand,vec3(.56,.44,.33),smoothstep(.15,.6,lv.a)*.4);float cl=smoothstep(.16,.55,lv.b+(D.r-.5)*.10);sand=mix(sand,mix(vec3(.44,.205,.135),vec3(.56,.30,.205),B.g*.6+D.g*.4),cl*.8);
 vec3 rocky=mix(vec3(.33,.205,.155),vec3(.50,.345,.26),B.g);vec3 soil=mix(vec3(.105,.062,.038),vec3(.21,.13,.078),D.g*.7+B.r*.3);
 alb=mix(sand,rocky,smoothstep(.12,.85,mx.r+(D.r-.5)*.35)*.8);alb=mix(alb,soil,smoothstep(.05,.85,org+(D.g-.5)*.45*org));
 alb=mix(alb,mix(vec3(.24,.185,.17),vec3(.33,.31,.2),D.r),smoothstep(.35,.8,cv.g+(D.g-.5)*.5)*.7);
@@ -63,6 +66,9 @@ vec3 moss=mix(vec3(.085,.155,.045),vec3(.245,.355,.105),B.r*.55+D.r*.45);moss=mi
 // Moss on the ground, in soft cushions where it is shaded and humid
 float gm=smoothstep(.92-.62*lv.g,1.04-.60*lv.g,D.g*.55+B.r*.45)*step(.02,lv.g)*(1.-trail)*(1.-det.r)*(1.-crag);alb=mix(alb,mix(vec3(.075,.135,.03),vec3(.27,.37,.09),D.r),gm*.8);
 vec3 bump=vec3(0.);float sandy=(1.-smoothstep(.2,.7,mx.r))*(1.-org)*(1.-max(det.r,det.g))*(1.-steep)*(1.-grass)*(1.-smoothstep(.12,.35,mx.a));
+sandy*=1.-cl;
+if(cl*close>.02){vec2 cp=vW.xz*1.55+(D.rg-.5)*.7,ci=floor(cp),cf=fract(cp);float d1=9.,d2=9.;for(int b=-1;b<2;b++)for(int a=-1;a<2;a++){vec2 g=vec2(float(a),float(b)),h=ci+g,o=fract(sin(vec2(dot(h,vec2(127.1,311.7)),dot(h,vec2(269.5,183.3))))*43758.5)*.8+.1;float q=length(g+o-cf);if(q<d1){d2=d1;d1=q;}else d2=min(d2,q);}
+ float ck=(1.-smoothstep(.03,.075+mp*1.6,d2-d1))*cl*close*(1.-smoothstep(.12,.32,mx.a))*(1.-org)*(1.-grass)*(1.-steep)*.06/(.06+mp);alb*=1.-.55*ck;}
 // Wind ripples, wandering and breaking up
 if(close>0.){float wv=vW.x*5.2+vW.z*.8+A.r*34.+B.g*7.,am=sandy*close*smoothstep(.28,.6,B.r)*(1.-smoothstep(6.,24.,dist)*.6);float s1=sin(wv);bump.x+=cos(wv)*.20*am;alb*=1.+s1*.045*am;
  vec4 E=nz(vW.xz*1.7),G=nz(vW.xz*6.1);bump.xz+=(vec2(E.r-nz(vW.xz*1.7+vec2(.012,0.)).r,E.r-nz(vW.xz*1.7+vec2(0.,.012)).r))*(1.6+3.*det.r+2.*mx.r+2.*grass)*close;alb*=.88+.24*mix(E.g,G.r,.5*near_);
@@ -230,32 +236,56 @@ else if(uRing.z>0.){float r=length(vW.xz-uRing.xy),w=.028+dist*.0035;float e=1.-
     this.buildGrass(scene);
   }
   buildWater(scene, grid) {
-    this.waterMat = litMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: { uHigh: this.uni.uHigh, uFeet: this.uni.uFeet },
-      fhead:
-        HEIGHT_GLSL +
-        `
+    // Which way the water runs and how fast (red, green), and how muddy it is (blue)
+    this.stream = new Uint8Array(N * 4).fill(128);
+    this.streamTex = dataTex(this.stream, W, H);
+    this.vx = new Float32Array(N);
+    this.vz = new Float32Array(N);
+    const material = (outer) =>
+      litMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { uHigh: this.uni.uHigh, uFeet: this.uni.uFeet, uStream: { value: this.streamTex } },
+        fhead:
+          HEIGHT_GLSL +
+          `uniform sampler2D uStream;
 float ripple(vec2 p){float s=0.;for(int i=0;i<2;i++){vec2 q=p*(1.3+float(i)*.7)+float(i)*7.3,c=floor(q);float h=fract(sin(dot(c,vec2(12.98,78.2)))*43758.5),t=fract(uTime*.9+h);vec2 o=fract(q)-.5-(vec2(h,fract(h*7.))-.5)*.4;float r=length(o);s+=sin((r-t*.45)*55.)*smoothstep(.06,0.,abs(r-t*.45))*(1.-t);}return s;}`,
-      frag: `{vec3 f=normalize(cross(dFdx(vW),dFdy(vW)));if(abs(f.y)<.97)discard;} // water lies level, or it isn't there
-float dep=vW.y-high(vW.xz);if(dep<-.02)discard;vec2 q=vW.xz;float t=uTime;vec4 a=nz(q*.09+vec2(-t*.011,t*.006)),b=nz(q*.23+vec2(-t*.022,-t*.013)),c2=nz(q*.71+vec2(-t*.05,t*.03));
-float wv=.35+.65*texture2D(uWind,vW.xz/uSize+.5).r;vec2 e=(vec2(a.r-a.g,b.r-b.g)*.35+vec2(b.g-.5,c2.r-.5)*.16)*wv*.42;e+=vec2(ripple(q),ripple(q+3.1))*.10*uStorm;N=normalize(vec3(e.x,1.,e.y));
-float fr=.03+.97*pow(1.-max(dot(N,V),0.),4.2);float d=clamp(dep/1.1,0.,1.);vec3 body=mix(vec3(.16,.30,.24),vec3(.018,.095,.115),smoothstep(0.,1.,d));
+        frag: `{vec3 f=normalize(cross(dFdx(vW),dFdy(vW)));if(abs(f.y)<.94)discard;} // water lies nearly level, or it isn't there
+float dep=${outer ? 'vUv.x' : 'vW.y-high(vW.xz)'};if(dep<-.02)discard;vec2 q=vW.xz;float t=uTime;vec4 a=nz(q*.09+vec2(-t*.011,t*.006)),b=nz(q*.23+vec2(-t*.022,-t*.013)),c2=nz(q*.71+vec2(-t*.05,t*.03));
+float wv=.35+.65*texture2D(uWind,vW.xz/uSize+.5).r;vec2 e=(vec2(a.r-a.g,b.r-b.g)*.35+vec2(b.g-.5,c2.r-.5)*.16)*wv*.42;e+=vec2(ripple(q),ripple(q+3.1))*.10*uStorm;
+// A current carries its own ripples along. Two sets take turns, so they never stretch.
+vec4 st=texture2D(uStream,q/uSize+.5);vec2 fv=(st.rg-.502)*2.;float sp=length(fv),p1=fract(t*.3),p2=fract(t*.3+.5),turn=abs(p1*2.-1.);
+vec2 qs=vec2(dot(q,fv),dot(q,vec2(-fv.y,fv.x)))/max(sp,.04);vec4 s1=nz((q-fv*7.*p1)*.55),s2=nz((q-fv*7.*p2)*.55+.37);vec4 cur=mix(s1,s2,turn);
+float run=smoothstep(.05,.5,sp);e+=(cur.rg-.5)*run*.34;N=normalize(vec3(e.x,1.,e.y));
+float fr=.03+.97*pow(1.-max(dot(N,V),0.),4.2);float d=clamp(dep/1.1,0.,1.);vec3 body=mix(vec3(.16,.30,.24),vec3(.018,.095,.115),smoothstep(0.,1.,d));body=mix(body,vec3(.30,.19,.105),st.b*.8); // floods come down brown
 vec3 R=reflect(-V,N);R.y=abs(R.y);vec3 sk=skyTone(R);float cl=smoothstep(.45,.7,nz(R.xz/(R.y+.2)*.045+uDrift*.00055).r)*uCloudy;sk=mix(sk,uSunCol*.28+uSkyCol*.5,cl*.7);
 float sh2=sunMask();vec3 col=body*(uSkyCol*.9+uSunCol*(.35+.3*max(uSunDir.y,0.))*sh2);
 col=mix(col,sk,fr);col+=uSunCol*sh2*pow(max(dot(R,uSunDir),0.),420.)*7.;col+=uSunCol*sh2*pow(max(dot(R,uSunDir),0.),40.)*.12;
 col+=(lamp(uLampA,vW,N)+lamp(uLampB,vW,N))*(.12+fr);
 float shore=smoothstep(.10,.0,dep+(b.r-.5)*.08);col=mix(col,(uSunCol*.3+uSkyCol*.8)*.9,shore*.38*smoothstep(.35,.6,c2.g));
-gl_FragColor=vec4(air(col,vW),clamp(smoothstep(-.01,.05,dep)*mix(.62,.94,d)+fr*.4,0.,1.));return;`,
-    });
+float foam=smoothstep(.56,.74,cur.b*.6+c2.r*.4)*smoothstep(.22,.8,sp)*(1.-.6*d);col=mix(col,(uSunCol*.34*sh2+uSkyCol*.85)*.95,foam*.5);
+gl_FragColor=vec4(air(col,vW),clamp(smoothstep(-.01,.05,dep)*mix(.62,.94,max(d,st.b*.7))+fr*.4+foam*.2,0.,1.));return;`,
+      });
+    this.waterMat = material(false);
     this.water = new THREE.Mesh(grid(W, H), this.waterMat);
     this.water.frustumCulled = false;
     this.water.receiveShadow = true;
     this.water.renderOrder = 2;
     scene.add(this.water);
+    // The river beyond the plot: a ribbon along the wash on each side. Its depth is in uv.x.
+    this.beyond = [-1, 1].map((side) => {
+      const m = new THREE.Mesh(grid(REACHES, 9), side < 0 ? (this.outerMat = material(true)) : this.outerMat);
+      m.frustumCulled = false;
+      m.renderOrder = 2;
+      m.visible = false;
+      m.userData.side = side;
+      scene.add(m);
+      return m;
+    });
     this.level = new Float32Array(N);
+    this.goal = new Float32Array(N); // where each point of the surface is heading
     this.low = new Float32Array(N); // lowest point of each tile
+    this.mid = new Float32Array(N); // and its average height
   }
   // Wind-worn boulders: smooth shapes, banded colour, moss on top once the land is alive
   buildRocks(scene) {
@@ -430,7 +460,10 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
     this.farDone = false;
     this.scatter();
     this.shape();
+    this.vx.fill(0);
+    this.vz.fill(0);
     this.pools();
+    this.ripple(9);
   }
   // Ground height in metres at a fractional tile position
   height(tx, ty, F = this.top) {
@@ -687,18 +720,22 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
   pools() {
     const w = this.world,
       L = this.level,
-      p = this.water.geometry.attributes.position,
-      P = p.array,
-      Q = this.water.geometry.attributes.normal;
+      P = this.goal;
     let any = false;
     const F = this.top,
       h = (this._h16 ||= new Float32Array(FINE * FINE));
     for (let i = 0; i < N; i++) {
       L[i] = NaN;
       const base = ((i / W) | 0) * FINE * FW + (i % W) * FINE;
-      let low = F[base];
-      for (let k = 1; k < 16; k++) low = Math.min(low, F[base + (k >> 2) * FW + (k & 3)]);
+      let low = F[base],
+        sum = low;
+      for (let k = 1; k < 16; k++) {
+        const f = F[base + (k >> 2) * FW + (k & 3)];
+        sum += f;
+        if (f < low) low = f;
+      }
       this.low[i] = low;
+      this.mid[i] = sum / 16;
       if (w.pool[i] < 2.5 || w.cliff[i] > 0.3) continue; // water on a ledge runs off, it doesn't stand
       const o = ((i / W) | 0) * FINE * FW + (i % W) * FINE;
       for (let k = 0; k < h.length; k++) h[k] = F[o + (k >> 2) * FW + (k & 3)];
@@ -720,22 +757,112 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
         y = (i / W) | 0;
       let v = L[i];
       if (v !== v) {
+        // The water next to this tile: the lowest that stands above its lowest point, so a puddle on a ledge never spreads over the river below
         v = -1e9;
+        let near = 1e9;
+        const low = this.low[i];
         for (let b = -1; b < 2; b++)
           for (let a = -1; a < 2; a++) {
             const X1 = x + a,
               Y1 = y + b;
-            if (X1 >= 0 && Y1 >= 0 && X1 < W && Y1 < H && L[Y1 * W + X1] > v) v = L[Y1 * W + X1];
+            if (X1 < 0 || Y1 < 0 || X1 >= W || Y1 >= H) continue;
+            const l = L[Y1 * W + X1];
+            if (l > v) v = l;
+            if (l > low && l < near) near = l;
           }
-        v = v < -1e8 ? this.low[i] - 0.5 : Math.min(v, this.low[i] - 0.05); // a dry tile keeps the water's edge underground
+        if (near < 1e8) v = near;
+        // On a bank the surface runs on level, and the shape of the ground draws the shoreline. Lower dry ground, such as behind a dam, keeps it buried.
+        const bank = !w.wall[i] && (this.mid[i] > v - 0.04 || (w.cliff[i] > 0.3 && v - low < 1.6));
+        v = v < -1e8 ? low - 0.5 : bank ? v : Math.min(v, low - 0.05);
       } else any = true;
-      P[i * 3] = toX(x + 0.5);
-      P[i * 3 + 1] = v;
-      P[i * 3 + 2] = toZ(y + 0.5);
-      Q.array[i * 3 + 1] = 1;
+      P[i] = v;
     }
-    p.needsUpdate = Q.needsUpdate = true;
-    this.water.visible = any;
+    this.water.visible = this.wetNow = any;
+    this.current();
+  }
+  // The current, smoothed so it never flickers
+  current() {
+    const w = this.world,
+      { stream: S, vx, vz } = this,
+      down = w.source?.length && w.mouth.length ? (w.mouth[0] % W ? 1 : -1) : 0,
+      mud = clamp(w.surge * 0.8) * 255;
+    for (let i = 0; i < N; i++) {
+      let a = 0,
+        b = 0;
+      if (w.pool[i] > 2) {
+        const k = 7 / (w.pool[i] + 12);
+        a = (w.fx[i] + (i % W ? w.fx[i - 1] : 0)) * 0.5 * k;
+        b = (w.fy[i] + (i >= W ? w.fy[i - W] : 0)) * 0.5 * k;
+        if (down && w.gravel[i] > 0.3) {
+          const x = toX((i % W) + 0.5);
+          a += down * 0.2;
+          b += down * 0.2 * clamp((w.terrain.wash(x + 2) - w.terrain.wash(x - 2)) / 4, -1.5, 1.5);
+        }
+      }
+      vx[i] += (clamp(a, -1, 1) - vx[i]) * 0.2;
+      vz[i] += (clamp(b, -1, 1) - vz[i]) * 0.2;
+      S[i * 4] = 128 + vx[i] * 127;
+      S[i * 4 + 1] = 128 + vz[i] * 127;
+      S[i * 4 + 2] = w.gravel[i] > 0.05 ? mud : 0;
+    }
+    this.streamTex.needsUpdate = true;
+  }
+  // Eases the surface towards its level, every frame, so floods rise instead of jumping
+  ripple(dt) {
+    if (!this.wetNow && !this.moving) return;
+    const p = this.water.geometry.attributes.position,
+      n = this.water.geometry.attributes.normal,
+      P = p.array,
+      G = this.goal,
+      k = Math.min(1, dt * 3.2);
+    if (!this.laid)
+      for (let i = 0; i < N; i++) {
+        P[i * 3] = toX((i % W) + 0.5);
+        P[i * 3 + 2] = toZ(((i / W) | 0) + 0.5);
+        n.array[i * 3 + 1] = 1;
+        n.needsUpdate = this.laid = true;
+      }
+    for (let i = 0; i < N; i++) P[i * 3 + 1] += (G[i] - P[i * 3 + 1]) * k;
+    p.needsUpdate = true;
+    this.moving = this.wetNow;
+    this.reaches();
+  }
+  // Keeps the river outside the plot level with the river inside it
+  reaches() {
+    const w = this.world,
+      P = this.water.geometry.attributes.position.array;
+    for (const m of this.beyond) {
+      const side = m.userData.side,
+        ends = w.source?.concat(w.mouth).filter((i) => (i % W ? 1 : -1) === side && w.pool[i] > POOL) || [];
+      m.visible = ends.length > 0;
+      if (!ends.length) continue;
+      const y = ends.reduce((a, i) => a + P[i * 3 + 1], 0) / ends.length;
+      if (m.userData.for === w && Math.abs(m.userData.y - y) < 0.01) continue;
+      Object.assign(m.userData, { for: w, y });
+      const { position: p, normal: n, uv } = m.geometry.attributes;
+      for (let b = 0; b < 9; b++)
+        for (let a = 0; a < REACHES; a++) {
+          const x = side * (W * T * 0.5 - 1 + (a * a) / 11),
+            z = w.terrain.wash(x) + (b - 4) * 2.4 * side,
+            i = b * REACHES + a;
+          p.setXYZ(i, x, y, z);
+          n.setXYZ(i, 0, 1, 0);
+          uv.setXY(i, y - this.at(x, z), 0);
+        }
+      p.needsUpdate = n.needsUpdate = uv.needsUpdate = true;
+    }
+  }
+  // Height of the water's surface at a point, wherever the ground is lower than it
+  surface(x, z) {
+    if (!this.wetNow) return -1e9;
+    const P = this.water.geometry.attributes.position.array,
+      u = clamp(toTX(x) - 0.5, 0, W - 1.001),
+      v = clamp(toTY(z) - 0.5, 0, H - 1.001),
+      i = (v | 0) * W + (u | 0),
+      a = u % 1,
+      b = v % 1,
+      h = (j) => P[j * 3 + 1];
+    return (h(i) * (1 - a) + h(i + 1) * a) * (1 - b) + (h(i + W) * (1 - a) + h(i + W + 1) * a) * b;
   }
   // What the ground is made of and what covers it, and the colours of a scanned layer
   paint(layer, seed) {
@@ -764,10 +891,13 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
       C1[o + 3] = Math.min(255, w.cliff[i] * 340);
       this.live[o] = w.lichen[i] * 2.55;
       this.live[o + 1] = w.moss[i] * 2.55;
+      this.live[o + 2] = w.clay[i] * 2.55;
+      this.live[o + 3] = w.silty[i] * 2.55;
       if (w.wall[i] || w.pool[i] > 9) C1[o] *= 0.15;
       if (layer === 'land') continue;
       d[o + 3] = 255;
       if (layer === 'mix') d.set(mixRGB(w, i), o);
+      else if (layer === 'texture') d.set(textureRGB(w, i), o);
       else {
         const t = L ? (w[layer][i] - L.min) / (L.max - L.min) : w.fit(seed, i),
           n = ((clamp(t) * 255) | 0) * 3,

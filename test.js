@@ -1,6 +1,6 @@
 /* Headless checks: node test.js
    Plays with a simple bot and checks that succession has to happen in order. */
-const { World, W, H, N, YEAR, FINE, FW, FN, CELL } = require('./sim.js');
+const { World, texture, POOL, W, H, N, YEAR, FINE, FW, FN, CELL } = require('./sim.js');
 // Shapes the ground quickly: r in tiles, by in metres (up needs earth, so the hopper is filled first)
 const mould = (p, x, y, r, by) => {
   if (by < 0) p.dig(x + 0.5, y + 0.5, r, -by * 1.6);
@@ -159,6 +159,50 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     const a = (p.soil[20 * W + 60] = 2);
     p.pour(60.5, 20.5, 1, 0.5);
     assert(p.soil[20 * W + 60] > a + 8, 'and enriches where it is poured');
+    // Soil types: the triangle's names, clay carried in the hopper, and roots that break it up
+    for (const [c, s, name] of [
+      [3, 5, 'sand'],
+      [6, 12, 'loamy sand'],
+      [10, 25, 'sandy loam'],
+      [18, 40, 'loam'],
+      [15, 65, 'silt loam'],
+      [5, 90, 'silt'],
+      [25, 15, 'sandy clay loam'],
+      [33, 34, 'clay loam'],
+      [33, 57, 'silty clay loam'],
+      [42, 6, 'sandy clay'],
+      [45, 45, 'silty clay'],
+      [70, 15, 'clay'],
+    ])
+      assert.equal(texture(c, s), name);
+    {
+      const c = new World(seed, true),
+        at = (x) => 20 * W + x,
+        kind = (id) => SPECIES.findIndex((s) => s.id === id);
+      c.clay.fill(60);
+      c.silty.fill(20);
+      assert(c.fit(kind('verbena'), at(5)) < 0.05 && c.fit(kind('saltbush'), at(5)) > 0.8, 'plants differ on clay');
+      for (const [x, id] of [
+        [20, 'sacaton'],
+        [40, 'agave'],
+      ]) {
+        const k = kind(id),
+          l = SPECIES[k].layer;
+        c.sp[l][at(x)] = k + 1;
+        c.size[l][at(x)] = 1;
+      }
+      for (let n = 0; n < 24; n++) c.weather();
+      assert(c.clay[at(20)] < 45 && c.clay[at(40)] > 55, 'some roots break up clay better than others');
+      console.log(
+        `   clay 60% after two years: under sacaton ${c.clay[at(20)].toFixed(0)}%, under agave ${c.clay[at(40)].toFixed(0)}%`,
+      );
+      c.clay.fill(60);
+      for (let n = 0; n < 4; n++) c.dig(20.5, 40.5, 1.5, 0.15);
+      c.clay.fill(5);
+      c.pour(60.5, 40.5, 1, 0.5);
+      assert(c.clay[40 * W + 60] > 20, 'poured clay stays clay');
+      for (let i = 0; i < N; i++) assert(c.clay[i] >= 0 && c.clay[i] + c.silty[i] < 100.01);
+    }
     const r0 = p.rock[10 * W + 20];
     for (let n = 0; n < 60; n++) p.dig(20.5, 10.5, 1.5, 0.15);
     assert(p.rock[10 * W + 20] > r0 + 15, 'rock lies deeper');
@@ -306,6 +350,62 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
   assert(wb.pit > 0.5 && wp.pit < wb.pit * 0.3, 'plants should keep sand out of a hollow');
   assert(rb.moved > rp.moved * 2 && rb.pit > rp.pit * 1.5 && rb.pit > 0.3, 'water should cut bare ground more than planted');
   assert(Math.abs(rb.lost) < 1, 'water moves earth, it does not destroy it');
+
+  // The river: one flood sinks away, many make it last. Clay slows a pond, digging breaks it. A dam holds water back.
+  {
+    const p = new World(seed),
+      under = () => p.course.filter((i) => p.pool[i] > POOL).length / p.course.length,
+      showers = (on) => (p.rained = on ? 1 : 0);
+    assert(p.course.length > 200 && p.source.length && p.mouth.length, 'every planet has a riverbed that crosses it');
+    for (let t = 0; t < 40; t++) p.tick();
+    assert.equal(under(), 0, 'dry until it rains');
+    showers(true);
+    p.tick();
+    showers(false);
+    let first = 0;
+    for (let t = 0; t < 40; t++) {
+      p.tick();
+      first = Math.max(first, under());
+    }
+    const after = under();
+    showers(true);
+    for (let t = 0; t < 4 * YEAR; t++) p.tick();
+    p.measure();
+    showers(false);
+    for (let t = 0; t < 16; t++) p.tick();
+    assert(first > 0.15 && after < 0.05, 'the first flood should come and go');
+    assert(p.stats.river > 0.85 && p.steady >= YEAR, 'years of rain should make a river that stays');
+    assert(under() > 0.6, 'and it should outlast a dry spell');
+    let plain = 0;
+    for (let i = 0; i < N; i++) plain += p.gravel[i] < 0.02 && p.pool[i] > 100;
+    assert(plain < N * 0.03, 'the plain should not flood');
+    const back = World.load(JSON.parse(JSON.stringify(p.save())));
+    assert(back.pool.every((v, i) => Math.abs(v - p.pool[i]) < 0.2) && Math.abs(back.table - p.table) < 1e-6);
+
+    const weeks = (clay) => {
+      const q = new World(seed, true);
+      for (let n = 0; n < 6; n++) mould(q, 30, 32, 3, -0.25);
+      q.ground0.fill(0);
+      q.clay.fill(clay);
+      q.pool.fill(0);
+      q.pool[mid] = 900;
+      let t = 0;
+      while (t < 400 && Math.max(...q.pool) > POOL) {
+        q.flow();
+        t++;
+      }
+      return t;
+    };
+    const sand = weeks(0),
+      sealed = weeks(80);
+    assert(sealed > sand * 1.25, 'clay should hold a pond longer');
+    p.clay.fill(80);
+    p.dig(60.5, 20.5, 1, 0.5);
+    assert(p.clay[20 * W + 60] < 60, 'digging breaks the clay');
+    console.log(
+      `   river: first flood ${(first * 100).toFixed(0)}% then ${(after * 100).toFixed(0)}%, after four years ${(p.stats.river * 100).toFixed(0)}% | pond lasts ${sand} weeks on sand, ${sealed} on clay`,
+    );
+  }
 
   // 3. A bot that works one patch, planting the latest-stage seed that fits
   w = new World(seed);

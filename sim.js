@@ -20,6 +20,12 @@ const FINE = 4,
   CELL = 2 / FINE,
   CELL_V = CELL * CELL; // the ground itself is finer: 4 x 4 cells of half a metre in every tile
 const WALL_H = 1.6; // height of a stone wall in metres
+// Water. DEEP units on a tile stand one metre deep.
+const DEEP = 200,
+  STEPS_W = 14, // steps the water takes each week
+  POOL = 7, // from here on a tile counts as under water
+  WEIR = -1.7, // how high the river stands where it leaves the map, in metres. The plain around it is at 0.
+  SPRING = 6; // what a full water table feeds into each tile of the riverbed in a week
 const AROUND = [
   [1, 0, 1],
   [-1, 0, 1],
@@ -35,6 +41,20 @@ const smooth = (a, b, v) => {
   return v * v * (3 - 2 * v);
 };
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
+
+// The soil triangle: the twelve standard names for a mix of clay, silt and sand, in %
+const texture = (clay, silt) => {
+  const sand = 100 - clay - silt;
+  if (silt + 1.5 * clay < 15) return 'sand';
+  if (silt + 2 * clay < 30) return 'loamy sand';
+  if (clay >= 40) return silt >= 40 ? 'silty clay' : sand > 45 ? 'sandy clay' : 'clay';
+  if (clay >= 35 && sand > 45) return 'sandy clay';
+  if (clay >= 27) return sand > 45 ? 'sandy clay loam' : sand > 20 ? 'clay loam' : 'silty clay loam';
+  if (clay < 12 && silt >= 80) return 'silt';
+  if (silt >= 50) return 'silt loam';
+  if (clay >= 20 && silt < 28 && sand > 45) return 'sandy clay loam';
+  return clay >= 7 && silt >= 28 && sand <= 52 ? 'loam' : 'sandy loam';
+};
 
 // Seeds that are awake from the first day, and how many tiles must suit any other before it wakes
 const STARTERS = ['crust', 'wheat', 'saltbush'],
@@ -131,11 +151,38 @@ class World {
     this.slid = 0;
     this.touched = null;
     this.stale = false;
-    this.hopper = { rock: 0, sand: 0, organic: 0, water: 0 };
+    this.hopper = { rock: 0, sand: 0, organic: 0, water: 0, clay: 0, silt: 0 }; // `sand` is all the fine earth; clay and silt are parts of it
     this.lay(this.elev0);
     this.average();
     this.elev0.set(this.elev);
     this.pool = f(); // standing water on the surface
+    // Water in motion: what passes to the tile east and the tile south in one step. It has momentum, so floods travel and pools settle level.
+    this.fx = f();
+    this.fy = f();
+    this._o = f();
+    this._list = new Uint16Array(N * 2);
+    // The fine earth: `clay` and `silty` are % of it, and sand is the rest, so every tile has a place on the soil triangle (see `texture`).
+    // The desert starts sandy, with a few old lakebeds of hard clay.
+    // Still water and rotting plants seal the ground, so an old pond drains far slower than a new one. Digging breaks the seal.
+    {
+      const a = noiseField(rng(seed ^ 0x3c0a), 15),
+        b = noiseField(rng(seed ^ 0x77e1), 13);
+      this.clay = a.map((v, i) => 2 + v * 11 + (flat ? 0 : smooth(0.7, 0.86, b[i]) * 42 * (1 - this.cliff[i])));
+      this.silty = a.map((v, i) => clamp(6 + (1 - v) * 14 + this.hollow[i] * 8 + smooth(0.6, 0.86, b[i]) * 14, 0, 60));
+      if (!flat) for (let i = 0; i < N; i++) for (const k of ['clay', 'silty']) this[k][i] *= 1 - 0.75 * this.gravel[i];
+      // A lakebed is fine mud with few stones in it
+      if (!flat)
+        for (let i = 0; i < N; i++) {
+          this.stone0[i] *= 1 - 0.85 * smooth(0.64, 0.82, b[i]) * (1 - this.cliff[i]);
+          this.stone[i] = this.stone0[i];
+        }
+      this.clay0 = this.clay.slice();
+    }
+    this.seep = f(); // damp that spreads sideways from open water into its banks, %
+    this.table = 0; // how full the water table under the riverbed is, 0..1. Every shower tops it up.
+    this.surge = 0; // the flood still coming down from the hills
+    this.steady = 0; // weeks the river has run without a break
+    this.river();
     this.lee = f();
     this.walls = f();
     this._s = f();
@@ -269,6 +316,21 @@ class World {
       this.gravel[i] = w;
     }
   }
+  // Finds the riverbed: its tiles, and where it enters and leaves the map. It runs downhill between the two.
+  river() {
+    this.course = [];
+    const ends = [[], []];
+    for (let i = 0; i < N; i++) {
+      if (this.gravel[i] <= 0.5 || this.cliff[i] > 0.3) continue;
+      this.course.push(i);
+      const x = i % W;
+      if (x === 0) ends[0].push(i);
+      else if (x === W - 1) ends[1].push(i);
+    }
+    const low = (e) => e.reduce((a, i) => a + this.land[i], 0) / e.length;
+    if (low(ends[0]) < low(ends[1])) ends.reverse();
+    [this.source, this.mouth] = ends;
+  }
   get season() {
     return Math.sin(((this.week % YEAR) / YEAR) * Math.PI * 2 - Math.PI / 2);
   } // -1 winter .. 1 summer
@@ -308,6 +370,8 @@ class World {
         return this.nitro[i];
       case 7:
         return this.rock[i];
+      case 8:
+        return this.clay[i];
       default:
         return s.layer === 0 ? this.shade[i] : s.layer === 1 ? this.shadeTree[i] : this.shadeNext(i);
     }
@@ -342,7 +406,29 @@ class World {
       this.sync();
       this.creep();
     } else if (n === 2) this.shape();
+    else this.weather();
     this.slide(3);
+  }
+  /* How soil changes type, once a month. Dust caught by plants and mud left by floods add silt. Living, damp soil slowly weathers sand to clay.
+     Strong roots break heavy clay into crumbs. All three pull the ground toward loam. */
+  weather() {
+    const { clay, silty, soil, water, pool, grip, cliff, wall, sp, size } = this;
+    for (let i = 0; i < N; i++) {
+      if (cliff[i] > 0.4 || wall[i]) continue;
+      if (pool[i] > POOL) silty[i] += (55 - silty[i]) * 0.012;
+      else {
+        if (silty[i] < 40) silty[i] += (40 - silty[i]) * 0.016 * (grip[i] / 100);
+        if (clay[i] < 20) clay[i] += (20 - clay[i]) * 0.014 * Math.min(1, soil[i] / 25) * Math.min(1, water[i] / 20);
+        let roots = 0;
+        for (let l = 0; l < 3; l++) if (sp[l][i]) roots += SPECIES[sp[l][i] - 1].gives.loosen * size[l][i];
+        if (clay[i] > 18 && roots > 0) {
+          const d = (clay[i] - 18) * 0.034 * Math.min(1.5, roots + soil[i] * 0.004);
+          clay[i] -= d;
+          silty[i] += d * 0.6;
+        }
+      }
+      if (silty[i] > 100 - clay[i]) silty[i] = 100 - clay[i];
+    }
   }
   // The shares of the land behind the goals, once a month
   tally() {
@@ -363,6 +449,8 @@ class World {
     const q = { x: r() * W, y: r() * H, rad: 13 + r() * 15, amt: 11 + r() * 11, left: 3 };
     if (first) Object.assign(q, { x: this.guest[0], y: this.guest[1], rad: 28, amt: 13, left: 4 });
     this.showers++;
+    this.surge = Math.min(1.6, this.surge + 1);
+    this.table = Math.min(1, this.table + 0.017);
     this.storms.push(q);
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
@@ -370,55 +458,102 @@ class World {
         if (d > 1) continue;
         const i = y * W + x,
           a = q.amt * (1 - d),
-          soak = clamp(0.52 - this.rock[i] * 0.0028 + this.soil[i] * 0.006 + this.holds(i), 0, 0.97);
+          soak =
+            clamp(0.52 - this.rock[i] * 0.0028 + this.soil[i] * 0.006 + this.holds(i), 0, 0.97) *
+            (1 - this.clay[i] * 0.005) *
+            (1 - this.silty[i] * 0.001);
         this.wet[i] += a * soak;
         this.pool[i] += a * (1 - soak); // what doesn't soak in runs off
       }
   }
-  /* Runoff. Water moves to the lowest neighbour, then soaks in or dries up. Both happen at the surface, so a thin
-     film spread over flat sand is mostly lost, while the same water gathered in a hollow has time to sink in. */
-  flow() {
-    const { pool, elev, wet, wind, shade, temp, soil, hum, silt, grip, wall, stone, rock, land, cliff, lofty } = this,
-      D = 200; // D units of water stand one metre deep
-    for (let n = 0; n < 6; n++)
-      for (let q = 0; q < N; q++) {
-        const i = n & 1 ? N - 1 - q : q;
-        if (pool[i] < 0.05) continue;
-        const x = i % W,
-          h = land[i] + elev[i] + wall[i] * WALL_H + pool[i] / D;
-        let low = h,
-          j = -1,
-          k;
-        if (x && (k = land[i - 1] + elev[i - 1] + wall[i - 1] * WALL_H + pool[i - 1] / D) < low) {
-          low = k;
-          j = i - 1;
-        }
-        if (x < W - 1 && (k = land[i + 1] + elev[i + 1] + wall[i + 1] * WALL_H + pool[i + 1] / D) < low) {
-          low = k;
-          j = i + 1;
-        }
-        if (i >= W && (k = land[i - W] + elev[i - W] + wall[i - W] * WALL_H + pool[i - W] / D) < low) {
-          low = k;
-          j = i - W;
-        }
-        if (i < N - W && (k = land[i + W] + elev[i + W] + wall[i + W] * WALL_H + pool[i + W] / D) < low) {
-          low = k;
-          j = i + W;
-        }
-        if (j >= 0) {
-          const m = Math.min(pool[i], (h - low) * D * 0.45);
-          // Moving water cuts loose ground, more so where it is fast and plentiful, and carries the earth along
-          const cut = elev[i] > -MAX_H ? 0.00066 * m * Math.min(lofty[i], h - low) * (1 - grip[i] / 100) * (1 - cliff[i]) : 0,
-            ride = (silt[i] * m) / pool[i];
-          elev[i] -= cut;
-          silt[i] -= ride;
-          silt[j] += ride + cut;
-          soil[i] *= 1 - Math.min(0.5, cut * 1.5);
-          stone[i] += (1 - stone[i]) * Math.min(0.2, cut * 1.2); // the sand goes and the stones stay
-          pool[i] -= m;
-          pool[j] += m;
-        }
+  /* Water runs downhill, piles up behind whatever is in its way, and finds its level. Each step, the difference in height between
+     two tiles pushes the water between them, and the bed slows it: a thin film hardly moves, a deep river keeps going.
+     With `cutting`, it also wears the ground away. The game takes extra steps between weeks, without wear, so you can watch it move. */
+  swash(steps, cutting) {
+    const { pool, elev, silt, grip, wall, stone, soil, land, cliff, lofty, clay, gravel, elev0, fx, fy, _q: S, _o: out } = this,
+      list = this._list; // the links worth looking at: tile * 2, plus 1 for the one to the south
+    let links = 0;
+    for (let n = 0; n < steps; n++) {
+      if (cutting) this.ends();
+      for (let i = 0; i < N; i++) {
+        S[i] = land[i] + elev[i] + wall[i] * WALL_H + pool[i] / DEEP;
+        out[i] = 0;
       }
+      links = 0;
+      for (let i = 0; i < N; i++)
+        for (let d = 0; d < 2; d++) {
+          const j = d ? i + W : i + 1,
+            F = d ? fy : fx;
+          if (d ? j >= N : j % W === 0) continue;
+          if (pool[i] < 0.05 && pool[j] < 0.05) {
+            F[i] = 0;
+            continue;
+          }
+          let f = F[i] + (S[i] - S[j]) * DEEP * 0.2;
+          const from = f > 0 ? i : j,
+            to = f > 0 ? j : i;
+          if (S[from] <= S[to] - pool[to] / DEEP) {
+            F[i] = 0; // it can't climb a dry bank
+            continue;
+          }
+          f *= (0.992 * pool[from]) / (pool[from] + 1.5);
+          F[i] = f;
+          if (!f) continue;
+          out[from] += f > 0 ? f : -f;
+          list[links++] = i * 2 + d;
+        }
+      // No tile gives more than it has
+      for (let i = 0; i < N; i++) out[i] = out[i] > pool[i] * 0.9 ? (pool[i] * 0.9) / out[i] : 1;
+      for (let q = 0; q < links; q++) {
+        const i = list[q] >> 1,
+          d = list[q] & 1,
+          F = d ? fy : fx,
+          f = F[i],
+          j = d ? i + W : i + 1,
+          a = f > 0 ? i : j,
+          b = f > 0 ? j : i,
+          v = (f > 0 ? f : -f) * out[a];
+        F[i] = f > 0 ? v : -v;
+        if (cutting) {
+          // Moving water cuts loose ground, more so where it is fast and plentiful, and carries the earth along. A riverbed is worn already.
+          let cut = 0;
+          if (S[a] > S[b] && elev[a] > -MAX_H && cliff[a] < 1) {
+            const worn = gravel[a] > 0.3 ? 0.25 * clamp(1 - (elev0[a] - elev[a]) / 0.4) : 1,
+              drop = Math.min(lofty[a], S[a] - S[b]);
+            cut = 0.0008 * v * worn * drop * (1 - grip[a] / 100) * (1 - clay[a] * 0.007) * (1 - cliff[a]);
+            elev[a] -= cut;
+            soil[a] *= 1 - Math.min(0.5, cut * 1.5);
+            stone[a] += (1 - stone[a]) * Math.min(0.2, cut * 1.2); // the sand goes and the stones stay
+          }
+          const ride = pool[a] > 0 ? silt[a] * Math.min(1, v / pool[a]) : 0;
+          silt[a] -= ride;
+          silt[b] += ride + cut;
+        }
+        pool[a] = Math.max(0, pool[a] - v);
+        pool[b] += v;
+      }
+    }
+  }
+  // Where the river comes in from the hills, and where it leaves
+  ends() {
+    const { pool, land, elev, wall } = this,
+      floor = (i) => land[i] + elev[i] + wall[i] * WALL_H;
+    const head = WEIR + 0.12 + this.table * 0.16 + Math.min(1, this.surge) * 0.42;
+    if (this.surge > 0.05 || this.table > 0.35)
+      for (const i of this.source) pool[i] += Math.max(0, head - Math.max(floor(i), floor(i) + pool[i] / DEEP)) * DEEP * 0.4;
+    for (const i of this.mouth) pool[i] -= Math.min(pool[i], Math.max(0, floor(i) + pool[i] / DEEP - WEIR) * DEEP * 0.7);
+  }
+  // A week of water: floods and springs, running, soaking in and drying up
+  flow() {
+    const { pool, elev, wet, wind, shade, temp, soil, hum, silt, stone, rock, land, clay, silty, seep, gravel, dead } = this;
+    for (const i of this.course) {
+      const top = (land[i] + elev[i] - WEIR) * DEEP + pool[i], // how far the water stands above the weir
+        flood = clamp((160 - top) / 80); // a full river spills no higher
+      pool[i] += this.surge * 11 * flood + Math.min(Math.max(0, 16 - top), SPRING * this.table); // gullies bring the storm in, springs rise from below
+    }
+    this.surge *= 0.55;
+    this.table *= 0.997;
+    this.swash(STEPS_W, true);
     for (let i = 0; i < N; i++) {
       if (silt[i] > 0) {
         const s = Math.min(MAX_H - elev[i], pool[i] > 5 ? silt[i] * 0.3 : silt[i]);
@@ -432,15 +567,41 @@ class World {
       }
       // A deep hollow over shallow groundwater fills from below, as desert oases do
       const deep = -elev[i] - 1;
-      if (deep > 0 && this.ground0[i] > 35 && pool[i] < deep * D * 0.4) pool[i] += this.ground0[i] * 0.03 * Math.min(1, deep);
-      if (pool[i] <= 0) continue;
-      const soak = Math.min(pool[i], 100 - wet[i], 1.65 - rock[i] * 0.01 + soil[i] * 0.05 + this.holds(i) * 2.5);
-      wet[i] += soak;
+      if (deep > 0 && this.ground0[i] > 35 && pool[i] < deep * DEEP * 0.4) pool[i] += this.ground0[i] * 0.03 * Math.min(1, deep);
+      // Water spreads through the ground beside it, so banks stay damp
+      const x = i % W,
+        beside = (seep[x ? i - 1 : i] + seep[x < W - 1 ? i + 1 : i] + seep[i >= W ? i - W : i] + seep[i < N - W ? i + W : i]) / 4;
+      seep[i] += ((pool[i] > POOL ? 100 : beside * 0.94) - seep[i]) * 0.12;
+      if (pool[i] <= 0.01) {
+        pool[i] = 0;
+        if (wet[i] < 14 && clay[i] > this.clay0[i]) clay[i] += (this.clay0[i] - clay[i]) * 0.0012; // dry clay cracks and blows away, slowly
+        continue;
+      }
+      const open = (1 - clay[i] * 0.0096) ** 1.5 * (1 - silty[i] * 0.002); // what the clay still lets through
+      // It soaks in, and once the ground is full it sinks on through to the depths, unless clay is in the way
+      const soak = Math.min(pool[i], (1.35 - rock[i] * 0.008 + soil[i] * 0.03 + this.holds(i) * 2) * open);
+      wet[i] = Math.min(100, wet[i] + soak);
       pool[i] -= soak;
-      const dry = Math.min(pool[i], 3.6 * (temp[i] / 36) * (0.25 + wind[i] / 11) * (1 - shade[i] * 0.006));
+      // A riverbed over a low water table drinks its floods, until rain and clay have done their work
+      if (gravel[i] > 0.3 && elev[i] > -0.8) pool[i] = Math.max(0, pool[i] - gravel[i] * 13 * open * (1 - this.table) ** 2);
+      const dry = Math.min(
+        pool[i],
+        2.3 * (temp[i] / 36) * (0.25 + wind[i] / 11) * (1 - shade[i] * 0.006) * (1.9 - 0.9 * Math.min(1, pool[i] / 40)),
+      ); // a warm puddle goes faster than a deep pond
       pool[i] -= dry;
-      if (this.gravel[i] > 0.3 && elev[i] > -0.8 && this.soil[i] < 25) pool[i] = Math.max(0, pool[i] - this.gravel[i] * 7); // a dry wash drinks its floods, unless you dig it a basin
       hum[i] = Math.min(92, hum[i] + dry * 0.14);
+      if (pool[i] > POOL) {
+        wet[i] += (100 - wet[i]) * 0.1; // ground under water is wet through, even beneath clay
+        // Fine mud settles out of still water, and rotting leaves turn it to clay
+        const more =
+          (100 - clay[i]) *
+          0.0036 *
+          Math.min(1, pool[i] / 30) *
+          (0.4 + Math.min(1.4, soil[i] / 18) + Math.min(0.8, dead[i] / 8) + gravel[i] * 0.4);
+        silty[i] *= 1 - more / (100.001 - clay[i]);
+        clay[i] += more;
+        if (soil[i] < 10) soil[i] += 0.03;
+      }
     }
   }
 
@@ -600,7 +761,13 @@ class World {
       if (k) bind *= 1 - SPECIES[k - 1].gives.bind * this.size[l][i];
     }
     this._run = 0.64 + rock * 0.42 + org * 0.2 + damp * 0.22 - soaked * 0.34;
-    this._lim = this._run + damp * (1.5 - rock * 0.6) + org * 1.1 + rock * 0.35 + (1 - bind) * 1.3 * (1 - soaked * 0.6);
+    this._lim =
+      this._run +
+      damp * (1.5 - rock * 0.6) +
+      org * 1.1 +
+      rock * 0.35 +
+      this.clay[i] * 0.004 * (1 - soaked) +
+      (1 - bind) * 1.3 * (1 - soaked * 0.6);
     this._pace = 0.5 - rock * 0.22 - damp * 0.12;
   }
   // One word for the ground, for the readout
@@ -609,17 +776,7 @@ class World {
       r = this.rock[i],
       w = this.pool[i] > 12 ? 100 : this.wet[i],
       what =
-        o > 34
-          ? 'rich soil'
-          : o > 14
-            ? r > 40
-              ? 'stony soil'
-              : 'sandy soil'
-            : r > 62
-              ? 'rock and rubble'
-              : r > 38
-                ? 'stony sand'
-                : 'sand';
+        r > 62 ? 'rock and rubble' : (r > 38 ? 'stony ' : '') + (o > 34 ? 'rich ' : '') + texture(this.clay[i], this.silty[i]);
     this.bank(i);
     return {
       what: `${w > 78 ? 'Soaked' : w > 22 ? 'Wet' : w > 13 ? 'Damp' : 'Dry'} ${what}`,
@@ -634,12 +791,14 @@ class World {
     };
   }
   // Mixes earth into the top of a tile. dz is how many metres deep it would lie across the whole tile.
-  blend(i, stone, soil, wet, dz) {
+  blend(i, stone, soil, wet, dz, clay = 0, silt = 0) {
     const k = 1 - Math.exp(-dz / 0.22);
     this.stone[i] += (stone - this.stone[i]) * k;
     this.soil[i] += (soil - this.soil[i]) * k;
     this.wet[i] += (wet - this.wet[i]) * k;
     this.dead[i] *= 1 - k;
+    this.clay[i] += (clay - this.clay[i]) * k;
+    this.silty[i] += (silt - this.silty[i]) * k;
     this.rock[i] = this.stone[i] * (100 - this.soil[i]);
   }
   // Takes dz off the top of a tile, which shows what lies beneath: less organic matter, more rock the deeper you go
@@ -649,6 +808,7 @@ class World {
     this.stone[i] += (under - this.stone[i]) * k;
     this.soil[i] *= Math.exp(-dz / 0.55);
     this.dead[i] *= Math.exp(-dz / 0.1);
+    if (this.clay[i] > this.clay0[i]) this.clay[i] += (this.clay0[i] - this.clay[i]) * (1 - Math.exp(-dz / 0.35)); // a layer of new clay is thin
     this.rock[i] = this.stone[i] * (100 - this.soil[i]);
   }
 
@@ -717,7 +877,7 @@ class World {
             const dz = m / (FINE * FINE);
             elev[t] -= dz;
             elev[u] += dz;
-            this.blend(u, this.stone[t], this.soil[t], this.wet[t], dz);
+            this.blend(u, this.stone[t], this.soil[t], this.wet[t], dz, this.clay[t], this.silty[t]);
             this.bare(t, dz);
           }
           this.touch(Math.max(0, tx - 1), Math.max(0, ty - 1), Math.min(W - 1, tx + 1), Math.min(H - 1, ty + 1));
@@ -771,6 +931,8 @@ class World {
     h.rock += v * r;
     h.organic += v * o;
     h.sand += v * (1 - o - r);
+    h.clay += (v * (1 - o - r) * this.clay[t]) / 100;
+    h.silt += (v * (1 - o - r) * this.silty[t]) / 100;
     h.water += v * this.wet[t];
     this.fine[c] -= m;
     this.elev[t] -= dz;
@@ -789,7 +951,14 @@ class World {
       k = v / have,
       dz = m / (FINE * FINE),
       min = h.rock + h.sand;
-    this.blend(t, min > 0 ? h.rock / min : this.stone[t], (h.organic / have) * 100, h.water / have, dz);
+    this.blend(
+      t,
+      min > 0 ? h.rock / min : this.stone[t],
+      (h.organic / have) * 100,
+      h.water / have,
+      dz,
+      ...(h.sand > 1e-6 ? [((h.clay || 0) / h.sand) * 100, ((h.silt || 0) / h.sand) * 100] : [this.clay[t], this.silty[t]]),
+    );
     for (const p in h) h[p] = Math.max(0, h[p] * (1 - k));
     this.fine[c] += m;
     this.elev[t] += dz;
@@ -811,9 +980,9 @@ class World {
         }
       }
   }
-  // Rock is slow going, and roots a little. Damp sand cuts cleanly.
+  // Rock is slow going, clay is heavy, and roots a little. Damp sand cuts cleanly.
   ease(t) {
-    return 1 / (1 + (this.rock[t] / 100) ** 1.5 * 3.2 + this.soil[t] * 0.004);
+    return 1 / (1 + (this.rock[t] / 100) ** 1.5 * 3.2 + this.soil[t] * 0.004 + this.clay[t] * 0.008);
   }
   dig(x, y, r, by) {
     let v = 0;
@@ -1073,7 +1242,8 @@ class World {
   climate() {
     this.light();
     this.blow();
-    const { sp, size, age, shade, wind, hum, temp, soil, nitro, wet, water, ground, elev, grip, stone, rock, dead } = this;
+    const { sp, size, age, shade, wind, hum, temp, soil, nitro, wet, water, ground, elev, grip, stone, rock, dead, clay, silty } =
+      this;
 
     // Water, air, soil
     const baseHum = 12 + this.green * 9,
@@ -1112,9 +1282,13 @@ class World {
           (1 - 0.55 * sh) *
           (1 - soil[i] * 0.006) *
           (1 - 0.3 * cover) *
-          (1.1 - rock[i] * 0.003); // stones on top slow drying
+          (1.1 - rock[i] * 0.003) * // stones on top slow drying
+          (1.07 - clay[i] * 0.004 - silty[i] * 0.0018); // sand lets water go, silt and clay hold on to it
         wet[i] +=
-          Math.min(DEW_MAX, DEW * hum[i]) + ground[i] * 0.0016 - wet[i] * (evap + 0.011 * drink * (1 - (hum[i] - 12) * 0.01));
+          Math.min(DEW_MAX, DEW * hum[i]) +
+          ground[i] * 0.0016 +
+          this.seep[i] * 0.007 -
+          wet[i] * (evap + 0.011 * drink * (1 - (hum[i] - 12) * 0.01));
         water[i] += (wet[i] - water[i]) * 0.05;
         const wetness = Math.min(1, (water[i] + ground[i] * 0.3) / 30);
         const up = x ? hum[i - 1] : baseHum,
@@ -1140,7 +1314,11 @@ class World {
         soil[i] = clamp(soil[i] + rot + 0.0075 * (baseSoil - soil[i] * (0.88 + 0.16 * moist)), 0, 100);
         stone[i] *= 1 - 0.00012 * drink - 0.00008 * Math.min(1, fix / 10) * (fix > 0) - 0.000002 * soil[i];
         rock[i] = stone[i] * (100 - soil[i]); // roots, crusts and acids slowly break rock down
-        nitro[i] = clamp(nitro[i] + 0.01 * (5 + this.hollow[i] * 3 + this.vary[i] * 4 + fix + soil[i] * 0.55 - nitro[i]), 0, 100);
+        nitro[i] = clamp(
+          nitro[i] + 0.01 * (5 + this.hollow[i] * 3 + this.vary[i] * 4 + fix + soil[i] * 0.55 + clay[i] * 0.05 - nitro[i]),
+          0,
+          100,
+        );
       }
     this.green += (Math.min(1, green / N) - this.green) * 0.1;
     // Litter and nutrients creep to neighbouring tiles
@@ -1294,6 +1472,8 @@ class World {
       any: 0,
       kinds: 0,
       walls: 0,
+      river: 0,
+      steady: 0,
     };
     for (const p of SPECIES) s.grown[p.id] = 0;
     if (!this.open) {
@@ -1332,6 +1512,11 @@ class World {
       if (this.hum[i] > 25) s.humid += 1 / N1;
     }
     for (const k in s.grown) if (s.grown[k]) s.kinds++;
+    // The river: how much of its bed is under water, and for how long that has lasted
+    if (this.course.length) for (const i of this.course) s.river += (this.pool[i] > POOL) / this.course.length;
+    this.steady = s.river > 0.6 ? this.steady + (this.week - (this.checked ?? this.week)) : 0;
+    this.checked = this.week;
+    s.steady = this.course.length ? this.steady : YEAR; // old flat planets have no river
     if (!this.rained && s.cloud >= RAIN.share) this.rained = this.week || 1;
     s.rained = this.rained;
     this.stats = s;
@@ -1358,6 +1543,9 @@ class World {
     ['dead', 4],
     ['lichen', 2.5],
     ['moss', 2.5],
+    ['clay', 2.5],
+    ['seep', 2.5],
+    ['silty', 2.5],
   ];
   save() {
     const b = (a) => {
@@ -1407,12 +1595,13 @@ class World {
       e: two(this.elev),
       d: two(Float64Array.from(det)),
       h: this.hopper,
-      w: q(this.pool, 1),
+      w: q(this.pool, 1), // for older versions of the game, which hold no more than 255
+      wd: two(this.pool.map((v) => v / 100)),
       seed: this.seed,
       week: this.week,
       goal: GOALS[this.goal]?.id ?? 'done',
       best: this.best,
-      r: [this.rained, this.showers],
+      r: [this.rained, this.showers, this.table, this.surge, this.steady],
       a: SPECIES.filter((s, k) => this.awake[k]).map((s) => s.id),
       green: this.green,
       f: World.F.map(([k, m]) => q(this[k], m)),
@@ -1471,6 +1660,7 @@ class World {
       w.average();
       u(d.w, w.pool, 1);
     }
+    if (d.wd) w.pool.set(two(d.wd).map((v) => v * 100));
     if (d.b) u(d.b, w.wall, 1);
     // Planets saved before plants had their own places: everyone shuffles into one
     if (d.s)
@@ -1482,6 +1672,9 @@ class World {
     // Goals are saved by name. Before version 4 they were numbered, in another order, and it had rained from the first week.
     if (d.v >= 4) {
       [w.rained, w.showers] = d.r;
+      w.table = d.r[2] ?? Math.min(1, w.showers * 0.04); // planets from before the river have had their rain already
+      w.surge = d.r[3] ?? 0;
+      w.steady = d.r[4] ?? 0;
       Object.assign(w.best, d.best);
     } else w.rained = w.showers = 1;
     const at = d.v >= 4 ? GOALS.findIndex((g) => g.id === d.goal) : -1,
@@ -1504,4 +1697,4 @@ class World {
 }
 // The parts of a week, in order
 const WEEK = ['begin', 'flow', 'erode', 'climate', 'grow', 'tally'];
-if (typeof module !== 'undefined') module.exports = { World, WEEK, ROOM, W, H, N, YEAR, FINE, FW, FH, FN, CELL };
+if (typeof module !== 'undefined') module.exports = { World, texture, POOL, WEEK, ROOM, W, H, N, YEAR, FINE, FW, FH, FN, CELL };

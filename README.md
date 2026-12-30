@@ -38,3 +38,10 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `guide.js` holds nine lessons, each with its words for keys and touch, what glows, and when it is done. Edit `LESSONS` to change them and `ARRIVES` for when each part of the screen appears.
 - It starts by itself on a player's first empty planet, resumes after a reload (`notes.lesson`), and can be replayed from the menu. `prefs.guided` means it was finished or skipped.
 - `nudges()` in `main.js` gives the few later tips: a reminder after three years on one goal, and what to do when a kind you planted has died out.
+
+## Water
+- `World.swash` moves water between tiles with momentum. `flow` runs it each week with wear, springs, soaking and drying. The page also runs it between weeks (`runWater`), without wear, so dug channels fill as you watch.
+- The river: `river()` finds the bed. Showers add to `surge` (this flood) and `table` (the water table). Springs feed the bed as the table fills, and `WEIR` is how high it stands. `steady` counts the weeks it has run.
+- Soil type: `clay` and `silty` are % of the fine earth and sand is the rest. `texture` gives the soil triangle name. `weather` moves ground toward loam, and `gives.loosen` is how well roots break up clay.
+- `clay` builds up under standing water, faster with organic matter, and lets less through. Digging removes it. `seep` is damp spreading into the banks.
+- `Ground.pools` works out the surface, `ripple` eases it into place, `current` paints the flow, and `beyond` carries the river outside the plot.
