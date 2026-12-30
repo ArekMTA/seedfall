@@ -11,7 +11,7 @@ const rampLUT = (cols) => {
   return out;
 };
 const FIT_RAMP = ['#7c2350', '#c4697a', '#ecc794', '#a5c65b', '#2c7d3a'];
-const LAYERS = [MIX, ...FACTORS, TEXTURE, BREW, MOSS, GROUNDWATER, HEIGHT, GRIP];
+const LAYERS = [MIX, ...FACTORS, TEXTURE, BREW, MOSS, BANK, GROUNDWATER, HEIGHT, GRIP];
 const LUT = Object.fromEntries([...LAYERS.map((l) => [l.id, rampLUT(l.ramp)]), ['fit', rampLUT(FIT_RAMP)]]);
 const RGB = [0, 0, 0],
   blendRGB = (a, b, t) => {

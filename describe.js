@@ -296,6 +296,37 @@ function waiting(world, k) {
   }
   return { tiles, met: list.filter((n) => n.met), short: list.filter((n) => !n.met).sort((a, b) => a.tiles - b.tiles) };
 }
+// How a plant multiplies, in a sentence or two
+function spreading(s) {
+  const { way, far, keep, guard, bold } = s.seed,
+    m = far * T_,
+    out = [
+      way === 'wind'
+        ? far > 20
+          ? `Sheds clouds of tiny seeds that ride the wind east for up to ${m} m. Almost all are lost.`
+          : `Its light seeds blow up to ${m} m, mostly east.`
+        : way === 'water'
+          ? `The river carries its ${s.id === 'fanpalm' ? 'fruit' : 'pods'} up to ${m} m along the banks. Away from water they fall close by.`
+          : way === 'creep'
+            ? 'Creeps outwards by itself, a step at a time.'
+            : 'Drops its seeds close by.',
+    ];
+  if (keep) out.push(`They can sleep in the soil for ${Math.round(keep / 48)} years, until conditions suit them.`);
+  if (guard) out.push(`Holds back most other seedlings within ${guard[1] * T_} m.`);
+  if (bold) out.push('Its seedlings also come up beside plants that hold others back.');
+  return out.join(' ');
+}
+const T_ = 2; // metres to a tile
+const GATHER = {
+  name: 'Gather seeds',
+  note: 'Golden seeds float over plants that are ripe. Look at one and use this to put them in your vault.',
+  does: [
+    'Only full-size plants set seed. Stunted ones never do',
+    'Ripe seeds hang for a few months, then the plant spreads them itself',
+    'What you gather is not spread, so leave some if you want a patch to grow',
+  ],
+  care: 'If a kind dies out and you have none left, the ship slowly grows you a few more.',
+};
 const WALL = {
   name: 'Build a stone wall',
   note: 'Patch and Field lay a line across your view. Stone is everywhere, so walls are free.',
@@ -307,7 +338,7 @@ const WALL = {
   ],
   care: 'Nothing grows on the wall itself, and building over plants removes them. It is no help to plants on its west side. Use Remove to take it down.',
 };
-if (typeof module !== 'undefined') module.exports = { suitedTo, changes, effects, checkup, waiting, EFFECTS };
+if (typeof module !== 'undefined') module.exports = { spreading, suitedTo, changes, effects, checkup, waiting, EFFECTS };
 
 /* The terraforming tools, described the same way as seeds. */
 const TERRA = {

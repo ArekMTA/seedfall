@@ -233,6 +233,9 @@ class Sound {
       P(m, 0, 0.07);
       P(m + 12, 0.07, 0.035);
       this.hit(500, 0.7, 0.1, 0.08);
+    } else if (name === 'gather') {
+      [69, 74, 78].forEach((m, i) => P(m, i * 0.06, 0.045, 1.2));
+      this.hit(2600, 0.8, 0.05, 0.05);
     } else if (name === 'no') {
       P(50, 0, 0.07, 0.5);
     } else if (name === 'pick') P(74 + x, 0, 0.035, 0.7);

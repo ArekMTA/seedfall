@@ -1835,3 +1835,54 @@ body[data-lesson='4'] #vault:has(.seed[data-k='0'][aria-pressed='true']) [data-d
   text-align: center;
   margin: 0;
 }
+
+/* How many seeds are left: on the plant button, and in the corner of each seed's picture */
+#tools b,
+.seed q {
+  position: absolute;
+  z-index: 1;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  font:
+    400 13px/21px 'Averia Sans Libre',
+    sans-serif;
+  text-align: center;
+  text-shadow: none;
+  background: var(--paper);
+  color: var(--ink);
+  quotes: none;
+}
+#tools b {
+  top: 32px;
+  right: -1px;
+}
+.seed q {
+  top: 7px;
+  left: 7px;
+}
+.seed q::before {
+  content: '\00d7';
+}
+.seed q::after {
+  content: none;
+}
+#tools b.gone,
+.seed q.gone {
+  background: var(--rose);
+}
+.how {
+  margin: 0 0 14px;
+}
+.facts {
+  gap: 16px;
+}
+@media (max-width: 480px) {
+  body.touch #tools button {
+    width: min(50px, (100vw - 38px) / 8) !important;
+  }
+  body.touch #tools .face {
+    width: min(44px, (100vw - 46px) / 8) !important;
+    height: min(44px, (100vw - 46px) / 8) !important;
+  }
+}

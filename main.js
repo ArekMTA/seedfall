@@ -151,7 +151,7 @@
     // Interface
     $('#tools').innerHTML = TOOLS.map(
       ([t, n, p], i) =>
-        `<button data-t="${t}" aria-label="${n}"><kbd>${i + 1}</kbd><span class="face">${p ? I(p) : ''}</span><span>${n}</span></button>`,
+        `<button data-t="${t}" aria-label="${n}"><kbd>${i + 1}</kbd>${i ? '' : '<b></b>'}<span class="face">${p ? I(p) : ''}</span><span>${n}</span></button>`,
     ).join('');
     $('#acts').innerHTML = ACTS.map(([t, n, k]) => `<button data-do="${t}"><span>${n}</span><kbd>${k}</kbd></button>`).join('');
     $('#speeds').innerHTML = SPEEDS.map(([v, n, p]) => `<button data-v="${v}" aria-label="${n}">${I(p)}</button>`).join('');
@@ -167,7 +167,7 @@
       b.className = 'seed';
       b.dataset.k = k;
       b.append(photo(k));
-      b.insertAdjacentHTML('beforeend', `<b hidden></b><span>${s.name}</span><u hidden><i></i></u><em></em>`);
+      b.insertAdjacentHTML('beforeend', `<b hidden></b><q></q><span>${s.name}</span><u hidden><i></i></u><em></em>`);
       return b;
     });
     // How many of each plant are growing now, whoever sowed them
@@ -256,7 +256,7 @@
     function card(on, linger) {
       const e = $('#card'),
         S = SPECIES[seed],
-        X1 = tool === 'wall' ? WALL : TERRA[tool];
+        X1 = tool === 'wall' ? WALL : tool === 'gather' ? GATHER : TERRA[tool];
       clearTimeout(card.t);
       e.hidden = !on;
       $('#goal').style.display = on && innerHeight < 700 ? 'none' : '';
@@ -325,6 +325,14 @@
       $('#acts [data-do=vault]').toggleAttribute('data-new', fresh > 0);
       $('#acts [data-do=scan]').setAttribute('aria-pressed', layer !== 'land');
       $('#tools [data-t=plant]').lastChild.textContent = SPECIES[seed].name;
+      stock();
+    }
+    // Seeds left of the kind in hand, on its button
+    function stock() {
+      const b = $('#tools [data-t=plant] b'),
+        n = world.seeds[seed];
+      b.textContent = n;
+      b.classList.toggle('gone', !n);
     }
     function legend() {
       const e = $('#legend');
@@ -372,10 +380,35 @@
           chips.push(['', g.word]);
           if (g.held) chips.push(['poor', g.held]);
           else short(o - 1);
+        } else if (!world.seeds[seed]) {
+          t = `No ${S.name} seeds left`;
+          chips.push(['poor', 'Gather more from ripe plants']);
         } else {
-          t = `${S.name}: ${checkup(world, seed, i).word.toLowerCase()}`;
+          t = world.waits(seed, i)
+            ? `${S.name}: would wait in the soil here`
+            : `${S.name}: ${checkup(world, seed, i).word.toLowerCase()}`;
+          if (size && world.seeds[seed] <= aim.spots.length) chips.push(['poor', `Your last ${world.seeds[seed]} seeds`]);
+          if (world.hush(seed, i) > 0.3) chips.push(['poor', 'Slowed by the plants around it']);
           short(seed);
         }
+      } else if (tool === 'gather') {
+        const p = sower.nearest(world, aim.x, aim.z),
+          within = aim.ripe.filter((e) => e.on);
+        if (got && performance.now() - got.at < 2600) {
+          t = got.text;
+          chips.push(...got.chips);
+        } else if (within.length > 1) t = `${within.length} plants with ripe seeds`;
+        else if (within.length || (p.i >= 0 && p.d < 1.6)) {
+          const { l, i: j } = within[0] || p,
+            k = world.sp[l][j] - 1,
+            g = world.stature(l, j);
+          t = SPECIES[k].name;
+          if (world.seeds[k] >= SPECIES[k].seed.most) chips.push(['', 'You have all you can carry']);
+          else if (g.ripe) chips.push(['ok', 'Seeds are ripe']);
+          else if (world.mature(l, j)) chips.push(['', `Seeds ripen in about ${g.weeks} week${g.weeks > 1 ? 's' : ''}`]);
+          else chips.push(['', `${g.word}, too small to set seed`]);
+          chips.push(['', `${world.seeds[k]} in the vault`]);
+        } else t = aim.ripe.length ? 'Golden seeds mark what is ripe' : 'Nothing ripe near here';
       } else if (tool === 'clear') {
         t = here.length ? here.join(', ') : 'Nothing growing here';
         if (here.length) {
@@ -410,6 +443,9 @@
           chips.push(['', t[0].toUpperCase() + t.slice(1)]);
         }
       }
+      const asleep = tool === 'plant' || tool === 'gather' ? [0, 1, 2].filter((l) => world.dorm[l][i]) : [];
+      if (asleep.length)
+        chips.push(['', `${asleep.map((l) => SPECIES[world.dorm[l][i] - 1].name).join(' and ')} asleep in the soil`]);
       if (world.pool[i] > POOL) chips.unshift(['ok', `Water ${(world.pool[i] / DEEP).toFixed(1)} m deep`]);
       else if (tool === 'plant' && world.gravel[i] > 0.5 && !world.wall[i])
         chips.unshift(['poor', 'Riverbed, floods in the rain']);
@@ -433,13 +469,13 @@
       const n = living()[seed],
         planted = notes.planted[s.id] || 0,
         cell = (a, b) => `<div><b>${a}</b><span>${b}</span></div>`,
-        top = `<h2>${s.name}</h2><p class="fine">${STAGES[s.stage]}</p><div class="facts">${cell(share(seed), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div>`,
+        top = `<h2>${s.name}</h2><p class="fine">${STAGES[s.stage]}</p><div class="facts">${cell(world.seeds[seed], 'seeds left')}${cell(share(seed), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div>`,
         best = `<div class="chips">${effects(s)
           .slice()
           .sort((a, b) => b.level - a.level)
           .slice(0, 3)
           .map((e) => `<span>${e.name}</span>`)
-          .join('')}</div>`;
+          .join('')}</div><p class="how">${spreading(s)}</p>`;
       if (!world.awake[seed]) {
         $('#seed').innerHTML = top + asleep(seed, best);
         $('#seed').scrollTop = 0;
@@ -453,7 +489,11 @@
           `<ul class="lacks">${list.map((n, j) => `<li class="${n.state}"><b>${n.wrong}</b> ${full ? `<span>${amount(n, n.v)}, wants ${amount(n, n.aim)} or ${n.side === 'low' ? 'more' : 'less'}</span>` : `<p>${n.fix}</p>${n.helps && !j ? `<button data-sort="${n.helps}">Show plants that help</button>` : ''}`}</li>`).join('')}</ul>`;
       $('#seed').innerHTML =
         top +
-        `<p class="note">${s.note}</p>${best}<p class="verdict ${c.state}">${world.wall[i] ? 'A wall stands here' : c.word}</p>` +
+        `<p class="note">${s.note}</p>${best}` +
+        (world.seeds[seed]
+          ? ''
+          : `<p class="verdict poor">None left</p><p>Gather more when grown plants ripen.${n ? '' : ' As none are growing, the ship is slowly raising a few for you.'}</p>`) +
+        `<p class="verdict ${c.state}">${world.wall[i] ? 'A wall stands here' : world.waits(seed, i) ? 'Would wait in the soil here' : c.word}</p>` +
         (c.missing.length ? lacks(c.missing.slice(0, 2)) : '') +
         `<details><summary>More about this plant</summary>${c.missing.length ? `<h4>What is wrong here</h4>${lacks(c.missing, true)}` : ''}<h4>What it does for the land</h4>${gives(s)}<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p><h4>The soil here</h4>${triangle(world, i)}${mixBar(world, i)}<h4>Every condition</h4>` +
         Object.entries({ ...s.needs, ...s.young })
@@ -535,7 +575,10 @@
                 n.hidden = !had;
                 n.textContent = alive[k];
                 n.classList.toggle('gone', !alive[k]);
-                b.title = `${awake ? c.word : 'Still asleep'}. ${had ? `${alive[k]} growing now` : 'Not planted yet'}`;
+                const q = b.querySelector('q');
+                q.textContent = world.seeds[k];
+                q.classList.toggle('gone', !world.seeds[k]);
+                b.title = `${awake ? c.word : 'Still asleep'}. ${world.seeds[k]} seeds left. ${had ? `${alive[k]} growing now` : 'Not planted yet'}`;
                 return b;
               }),
             );
@@ -759,6 +802,19 @@
       else if (world.week - nudge.week > YEAR * 3) {
         nudge.week = world.week;
         hint(); // three years on one goal: show how to reach it again
+      }
+      // The first ripe seeds nearby
+      if (!notes.seen.ripe && !notes.seen.gather && tool !== 'gather') {
+        const e = sower.ripe(world, 0, me.x, me.z)[0];
+        if (e) {
+          notes.seen.ripe = 1;
+          toast(
+            `Your ${SPECIES[world.sp[e.l][e.i] - 1].name} has ripe seeds`,
+            `${touch ? 'Choose Gather' : 'Press 8 to gather'}, then look for the golden markers. Whatever you leave, the plant spreads itself`,
+            8000,
+          );
+          return;
+        }
       }
       if (notes.seen.lost) return;
       const alive = living(),
@@ -1282,7 +1338,7 @@
       if (/^(Arrow|Space|Tab)/.test(k)) e.preventDefault();
       keys.add(k);
       if (e.repeat) return;
-      if (/^Digit[1-7]$/.test(k)) setTool(TOOLS[k[5] - 1][0]);
+      if (/^Digit[1-8]$/.test(k)) setTool(TOOLS[k[5] - 1][0]);
       else if (k === 'Space') jump();
       else if (guide.on && k === 'Enter') guide.next();
       else if (guide.on && k === 'KeyK') guide.end();
@@ -1466,6 +1522,37 @@
     rings.frustumCulled = false;
     rings.renderOrder = 4;
     out.add(rings);
+    // Golden seeds floating over whatever is ripe, seen through leaves. Those you would gather are larger.
+    const marks = new THREE.Points(
+      new THREE.BufferGeometry(),
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        uniforms: { uPx: Life.px, uTime: U.uTime },
+        vertexShader:
+          'attribute float on;varying float v;uniform float uPx,uTime;void main(){v=on;vec4 m=modelViewMatrix*vec4(position+vec3(0.,sin(uTime*1.3+position.x)*.05,0.),1.);gl_Position=projectionMatrix*m;gl_PointSize=clamp(uPx/-m.z*(.26+on*.12),9.+on*5.,60.);}',
+        fragmentShader:
+          'varying float v;void main(){vec2 p=gl_PointCoord*2.-1.;p.x*=1.45+p.y*.45;float r=length(p),e=fwidth(r);float a=1.-smoothstep(.95-e,.95,r);if(a<.02)discard;vec3 c=mix(vec3(.93,.55,.10),vec3(1.,.74,.18),v);c=mix(c,vec3(.22,.12,.05),smoothstep(.74-e,.78,r));gl_FragColor=vec4(c,a*(.72+.28*v));}',
+      }),
+    );
+    marks.frustumCulled = marks.visible = false;
+    marks.renderOrder = 7;
+    marks.show = (list) => {
+      const g = marks.geometry,
+        at = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), s));
+      at(
+        'position',
+        list.flatMap((e) => [e.x, e.y, e.z]),
+        3,
+      );
+      at(
+        'on',
+        list.map((e) => +e.on),
+        1,
+      );
+    };
+    out.add(marks);
     function encircle(list) {
       let n = 0;
       for (const [x, z, r, c] of list) {
@@ -1549,19 +1636,20 @@
           encircle([]);
           ring.z = 0;
         }
+        marks.visible = tool === 'gather' && !quiet;
         return;
       }
       const key =
           `${tx},${ty},${tool},${seed},${size}` +
           (tool === 'wall' ? `,${Math.abs(Math.sin(me.yaw)) > Math.abs(Math.cos(me.yaw))},${spot()}` : ''),
         shaping = tool in TERRA;
-      const exact = tool === 'plant' || tool === 'clear',
+      const exact = tool === 'plant' || tool === 'clear' || tool === 'gather',
         i0 = ty * W + tx;
       if (!aim || aim.key !== key || aim.week !== world.week || (exact && Math.hypot(aim.x - x, aim.z - z) > 0.03)) {
         aim = { key, i: i0, tx, ty, week: world.week, tiles: [], spots: [], x, z };
         if (!shaping) ring0();
         if (tool === 'plant') {
-          aim.spots = sower.spots(world, seed, size, x, z);
+          aim.spots = sower.spots(world, seed, size, x, z).slice(0, world.seeds[seed]); // no more than you have
           if (!size && !world.wall[i0])
             aim.i =
               aim.spots[0]?.i ??
@@ -1573,6 +1661,26 @@
             const c = at1.length ? [0, 1, 2].map((n) => at1.reduce((a, s) => a + s[3][n], 0) / at1.length) : [255, 140, 125];
             ground.uni.uRingCol.value.setRGB((c[0] / 255) ** 2, (c[1] / 255) ** 2, (c[2] / 255) ** 2);
           }
+        } else if (tool === 'gather') {
+          aim.ripe = sower.ripe(world, size, x, z);
+          ground.uni.uRingCol.value.setRGB(1, 0.7, 0.25);
+          encircle([]);
+          // One at a time: the plant whose marker is nearest to where you look
+          for (const e of aim.ripe) e.y = ground.at(e.x, e.z) + [0.55, 1.35, 2.3][e.l];
+          if (!size) {
+            let best = null,
+              most = 0.985;
+            cam.getWorldDirection(dirV);
+            for (const e of aim.ripe) {
+              const d = rp.set(e.x, e.y, e.z).sub(cam.position).normalize().dot(dirV);
+              if (d > most) {
+                most = d;
+                best = e;
+              }
+            }
+            if (best) best.on = true;
+          }
+          marks.show(aim.ripe);
         } else if (tool === 'clear') {
           aim.tiles = sower.pickings(world, size, x, z, i0);
           if (!size && aim.tiles.length) aim.i = aim.tiles[0];
@@ -1593,8 +1701,9 @@
           tool === 'clear' ? [255, 140, 125] : [240, 222, 200],
         );
       }
+      marks.visible = tool === 'gather';
       rings.visible = tool !== 'plant' || performance.now() - sownAt > 1600;
-      const patch = tool === 'plant' && size > 0;
+      const patch = (tool === 'plant' || tool === 'gather') && size > 0;
       // It dims for a moment after sowing, so you can see what you planted
       ground.uni.uDisc.value = patch ? 0.35 + 0.65 * smooth(500, 1800, performance.now() - sownAt) : 0;
       if (patch) ring.set(x, z, SPAN[size]);
@@ -1629,6 +1738,7 @@
       if (aim) flatTo = ground.at(aim.x, aim.z);
       plantedAt = '';
       sown = null;
+      work.asked = false;
       card.t && !$('#card').hidden && innerWidth <= 860 && card(false);
     }
     function work(now, dt) {
@@ -1749,6 +1859,7 @@
         return;
       }
       if (tool === 'plant') return sow();
+      if (tool === 'gather') return reap(now);
       const at = aim.tx + ',' + aim.ty;
       if (at === plantedAt) return;
       plantedAt = at;
@@ -1782,16 +1893,67 @@
       if (n) {
         hand.kick = 1;
         sound.note(tool);
+        stock();
         plants.all(world, ground, me, quality);
         dirty = true;
         aim.week = -1;
       }
+    }
+    // Ripe seeds hop from the plants into your hand
+    let got = null; // what the label says for a moment afterwards
+    function reap(now) {
+      const by = {};
+      let hops = 0,
+        full = '';
+      for (const { l, i, on } of aim.ripe) {
+        if (!on) continue;
+        const k = world.sp[l][i] - 1,
+          n = world.gather(l, i);
+        if (!n) {
+          full = SPECIES[k].name;
+          continue;
+        }
+        by[k] = (by[k] || 0) + n;
+        const x = toX(world.px(l, i)),
+          z = toZ(world.py(l, i));
+        for (let q = 0; q < 3 && hops < 14; q++, hops++)
+          fx.clods.push({
+            a: new THREE.Vector3(x + rnd(0.3), ground.at(x, z) + [0.25, 0.7, 1.6][l] + rnd(0.15), z + rnd(0.3)),
+            b: null,
+            t: -Math.random() * 0.25,
+            s: 0.45,
+            c: col('#c99a55'),
+          });
+      }
+      const ks = Object.keys(by);
+      if (ks.length) {
+        got = {
+          at: now,
+          text: ks
+            .slice(0, 3)
+            .map((k) => `${by[k]} ${SPECIES[k].name}`)
+            .join(', '),
+          chips: ks.length > 1 ? [['ok', 'Into the vault']] : [['ok', `${world.seeds[ks[0]]} in the vault`]],
+        };
+        hand.kick = 0.3;
+        sound.note('gather');
+        aim.week = -1;
+        stock();
+        notes.seen.gather = 1;
+      } else if (full) tell(`Your ${full} drawer is full`, now);
+      else if (!work.asked) sound.note('no');
+      work.asked = true;
     }
     // One quiet toss: a few seeds arc out, land without fuss, and the plants come up from the middle outwards
     function sow() {
       const l = SPECIES[seed].layer,
         first = !sown;
       if (sown && Math.hypot(aim.x - sown.x, aim.z - sown.z) < (size ? SPAN[size] * 0.8 : GAP[l])) return;
+      if (!world.seeds[seed]) {
+        if (first) sound.note('no');
+        tell(`No ${SPECIES[seed].name} seeds left. Gather more from ripe plants`, performance.now());
+        return;
+      }
       sown = { x: aim.x, z: aim.z };
       const done = aim.spots.filter((s) => world.plant(seed, s.i, s.x, s.y)),
         ahead = cam.getWorldDirection(new THREE.Vector3()),
@@ -1800,7 +1962,7 @@
       let m = 0;
       done.forEach((s) => {
         const wait = 0.05 + Math.hypot(toX(s.x) - aim.x, toZ(s.y) - aim.z) * 0.06 + Math.random() * 0.12;
-        plants.sow(l, s.i, wait + 0.42);
+        if (world.sp[l][s.i]) plants.sow(l, s.i, wait + 0.42);
         if (seen(s) && m++ % some === 0)
           fx.seeds.push({
             a: hand.muzzle(new THREE.Vector3()),
@@ -1812,6 +1974,17 @@
       if (done.length) {
         notes.planted[SPECIES[seed].id] = (notes.planted[SPECIES[seed].id] || 0) + done.length;
         hand.kick = 0.45;
+        stock();
+        if (!notes.seen.sleeper && done.some((s) => !world.sp[l][s.i])) {
+          notes.seen.sleeper = 1;
+          toast(
+            'These seeds will wait',
+            `${SPECIES[seed].name} sleeps in the soil until the ground is kind enough, even for years`,
+            6500,
+          );
+        }
+        if (!world.seeds[seed])
+          toast(`That was your last ${SPECIES[seed].name} seed`, 'Grown plants ripen more. Gather them with the last tool');
         sound.note('plant');
         sower.pattern = null;
         sownAt = performance.now();
@@ -2039,6 +2212,42 @@
         toast('Plants come up with the earth', 'They go into your hopper as organic matter. Pour it where the soil is poor');
       }
     }
+    // Seeds leaving on the wind: a little fluff from the plants nearby, never a blizzard
+    const FLUFF = { cottonwood: 9, kapok: 13, willow: 4, cattail: 1.6 };
+    function drift() {
+      let n = 0;
+      const L = 1.25 - U.uNight.value * 0.95,
+        list = world.aloft.splice(0);
+      for (let e = 0; e < list.length && n < 12; e += 2) {
+        const k = list[e],
+          i = list[e + 1],
+          h = FLUFF[SPECIES[k].id],
+          l = SPECIES[k].layer;
+        if (!h || screen !== 'play') continue;
+        const x = toX(world.px(l, i)),
+          z = toZ(world.py(l, i));
+        if (Math.hypot(x - me.x, z - me.z) > 48) continue;
+        const y = ground.at(x, z) + h * (0.3 + 0.7 * world.size[l][i]);
+        for (let q = 0; q < 4; q++, n++)
+          fx.puff({
+            x: x + rnd(h * 0.3),
+            y: y + rnd(h * 0.2),
+            z: z + rnd(h * 0.3),
+            vx: 0.5 + life.wind * 0.12 + rnd(0.25),
+            vy: 0.12 + rnd(0.2),
+            vz: rnd(0.3),
+            g: 0.05,
+            drag: 0.02,
+            life: 7 + Math.random() * 5,
+            z0: 0.07,
+            z1: 0.09,
+            r: L,
+            gg: 0.97 * L,
+            b: 0.9 * L,
+            a: 0.8,
+          });
+      }
+    }
     // Something old in the ground: it lifts out, turns in the light, and comes to hand
     const items = [];
     function unearthed() {
@@ -2188,6 +2397,7 @@
         plants.all(world, ground, me, quality);
       }
       if (world.dug?.length) unearthed();
+      if (world.aloft.length) drift();
       showItems(dt);
       if (relief) world.touch(0, 0, W - 1, H - 1);
       if (world.touched) {

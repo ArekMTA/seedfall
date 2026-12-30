@@ -27,6 +27,11 @@ const TOOLS = [
     'Water',
     '<path d="M12 3.500c3.500 4.500 5.500 7.300 5.500 10a5.500 5.500 0 0 1-11 0c0-2.700 2-5.500 5.500-10zM9.300 14a2.800 2.800 0 0 0 2.500 2.700"/>',
   ],
+  [
+    'gather',
+    'Gather',
+    '<path d="M4 12.500h16c0 4.500-3.500 7.500-8 7.500s-8-3-8-7.500zM12 10V7.500M8.500 9.500L7 7M15.500 9.500L17 7M12 4v.01M6 4.500v.01M18 4.500v.01"/>',
+  ],
 ];
 const ACTS = [
   ['vault', 'Seeds', 'Q'],
@@ -116,19 +121,20 @@ const TONES = {
   wall: '#d8c6b8',
   clear: '#ff8f86',
   water: '#7fd2f0',
+  gather: '#ffd98a',
 };
 const HELP = {
   touch: [
     ['Left thumb', 'Walk. Push to the edge to run'],
     ['Right thumb', 'Look around'],
-    ['Use', 'Plant, or hold to dig and pour. Slide it to aim'],
+    ['Use', 'Plant, gather, or hold to dig and pour. Slide it to aim'],
     ['Round map', 'Open the map and its layers'],
     ['Season dial', 'Open your field notes'],
   ],
   keys: [
     ['W A S D', 'Walk. Shift to run, Space to jump'],
     ['Mouse', 'Look. Click to use. The wheel changes seed, or the size of other tools'],
-    ['1 to 7', 'Tools'],
+    ['1 to 8', 'Tools. 8 gathers ripe seeds'],
     ['Q', 'Seed vault. A dot means a seed has just woken'],
     ['G', 'Take the seed of the plant you point at'],
     ['X', 'Swap back to the last seed'],

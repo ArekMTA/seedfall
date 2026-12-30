@@ -161,6 +161,11 @@ class Effects {
       const { a, t, s, c } = clods[i],
         b = clods[i].b || hopper,
         z = s * (clods[i].b ? 0.25 + t * 0.75 : 1 - t * 0.85);
+      if (t < 0) {
+        m4.makeScale(0, 0, 0);
+        mesh.setMatrixAt(i, m4);
+        continue;
+      }
       m4.makeRotationY(i + t * 5)
         .scale(v.set(z, z, z))
         .setPosition(mix(a.x, b.x, t), mix(a.y, b.y, t) + Math.sin(t * Math.PI) * 0.5, mix(a.z, b.z, t));

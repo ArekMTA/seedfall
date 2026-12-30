@@ -232,6 +232,64 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     assert.equal(p.sp[0][50 * W + 50], 0);
   }
 
+  // Seeds: every kind can spread by itself, a few hold others back, hard seeds wait, and what you gather isn't spread
+  {
+    const spreads = SPECIES.map((s, k) => {
+      const p = new World(seed, true),
+        c = 32 * W + 40;
+      p.awake.fill(1);
+      p.fit = () => 1;
+      let most = 0;
+      for (let t = 0; t < 8 * YEAR; t++) {
+        for (let b = -1; b < 2; b++)
+          for (let a = -1; a < 2; a++) {
+            const i = c + b * 5 * W + a * 5;
+            p.sp[s.layer][i] = k + 1;
+            p.size[s.layer][i] = p.hp[s.layer][i] = 1;
+            p.age[s.layer][i] = 9;
+          }
+        p.week++;
+        p.grow();
+        most = Math.max(most, p.sp[s.layer].filter((v) => v === k + 1).length - 9);
+      }
+      assert(most > 0, s.id + ' should spread by itself');
+      return s.id + ' ' + most;
+    });
+    console.log('   young after 8 years from 9 plants in perfect ground:', spreads.join(', '));
+    const p = new World(seed, true),
+      i = 20 * W + 20,
+      lupine = idx('lupine');
+    p.awake.fill(1);
+    const had = p.seeds[lupine];
+    p.fit = () => 0;
+    assert(p.plant(lupine, i) && !p.sp[0][i] && p.dorm[0][i] === lupine + 1, 'lupine waits in bad ground');
+    assert.equal(p.seeds[lupine], had - 1);
+    const q = World.load(JSON.parse(JSON.stringify(p.save())));
+    assert(q.dorm[0][i] === lupine + 1 && q.seeds[lupine] === had - 1, 'and is saved');
+    for (let t = 0; t < 4 * YEAR; t++) (p.week++, p.grow());
+    assert(p.dorm[0][i] && !p.sp[0][i]);
+    p.fit = () => 1;
+    for (let t = 0; t < 2 * YEAR && !p.sp[0][i]; t++) (p.week++, p.grow());
+    assert.equal(p.sp[0][i], lupine + 1, 'until the ground suits it');
+    p.size[0][i] = 1;
+    p.ripe[0][i] = 1.1;
+    const n = p.gather(0, i);
+    assert(n >= 4 && p.seeds[lupine] === had - 1 + n && !p.gather(0, i), 'a crop is gathered once');
+    p.place(idx('fig'), i);
+    p.size[2][i] = 1;
+    p.light();
+    assert(p.hush(lupine, i + 2) > 0.5 && !p.hush(idx('fern'), i + 2) && !p.hush(lupine, i + 6), 'figs hold back most seedlings');
+    p.seeds[lupine] = 0;
+    assert.equal(p.plant(lupine, i + 9), false, 'no seeds, no planting');
+    const e = new World(seed, true);
+    e.seeds.fill(0);
+    for (let t = 0; t < YEAR; t++) (e.week++, e.grow());
+    assert(
+      e.seeds.every((v) => v > 0),
+      'you can never run out for good',
+    );
+  }
+
   // Growth is slow and only goes one way. Shade and poor ground leave a tree small.
   {
     const p = new World(seed, true),
@@ -483,6 +541,13 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     start = w.awake.reduce((a, b) => a + b, 0);
   const ever = new Set();
   for (let t = 0; t < 60 * YEAR; t++) {
+    // Gathers a dozen ripe plants nearby, then sows
+    if (t % 6 === 0)
+      for (let n = 0, got = 0; n < 160 && got < 12; n++) {
+        const x = Math.round(at[0] + (w.rand() * 2 - 1) * (6 + (t / YEAR) * 0.5)),
+          y = Math.round(at[1] + (w.rand() * 2 - 1) * (6 + (t / YEAR) * 0.5));
+        if (x >= 0 && y >= 0 && x < W && y < H) for (const l of [0, 1, 2]) if (w.gather(l, y * W + x)) got++;
+      }
     if (t % 6 === 0)
       for (let n = 0; n < 25; n++) {
         const R = 6 + (t / YEAR) * 0.5,
@@ -498,6 +563,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
           const q = w.fit(k, i);
           if (
             q > 0.5 &&
+            w.seeds[k] &&
             w.room(k, i) &&
             (now = s.stage * 0.5 + q + w.rand() * 1.3 + (GOALS[w.goal] && GOALS[w.goal].text.includes(s.id) ? 1.5 : 0)) > score
           ) {
@@ -529,6 +595,15 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       .join(' ') || 'none',
   );
   console.log('   goals reached (year):', JSON.stringify(reached), 'cover', fmt(w.stats.cover));
+  console.log('   seeds left', SPECIES.map((s, k) => s.id + ' ' + w.seeds[k]).join(', '));
+  console.log(
+    '   growing',
+    SPECIES.map((s, k) => s.id + ' ' + w.sp[s.layer].filter((v) => v === k + 1).length).join(', '),
+    '| asleep in the soil',
+    SPECIES.map((s, k) => [s.id, w.dorm[s.layer].filter((v) => v === k + 1).length])
+      .filter((e) => e[1])
+      .join(' '),
+  );
   console.log('   awake at landing', start, '| woke (year)', JSON.stringify(woke));
   assert(w.awake.every(Boolean), 'every seed should wake in time');
   console.log(

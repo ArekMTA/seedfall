@@ -52,3 +52,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `greenhouse.html?p=mesquite.0,mesquite.1` shows forms side by side.
 - Wind: never multiply `uTime` by something that changes, or the sway speeds up the longer the game is open.
 - Growth (`grow` in `sim.js`): size never goes down. Pace is set by `PACE`, the final size by how well a plant has done over about two years (`vigour`), and trees lose light to taller neighbours (`sun`).
+
+## Seeds
+- `SEEDING` in `species.js` says how each kind multiplies: seeds at the start, crop, how it travels, how long it sleeps in the soil and whether it holds others back.
+- In `sim.js`, `grow` ripens crops, `scatter` and `settle` send seeds out, `sprout` wakes the ones in the soil and `gather` puts a crop in your vault. `reserve` stops you running out for good.

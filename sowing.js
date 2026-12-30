@@ -90,6 +90,25 @@ class Sower {
     }
     return o;
   }
+  // Plants with ripe seeds: { l, i, x, z, on: within reach of the ring }. The rest are listed so you can find them.
+  ripe(world, size, x, z, around = 26) {
+    const o = [],
+      R = SPAN[size],
+      tx = toTX(x) | 0,
+      ty = toTY(z) | 0,
+      r = Math.ceil(around / T);
+    for (let b = Math.max(0, ty - r); b <= Math.min(H - 1, ty + r); b++)
+      for (let a = Math.max(0, tx - r); a <= Math.min(W - 1, tx + r); a++) {
+        const i = b * W + a;
+        for (let l = 0; l < 3; l++) {
+          if (world.ripe[l][i] < 1) continue;
+          const px = toX(world.px(l, i)),
+            pz = toZ(world.py(l, i));
+          o.push({ l, i, x: px, z: pz, on: Math.hypot(px - x, pz - z) < R });
+        }
+      }
+    return o;
+  }
   // What the remove tool would take: the plant you point at, or everything within reach of the ring
   pickings(world, size, x, z, i) {
     const R = SPAN[size],
