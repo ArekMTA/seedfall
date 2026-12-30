@@ -232,6 +232,35 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     assert.equal(p.sp[0][50 * W + 50], 0);
   }
 
+  // Records: they agree with the land, stay small, and come back from a save
+  {
+    const p = new World(seed);
+    for (let n = 0; n < 60; n++) p.place(n % 3, 900 + n * 40);
+    for (let t = 0; t < 60; t++) p.tick();
+    const R = p.records,
+      last = R.weeks.length - 1,
+      n = SPECIES.map((s, k) => p.sp[s.layer].reduce((a, v) => a + (v === k + 1), 0));
+    assert.equal(R.weeks[last], p.week - (p.week % 4), 'a reading every four weeks');
+    if (p.week % 4 === 0)
+      assert.deepEqual(
+        R.count.map((a) => a[last]),
+        n,
+        'the count matches the land',
+      );
+    const alive = n.reduce((a, b) => a + b);
+    assert.equal(p.births - p.deaths, alive, 'every plant is either alive or counted as lost');
+    const q = World.load(JSON.parse(JSON.stringify(p.save())));
+    assert.deepEqual(q.records.save(), R.save(), 'records survive a save');
+    for (let t = 0; t < 2000; t++) {
+      p.week += 4;
+      R.take(p);
+    }
+    assert(R.weeks.length <= 360 && R.series.every((a) => a.length === R.weeks.length), 'records stay small and even');
+    assert(R.weeks[0] === 0 && R.weeks.every((v, i) => !i || v > R.weeks[i - 1]), 'in order, from the first day');
+    console.log(
+      `   records: ${R.weeks.length} readings, one every ${R.every} weeks, ${(JSON.stringify(R.save()).length / 1024) | 0} KB`,
+    );
+  }
   // Seeds: every kind can spread by itself, a few hold others back, hard seeds wait, and what you gather isn't spread
   {
     const spreads = SPECIES.map((s, k) => {

@@ -56,3 +56,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 ## Seeds
 - `SEEDING` in `species.js` says how each kind multiplies: seeds at the start, crop, how it travels, how long it sleeps in the soil and whether it holds others back.
 - In `sim.js`, `grow` ripens crops, `scatter` and `settle` send seeds out, `sprout` wakes the ones in the soil and `gather` puts a crop in your vault. `reserve` stops you running out for good.
+
+## Graphs
+- `records.js` takes a reading every four weeks (`world.records`): each kind's number and biomass (`MASS`), and the `READINGS` of the land. It is saved with the planet, and thins itself out past 360 readings.
+- `graphs.js` draws them. To add a graph, add a line to `READINGS` and its value in `take`.

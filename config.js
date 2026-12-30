@@ -143,6 +143,7 @@ const HELP = {
     ['E', 'About this seed or tool'],
     ['M', 'Map'],
     ['J', 'Field notes'],
+    ['N', 'Graphs'],
     ['C', 'Sit and rest, or sleep until morning'],
     ['H', 'Hide everything but the view'],
     ['T, P', 'Faster time, pause time'],

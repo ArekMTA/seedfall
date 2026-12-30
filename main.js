@@ -701,6 +701,18 @@
         hint.t = setTimeout(() => $('#goal').classList.remove('open'), 16000);
       },
       green = () => Math.max(world.green, world.stats.any * 0.8);
+    const graphs = new Graphs({
+        get world() {
+          return world;
+        },
+        photo,
+      }),
+      reading = () => screen === 'notes' || screen === 'graphs'; // time waits, and the land rests behind the page
+    let refit = 0;
+    addEventListener('resize', () => {
+      clearTimeout(refit);
+      if (screen === 'graphs') refit = setTimeout(() => screen === 'graphs' && graphs.draw(), 150);
+    });
     function journal() {
       const n = Object.keys(notes.found).length,
         y = year(world.week);
@@ -869,7 +881,7 @@
         else if (from === 'play' && name !== 'rest') sound.note('open');
       }
       screen = name;
-      for (const n of ['vault', 'map', 'menu', 'notes', 'rest']) $('#' + n).hidden = n !== name;
+      for (const n of ['vault', 'map', 'menu', 'notes', 'graphs', 'rest']) $('#' + n).hidden = n !== name;
       document.body.classList.toggle('still', name !== 'play');
       document.body.classList.toggle('onmap', name === 'map');
       document.body.classList.toggle('title', !begun);
@@ -916,12 +928,16 @@
         journal();
         $('#notes').scrollTop = 0;
       }
+      if (name === 'graphs') {
+        graphs.draw();
+        $('#graphs').scrollTop = 0;
+      }
       if (name === 'rest') sat = 0;
       if (name === 'menu') {
         $('#blurb').textContent = !begun
           ? world.week
             ? `Year ${year(world.week)}. Your planet has been waiting for you.`
-            : 'A dead desert planet, a small ship, and one of every seed you could need. Nothing here is in a hurry.'
+            : 'A dead desert planet, a small ship, and a vault with every kind of seed you could need. Nothing here is in a hurry.'
           : `${season()}, year ${year(world.week)}. Time waits while you are here.`;
         const last = Store.read(Store.LAST);
         $('#last').hidden = !last;
@@ -1278,6 +1294,7 @@
         map: () => show('map'),
         menu: () => show('menu'),
         notes: () => show('notes'),
+        graphs: () => show('graphs'),
         rest: () => show('rest'),
         sleep: () => sleep(),
         wake: () => wake(),
@@ -1322,7 +1339,8 @@
           (k === 'Escape' && (begun || screen !== 'menu')) ||
           (k === 'KeyQ' && screen === 'vault') ||
           (k === 'KeyM' && screen === 'map') ||
-          (k === 'KeyJ' && screen === 'notes')
+          (k === 'KeyJ' && screen === 'notes') ||
+          (k === 'KeyN' && screen === 'graphs')
         ) {
           e.preventDefault();
           show('play');
@@ -1330,7 +1348,7 @@
         }
         if (!begun || e.repeat) return;
         // Straight from one screen to another
-        const to = { KeyQ: 'vault', KeyM: 'map', KeyJ: 'notes' }[k];
+        const to = { KeyQ: 'vault', KeyM: 'map', KeyJ: 'notes', KeyN: 'graphs' }[k];
         if (to) show(to);
         else if (screen === 'vault' && k === 'Enter' && !document.activeElement?.closest('button')) act.take();
         return;
@@ -1354,6 +1372,7 @@
           KeyE: 'about',
           KeyM: 'map',
           KeyJ: 'notes',
+          KeyN: 'graphs',
           KeyC: 'rest',
           KeyG: 'same',
           KeyX: 'swap',
@@ -1484,7 +1503,7 @@
     // Saving takes a moment, so it waits for a quiet one, and only happens when there is something new
     const idle = window.requestIdleCallback || ((f) => setTimeout(f, 50));
     setInterval(() => {
-      if (screen !== 'menu' && screen !== 'notes' && !document.hidden) idle(save, { timeout: 4000 });
+      if (screen !== 'menu' && !reading() && !document.hidden) idle(save, { timeout: 4000 });
     }, 30000);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) save();
@@ -2552,7 +2571,7 @@
       last = now;
       clock += dt;
       U.uTime.value = clock;
-      const going = screen !== 'menu' && screen !== 'notes' && $dream.hidden,
+      const going = screen !== 'menu' && !reading() && $dream.hidden,
         g = green();
       if (going) simulate(dt);
       sky.brew += ((world.rained ? 1 : clamp(world.stats.cloud / RAIN.share) * 0.7) - sky.brew) * Math.min(1, dt * 0.3);
@@ -2682,8 +2701,8 @@
         readout();
       }
       if (frames % quality.shade === 0) gl.shadowMap.needsUpdate = true;
-      if ((screen !== 'notes' && (screen !== 'menu' || !begun)) || frames % 4 === 0) {
-        post.last.uniforms.blurK.value = screen === 'notes' || (screen === 'menu' && begun) ? 0.8 : 0;
+      if ((!reading() && (screen !== 'menu' || !begun)) || frames % 4 === 0) {
+        post.last.uniforms.blurK.value = reading() || (screen === 'menu' && begun) ? 0.8 : 0;
         post.render(scene, cam, U.uSunDir.value, U.uNight.value);
       }
       // Portraits are taken one at a time, less often while you play

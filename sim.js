@@ -1,6 +1,7 @@
 /* The ecosystem model. No drawing or DOM in here, so it can run headless (see test.js).
    One tick is one week. A year is 48 weeks. */
-if (typeof module !== 'undefined') Object.assign(globalThis, require('./species.js'), require('./terrain.js'));
+if (typeof module !== 'undefined')
+  Object.assign(globalThis, require('./species.js'), require('./terrain.js'), require('./records.js'));
 
 const W = 96,
   H = 64,
@@ -234,6 +235,8 @@ class World {
     this.week = 0;
     // Rain has to be earned. `brew` is how close the air over each tile is to forming cloud, %. Once enough of the land is there it rains,
     // and from then on the planet has weather. `rained` is the week that happened, `showers` counts the rains since.
+    this.records = new Records();
+    this.births = this.deaths = 0; // plants, ever
     this.rained = this.showers = 0;
     this.brew = f();
     this.guest = [W / 2, H / 2]; // where the player stands
@@ -463,7 +466,7 @@ class World {
     if (r() > p && !first) return;
     const q = { x: r() * W, y: r() * H, rad: 13 + r() * 15, amt: 11 + r() * 11, left: 3 };
     if (first) Object.assign(q, { x: this.guest[0], y: this.guest[1], rad: 28, amt: 13, left: 4 });
-    this.showers++;
+    if (!this.showers++) this.records.note(this.week, 'The first rain');
     this.surge = Math.min(1.6, this.surge + 1);
     this.table = Math.min(1, this.table + 0.017);
     this.storms.push(q);
@@ -1576,6 +1579,7 @@ class World {
     if (k) this.dead[i] = Math.min(60, this.dead[i] + SPECIES[k - 1].gives.litter * this.size[l][i] * 0.09);
   }
   kill(l, i) {
+    this.deaths += this.sp[l][i] > 0;
     this.sp[l][i] = 0;
     this.size[l][i] = this.hp[l][i] = this.age[l][i] = this.ripe[l][i] = 0;
   }
@@ -1588,6 +1592,8 @@ class World {
   }
   place(k, i, x, y) {
     const l = SPECIES[k].layer;
+    this.deaths += this.sp[l][i] > 0; // crowded out
+    this.births++;
     this.sp[l][i] = k + 1;
     this.size[l][i] = 0.05;
     this.hp[l][i] = 0.5;
@@ -1723,7 +1729,9 @@ class World {
     this.stats = s;
     // Goals count the best you have ever done, so nothing is lost if woodland later grows over your saguaros
     for (const g of GOALS) this.best[g.id] = Math.max(this.best[g.id] || 0, g.test(s)[0]);
-    while (this.goal < GOALS.length && this.progress()[0] >= this.progress()[1]) this.goal++;
+    while (this.goal < GOALS.length && this.progress()[0] >= this.progress()[1])
+      this.records.note(this.week, GOALS[this.goal++].text);
+    this.records.take(this);
   }
   // [best so far, target] for the goal in hand
   progress() {
@@ -1806,6 +1814,8 @@ class World {
       a: SPECIES.filter((s, k) => this.awake[k]).map((s) => s.id),
       n: SPECIES.map((s) => s.id), // what the plant numbers mean
       green: this.green,
+      rec: this.records.save(),
+      bl: [this.births, this.deaths],
       sd: this.seeds,
       rp: this.ripe.map((a) => q(a, 180)),
       dm: [0, 1, 2].map((l) => [b(this.dorm[l]), b(this.left[l])]),
@@ -1838,7 +1848,8 @@ class World {
       u(p[2], w.hp[l], 255);
       u(p[3], w.age[l], 1 / 32);
     });
-    Object.assign(w, { week: d.week, green: d.green });
+    Object.assign(w, { week: d.week, green: d.green, records: Records.load(d.rec, names) });
+    [w.births, w.deaths] = d.bl || [0, 0];
     if (d.sd) {
       d.sd.forEach((n, j) => (w.seeds[names[j] - 1] = n));
       d.rp.forEach((a, l) => u(a, w.ripe[l], 180));

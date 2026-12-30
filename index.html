@@ -60,7 +60,12 @@
 </div>
 
 <div id="notes" class="sheet" hidden role="dialog" aria-label="Field notes">
-  <div class="page"><h1>Field notes</h1><p id="story"></p><h3>The work</h3><ol id="goals"></ol><h3>What has taken hold</h3><div id="found" class="shelf"></div><h3>Dug from the ground</h3><div id="finds" class="shelf"></div></div>
+  <div class="page"><h1>Field notes</h1><button class="turn" data-do="graphs">See the graphs</button><p id="story"></p><h3>The work</h3><ol id="goals"></ol><h3>What has taken hold</h3><div id="found" class="shelf"></div><h3>Dug from the ground</h3><div id="finds" class="shelf"></div></div>
+  <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+
+<div id="graphs" class="sheet" hidden role="dialog" aria-label="Graphs">
+  <div class="page"><h1>Graphs</h1><button class="turn" data-do="notes">Field notes</button><div id="plots"></div></div>
   <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 
@@ -88,6 +93,7 @@
 <script src="describe.js"></script>
 <script src="config.js"></script>
 <script src="terrain.js"></script>
+<script src="records.js"></script>
 <script src="sim.js"></script>
 <script src="layers.js"></script>
 <script src="core.js"></script>
@@ -103,6 +109,7 @@
 <script src="studio.js"></script>
 <script src="sowing.js"></script>
 <script src="minimap.js"></script>
+<script src="graphs.js"></script>
 <script src="store.js"></script>
 <script src="guide.js"></script>
 <script src="audio.js"></script>
