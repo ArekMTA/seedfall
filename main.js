@@ -257,7 +257,7 @@
     function card(on, linger) {
       const e = $('#card'),
         S = SPECIES[seed],
-        X1 = tool === 'wall' ? WALL : tool === 'gather' ? GATHER : TERRA[tool];
+        X1 = tool === 'gather' ? GATHER : TERRA[tool];
       clearTimeout(card.t);
       e.hidden = !on;
       $('#goal').style.display = on && innerHeight < 700 ? 'none' : '';
@@ -275,19 +275,23 @@
       tool = t;
       size = Math.min(size, widths() - 1);
       press('#tools button', 't', t);
-      hand.tone.set(TONES[t]);
-      beam.material.uniforms.uTone.value.set(TONES[t]);
+      document.body.classList.toggle('free', !t);
+      if (t) {
+        hand.tone.set(TONES[t]);
+        beam.material.uniforms.uTone.value.set(TONES[t]);
+      }
       hand.load(
         t === 'plant' ? { geometry: plants.kinds[seed].lod[1].geometry, material: plants.kinds[seed].lod[0].material } : null,
       );
       aim = null;
       if (!quietly) {
-        if (!same || t === 'plant')
+        if (!t) sound.note('close');
+        else if (!same || t === 'plant')
           sound.note(
             'pick',
             TOOLS.findIndex((x) => x[0] === t),
           );
-        if (t === 'clear' || guide.on) card(false);
+        if (!t || t === 'clear' || guide.on) card(false);
         else if (!notes.seen['t-' + (t === 'plant' ? SPECIES[seed].id : t)]) {
           notes.seen['t-' + (t === 'plant' ? SPECIES[seed].id : t)] = 1;
           card(true, true);
@@ -295,12 +299,12 @@
       } else if (!$('#card').hidden) card(true, true); // never describe the seed before
       label();
     }
-    // Choosing the tool already in hand opens and closes its panel
+    // Choosing the tool already in hand closes its panel if that is open, and otherwise puts the tool away: '' is empty hands
     function pickTool(t) {
-      if (t !== tool || t === 'clear' || guide.on) return setTool(t);
-      notes.seen['t-' + (t === 'plant' ? SPECIES[seed].id : t)] = 1;
-      card($('#card').hidden);
-      sound.note($('#card').hidden ? 'close' : 'open');
+      if (t !== tool || guide.on) return setTool(t);
+      if ($('#card').hidden) return setTool('');
+      card(false);
+      sound.note('close');
     }
     function setSeed(k, quietly) {
       seed = (k + SPECIES.length) % SPECIES.length;
@@ -381,7 +385,6 @@
       };
       let t;
       if (world.wall[i]) t = tool === 'plant' ? 'Stone wall. Nothing grows on it' : 'Stone wall';
-      else if (tool === 'wall') t = `Wall, ${aim.tiles.length * T} m long`;
       else if (tool === 'plant' && world.cliff[i] > 0.5) t = 'Bare rock. Nothing can root here';
       else if (tool === 'plant') {
         const l = placesFor(seed).find((l) => world.sp[l][i]) ?? placesFor(seed)[0],
@@ -417,12 +420,12 @@
             k = world.sp[l][j] - 1,
             g = world.stature(l, j);
           t = SPECIES[k].name;
-          if (world.seeds[k] >= SPECIES[k].seed.most) chips.push(['', 'You have all you can carry']);
+          if (world.seeds[k] >= SPECIES[k].seed.most) chips.push(['', 'Your pouch is full']);
           else if (g.ripe) chips.push(['ok', 'Seeds are ripe']);
           else if (world.mature(l, j)) chips.push(['', `Seeds ripen in about ${g.weeks} week${g.weeks > 1 ? 's' : ''}`]);
           else chips.push(['', `${g.word}, too small to set seed`]);
           chips.push(['', `${world.seeds[k]} in the vault`]);
-        } else t = aim.ripe.length ? `${touch ? 'Tap' : 'Click'} a golden seed to gather it` : 'Nothing ripe near here';
+        } else t = aim.ripe.length ? `${touch ? 'Tap' : 'Click'} a seed to gather it` : 'Nothing ripe near here';
       } else if (tool === 'clear') {
         t = here.length ? here.join(', ') : 'Nothing growing here';
         if (here.length) {
@@ -460,7 +463,6 @@
       if (world.pool[i] > POOL) chips.unshift(['ok', `Water ${(world.pool[i] / DEEP).toFixed(1)} m deep`]);
       else if (tool === 'plant' && world.gravel[i] > 0.5 && !world.wall[i])
         chips.unshift(['poor', 'Riverbed, floods in the rain']);
-      if (tool === 'wall') chips.push(['', `Wind here ${world.wind[i].toFixed(1)} m/s`]);
       if (layer === 'mix' || layer === 'texture') bar = mixBar(world, i);
       else if (layer !== 'land' && layer !== 'fit') {
         const L = LAYERS.find((l) => l.id === layer);
@@ -695,6 +697,12 @@
           'Lichen is spreading on the rocks',
           'The air is humid enough now. It comes by itself',
         ],
+        [
+          'vine',
+          world.vine.some((v) => v > 55),
+          'Vines are climbing a tree',
+          'Where moss has sat for years, mostly on the biggest',
+        ],
         ['moss', s.walls > 0.03, 'Moss is climbing the cliffs', 'Ferns and hanging plants follow it'],
         ['blue', g > 0.4, 'The dust is clearing from the sky', ''],
       ])
@@ -831,12 +839,12 @@
       }
       // The first ripe seeds nearby
       if (!notes.seen.ripe && !notes.seen.gather && tool !== 'gather') {
-        const e = sower.ripe(world, 0, me.x, me.z)[0];
+        const e = sower.ripe(world, 0, me.x, me.z, me)[0];
         if (e) {
           notes.seen.ripe = 1;
           toast(
             `Your ${SPECIES[world.sp[e.l][e.i] - 1].name} has ripe seeds`,
-            `${touch ? 'Choose Gather' : 'Press 8 to gather'}, then ${touch ? 'tap' : 'click'} the golden seeds. Whatever you leave, the plant spreads itself`,
+            `${touch ? 'Choose Gather' : 'Press 7 to gather'}, then ${touch ? 'tap' : 'click'} the seeds. Whatever you leave, the plant spreads itself`,
             8000,
           );
           return;
@@ -1288,7 +1296,7 @@
           const d = Math.sign(e.deltaY);
           // With seeds in hand the wheel changes seed. With any other tool it changes that tool's size.
           if (tool === 'plant') setSeed(order[(order.indexOf(seed) + d + order.length) % order.length]);
-          else if (size - d >= 0 && size - d < widths()) resizeTool(size - d);
+          else if (tool && size - d >= 0 && size - d < widths()) resizeTool(size - d);
         }
       },
       { passive: true },
@@ -1347,7 +1355,7 @@
           setSeed(seed, true);
           show('play');
         },
-        size: () => resizeTool((size + 1) % widths()),
+        size: () => tool && resizeTool((size + 1) % widths()),
         // Take the seed of the plant you point at
         same: () => {
           if (!aim) return;
@@ -1359,7 +1367,10 @@
         lesson: () => guide.next(),
         unlearn: () => guide.end(),
         scan: () => setLayer(layer === 'land' ? lastScan : 'land'),
-        about: () => card($('#card').hidden),
+        about: () => {
+          if (!tool) setTool('plant', true); // with empty hands, about the seed you last held
+          card($('#card').hidden);
+        },
         settings: () => panel($('#settings').hidden ? 'settings' : ''),
         keys: () => panel($('#keys').hidden ? 'keys' : ''),
       };
@@ -1406,7 +1417,7 @@
       if (/^(Arrow|Space|Tab)/.test(k)) e.preventDefault();
       keys.add(k);
       if (e.repeat) return;
-      if (/^Digit[1-8]$/.test(k)) pickTool(TOOLS[k[5] - 1][0]);
+      if (/^Digit[1-7]$/.test(k)) pickTool(TOOLS[k[5] - 1][0]);
       else if (k === 'Space') jump();
       else if (guide.on && k === 'Enter') guide.next();
       else if (guide.on && k === 'KeyK') guide.end();
@@ -1481,7 +1492,10 @@
         } else settleIn();
       } else if (b.id === 'learn') {
         if (guide.on) guide.end();
-        else guide.begin();
+        else {
+          if (!tool) setTool('plant', true);
+          guide.begin();
+        }
         if (!begun) {
           begun = true;
           sound.start();
@@ -1591,35 +1605,37 @@
     rings.frustumCulled = false;
     rings.renderOrder = 4;
     out.add(rings);
-    // Golden seeds floating over whatever is ripe, seen through leaves. Those you would gather are larger.
+    // Each ripe plant nearby has its own kind of seed floating over it, seen through leaves. Those you would gather are larger.
+    const sheet = new THREE.CanvasTexture(seedSheet());
+    sheet.flipY = false; // rows count from the top, as they are drawn
+    sheet.premultiplyAlpha = true;
+    sheet.anisotropy = 4;
     const marks = new THREE.Points(
       new THREE.BufferGeometry(),
       new THREE.ShaderMaterial({
         transparent: true,
+        premultipliedAlpha: true,
         depthTest: false,
         depthWrite: false,
-        uniforms: { uPx: Life.px, uTime: U.uTime },
-        vertexShader: `attribute float on;varying float v,vTurn;uniform float uPx,uTime;
+        uniforms: { uPx: Life.px, uTime: U.uTime, uSheet: { value: sheet } },
+        vertexShader: `attribute vec2 on;varying float v,vTurn,vIn;varying vec2 vCell;uniform float uPx,uTime;
 void main(){
-  v=on;vTurn=.42+sin(uTime*.9+position.x*2.)*.16;
+  v=on.x;vCell=vec2(mod(on.y,${SEED_COLS}.),floor(on.y/${SEED_COLS}.));vTurn=sin(uTime*.9+position.x*2.)*.13;
   vec4 m=modelViewMatrix*vec4(position+vec3(0.,sin(uTime*1.3+position.x)*.05,0.),1.);
-  gl_Position=projectionMatrix*m;gl_PointSize=clamp(uPx/-m.z*(.36+on*.12),18.+on*6.,84.);
+  vIn=smoothstep(${NEAR}.,${NEAR - 2}.,length(m.xyz));
+  gl_Position=projectionMatrix*m;gl_PointSize=clamp(uPx/-m.z*(.42+v*.12),22.+v*6.,100.)*(.4+.6*vIn);
 }`,
-        // A plump seed, pointed at the top: a dark husk, pale stripes down it and a shine on one side
-        fragmentShader: `varying float v,vTurn;
+        fragmentShader: `varying float v,vTurn,vIn;varying vec2 vCell;uniform sampler2D uSheet;
 void main(){
-  vec2 q=(gl_PointCoord*2.-1.)*vec2(1.,-1.);float c0=cos(vTurn),s0=sin(vTurn);
-  vec2 p=mat2(c0,-s0,s0,c0)*q/.84;
-  float u=clamp(p.y*.5+.5,0.,1.),w=1.42*pow(u,.5)*pow(1.-u,.82),d=min(w-abs(p.x),(1.-abs(p.y))*.9),e=max(fwidth(p.x)+fwidth(p.y),.001);
-  float body=smoothstep(-e,e*.4,d),glow=v*.55*smoothstep(-.3,0.,d)*(1.-smoothstep(.8,1.,length(q)));
-  if(body+glow<.02)discard;
-  float x=p.x/max(w,.05),stripe=smoothstep(.17,.07,abs(abs(x)-.42))*smoothstep(.06,.3,u)*smoothstep(.96,.7,u);
-  vec3 c=mix(vec3(.60,.27,.07),vec3(1.,.66,.20),smoothstep(-.9,.7,-x*.7+p.y*.35));
-  c=mix(c,vec3(1.,.88,.58),stripe*.75);
-  c=mix(c,vec3(1.,.97,.86),smoothstep(.24,.05,length((p-vec2(-.24,-.02))*vec2(1.5,.75)))*.7);
-  c=mix(vec3(.20,.10,.04),c,smoothstep(.05,.05+e*1.5,d));
-  c*=1.+v*.12;
-  gl_FragColor=vec4(mix(vec3(1.,.86,.45),c,body),max(body*(.86+.14*v),glow));
+  vec2 q=gl_PointCoord*2.-1.;float c0=cos(vTurn),s0=sin(vTurn);
+  vec2 p=mat2(c0,-s0,s0,c0)*q*1.12;
+  float glow=v*.5*smoothstep(1.,.35,length(q));
+  vec4 t=vec4(0.);
+  if(max(abs(p.x),abs(p.y))<.98)t=texture2D(uSheet,(vCell+vec2(p.x*.5+.5,p.y*.5+.5))/vec2(${SEED_COLS}.,${SEED_ROWS}.));
+  vec3 c=t.rgb/max(t.a,.001);c*=c*(1.+v*.15);
+  float a=t.a+glow*(1.-t.a);
+  if(a<.02)discard;
+  gl_FragColor=vec4(c*t.a+vec3(1.,.82,.42)*glow*(1.-t.a),a)*vIn;
 }`,
       }),
     );
@@ -1634,7 +1650,7 @@ void main(){
         rp.set(e.x, e.y, e.z).applyMatrix4(cam.matrixWorldInverse);
         if (rp.z > -0.1) continue;
         const r =
-          clamp((Life.px.value / -rp.z / canvas.height) * 0.36, 18 / canvas.height, 84 / canvas.height) + room / innerHeight;
+          clamp((Life.px.value / -rp.z / canvas.height) * 0.42, 22 / canvas.height, 100 / canvas.height) + room / innerHeight;
         rp.applyMatrix4(cam.projectionMatrix);
         const d = Math.hypot((rp.x - x) * cam.aspect, rp.y - y) / r;
         if (d < least) {
@@ -1665,8 +1681,8 @@ void main(){
       );
       at(
         'on',
-        list.map((e) => +e.on),
-        1,
+        list.flatMap((e) => [+e.on, world.sp[e.l][e.i] - 1]),
+        2,
       );
     };
     out.add(marks);
@@ -1689,23 +1705,6 @@ void main(){
       const n = ((clamp(world.fit(seed, i)) * 255) | 0) * 3;
       return [LUT.fit[n], LUT.fit[n + 1], LUT.fit[n + 2]];
     };
-    function tiles(x, y) {
-      const o = [];
-      if (tool === 'wall') {
-        const L = [0, 2, 5][size],
-          across = Math.abs(Math.sin(me.yaw)) > Math.abs(Math.cos(me.yaw));
-        for (let n = -L; n <= L; n++) {
-          const a = across ? x : x + n,
-            b = across ? y + n : y;
-          if (a < 0 || b < 0 || a >= W || b >= H || world.cliff[b * W + a] > 0.5) continue;
-          const mx = toX(a + 0.5),
-            mz = toZ(b + 0.5);
-          if (Math.hypot(mx, mz) > 4.9 && Math.hypot(mx - me.x, mz - me.z) > 1.7) o.push(b * W + a);
-        }
-        return o;
-      }
-      return o;
-    }
     const ring = ground.uni.uRing.value,
       ringTone = ground.uni.uRingCol.value.clone(),
       ring0 = () => {
@@ -1753,7 +1752,7 @@ void main(){
       }
       const tx = Math.floor(toTX(x)),
         ty = Math.floor(toTY(z));
-      if (!hit || quiet || tx < 0 || ty < 0 || tx >= W || ty >= H) {
+      if (!hit || quiet || (!tool && layer === 'land') || tx < 0 || ty < 0 || tx >= W || ty >= H) {
         if (aim) {
           aim = null;
           ground.highlight([], null);
@@ -1764,9 +1763,7 @@ void main(){
         return;
       }
       const key =
-          `${tx},${ty},${tool},${seed},${size}` +
-          (tool === 'wall' ? `,${Math.abs(Math.sin(me.yaw)) > Math.abs(Math.cos(me.yaw))},${spot()}` : '') +
-          (tool === 'gather' ? `,${me.yaw.toFixed(2)},${me.pitch.toFixed(2)}` : ''),
+          `${tx},${ty},${tool},${seed},${size}` + (tool === 'gather' ? `,${me.yaw.toFixed(2)},${me.pitch.toFixed(2)}` : ''),
         shaping = tool in TERRA;
       const exact = tool === 'plant' || tool === 'clear' || tool === 'gather',
         i0 = ty * W + tx;
@@ -1787,7 +1784,7 @@ void main(){
             ground.uni.uRingCol.value.setRGB((c[0] / 255) ** 2, (c[1] / 255) ** 2, (c[2] / 255) ** 2);
           }
         } else if (tool === 'gather') {
-          aim.ripe = sower.ripe(world, size, x, z);
+          aim.ripe = sower.ripe(world, size, x, z, me);
           ground.uni.uRingCol.value.setRGB(1, 0.7, 0.25);
           encircle([]);
           // One at a time: the plant whose marker is nearest to where you look
@@ -1823,12 +1820,10 @@ void main(){
           aim.doomed = '';
           ground.uni.uRingCol.value.copy(ringTone);
           encircle([]);
-        } else {
-          encircle([]);
-          if (tool === 'wall') aim.tiles = tiles(tx, ty);
-        }
-        ground.highlight(tool === 'wall' ? aim.tiles : aim.tiles.filter((j) => world.wall[j]), () =>
-          tool === 'clear' ? [255, 140, 125] : [240, 222, 200],
+        } else encircle([]);
+        ground.highlight(
+          aim.tiles.filter((j) => world.wall[j]),
+          () => [255, 140, 125],
         );
       }
       marks.visible = tool === 'gather';
@@ -1875,7 +1870,7 @@ void main(){
     }
     function work(now, dt) {
       beam.visible = false;
-      if (!using || !aim) return;
+      if (!using || !aim || !tool) return;
       if (tool === 'water') {
         const m = DIGS[size][0];
         if (can <= 0) {
@@ -1996,9 +1991,9 @@ void main(){
       if (at === plantedAt) return;
       plantedAt = at;
       let n = 0;
-      if (tool === 'wall' || tool === 'clear') {
-        const b = world.build(aim.tiles, tool === 'wall');
-        if (b) {
+      if (tool === 'clear') {
+        // Walls are no longer built, but planets that have some keep them until they are taken down
+        if (world.build(aim.tiles, false)) {
           stones.build(world, ground);
           sound.note('stone');
           hand.kick = 1;
@@ -2010,10 +2005,6 @@ void main(){
           dirty = true;
           aim.week = -1;
           plants.all(world, ground, me, quality);
-        }
-        if (tool === 'wall') {
-          if (!b) sound.note('no');
-          return;
         }
       }
       for (const i of aim.tiles) {
@@ -2036,6 +2027,7 @@ void main(){
     function reap(now, list = aim.ripe.filter((e) => e.on)) {
       const by = {};
       let hops = 0,
+        picked = 0,
         full = '';
       for (const { l, i, y } of list) {
         if (world.ripe[l][i] < 1) continue;
@@ -2046,6 +2038,7 @@ void main(){
           continue;
         }
         by[k] = (by[k] || 0) + n;
+        picked++;
         const x = toX(world.px(l, i)),
           z = toZ(world.py(l, i));
         for (let q = 0; q < 3 && hops < 14; q++, hops++)
@@ -2065,14 +2058,24 @@ void main(){
             .slice(0, 3)
             .map((k) => `${by[k]} ${SPECIES[k].name}`)
             .join(', '),
-          chips: ks.length > 1 ? [['ok', 'Into the vault']] : [['ok', `${world.seeds[ks[0]]} in the vault`]],
+          chips:
+            ks.length > 1
+              ? [['ok', 'Into the vault']]
+              : [
+                  [
+                    'ok',
+                    world.seeds[ks[0]] >= SPECIES[ks[0]].seed.most
+                      ? 'That pouch is full now'
+                      : `${world.seeds[ks[0]]} in the vault`,
+                  ],
+                ],
         };
         hand.kick = 0.3;
-        sound.note('gather');
+        sound.pops(picked);
         if (aim) aim.week = -1;
         stock();
         notes.seen.gather = 1;
-      } else if (full) tell(`Your ${full} drawer is full`, now);
+      } else if (full) tell(`Your ${full} pouch is full`, now);
       else if (!work.asked) sound.note('no');
       work.asked = true;
     }
@@ -2303,7 +2306,7 @@ void main(){
         me.step,
         me.bob,
         using && beam.visible,
-        screen === 'play' && !quiet && !glide,
+        screen === 'play' && !quiet && !glide && !!tool,
         still,
       );
     }
@@ -2658,12 +2661,15 @@ void main(){
       sky.life = keep;
       shadowBox(quality.reach * 2.3);
       sky.sun.shadow.normalBias = 0.3;
-      const pin = (e, x, z, rot) => {
-        const px = innerWidth / 2 + (x - mapAt.x) / mapAt.m,
-          py = innerHeight / 2 + (z - mapAt.z) / mapAt.m;
-        e.style.transform = `translate(${px}px,${py}px)` + rot;
+      // edge: how far to keep from the edge of the screen, for what must stay in sight when you zoom in
+      const pin = (e, x, z, more, edge = -9999) => {
+        rp.set(x, ground.at(x, z), z).project(cam); // high ground stands closer to the eye
+        const px = clamp(((rp.x + 1) / 2) * innerWidth, edge, innerWidth - edge),
+          py = clamp(((1 - rp.y) / 2) * innerHeight, edge, innerHeight - edge);
+        e.style.transform = `translate(${px}px,${py}px)` + more;
       };
-      pin($('#you'), me.x, me.z, ` rotate(${-yaw}rad)`);
+      pin($('#you'), me.x, me.z, '', 34);
+      $('#you').style.setProperty('--turn', -yaw + 'rad');
       pin($('#base'), 0, 5, ' translateX(-50%)');
     }
     // If the device struggles, draw a little less. If it then has time to spare for a good while, try a little more, once.

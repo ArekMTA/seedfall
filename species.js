@@ -701,7 +701,7 @@ const GOALS = [
   {
     id: 'calm',
     text: 'Shelter 8% of the open land from the wind',
-    hint: 'Plant saltbush in lines running north to south, raise ridges or build stone walls. The wind blows east, so shelter forms on the east side.',
+    hint: 'Plant saltbush in lines running north to south, or raise ridges. The wind blows east, so shelter forms on the east side.',
     test: (s) => [s.calm * 100, 8],
     unit: '%',
   },
@@ -722,7 +722,7 @@ const GOALS = [
   {
     id: 'river',
     text: 'Keep the river running for a year',
-    hint: 'Rain sends floods down the dry riverbed. Each one lifts the water table and leaves clay behind, so the next lasts longer. Greener land rains more often, and a wall or bank across the bed holds water back.',
+    hint: 'Rain sends floods down the dry riverbed. Each one lifts the water table and leaves clay behind, so the next lasts longer. Greener land rains more often, and a bank across the bed holds water back.',
     test: (s) => [s.steady, 48],
     unit: ' weeks',
   },

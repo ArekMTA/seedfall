@@ -24,6 +24,11 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - Auto graphics remembers what it settled on (`prefs.found`), ignores start-up, and tries one step up after a minute of easy running. `prefs.fps` limits fast screens to about 60 pictures a second.
 - `Ground.sortRocks` gives far boulders a simple shape. Portraits are collected later through a pixel buffer (`Studio.collect`). `MiniMap.paint` runs only when the land has changed.
 
+## Vines, tools and the map
+- `World.climb`: two years of moss on a tree may become vines (`World.vine`: up to 40 is moss ageing, above it vines growing), mostly on trees 12 m and taller. `Creepers.drape` draws them.
+- Choosing the tool in hand closes its panel, then puts it away. `tool` is then `''`.
+- Walls can't be built any more. Planets that have some keep them, and Remove takes them down.
+
 ## Playing it as an app
 - With GitHub Pages on (Settings > Pages > branch `main`, folder `/ (root)`), the game is at https://arekmta.github.io/seedfall/ and can be added to a home screen.
 - `manifest.json` holds the app's name and colours. The icon is drawn in `icon.svg`; the PNG sizes are made from it.
@@ -44,6 +49,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - The river: `river()` finds the bed. Showers add to `surge` (this flood) and `table` (the water table). Springs feed the bed as the table fills, and `WEIR` is how high it stands. `steady` counts the weeks it has run.
 - Soil type: `clay` and `silty` are % of the fine earth and sand is the rest. `texture` gives the soil triangle name. `weather` moves ground toward loam, and `gives.loosen` is how well roots break up clay.
 - `clay` builds up under standing water, faster with organic matter, and lets less through. Digging removes it. `seep` is damp spreading into the banks.
+- Drainage: soil wetter than `FULL` drains away below, and open ground loses `DRAIN` of standing water a week. Hollows deeper than 0.8 m and the riverbed keep theirs.
 - `Ground.pools` works out the surface, `ripple` eases it into place, `current` paints the flow, and `beyond` carries the river outside the plot.
 
 ## Plants
@@ -55,7 +61,9 @@ A slow first-person game about bringing a dead desert planet back to life with s
 
 ## Seeds
 - `SEEDING` in `species.js` says how each kind multiplies: seeds at the start, crop, how it travels, how long it sleeps in the soil and whether it holds others back.
-- In `sim.js`, `grow` ripens crops, `scatter` and `settle` send seeds out, `sprout` wakes the ones in the soil and `gather` puts a crop in your vault. `reserve` stops you running out for good.
+- In `sim.js`, `grow` ripens crops, `scatter` and `settle` send seeds out, `sprout` wakes the ones in the soil and `gather` puts a crop in your vault.
+- `seeds.js` draws the 19 seed icons. `Sower.ripe` lists what floats over plants: ripe, within `NEAR`, and of a kind whose pouch has room.
+- `reserve` stops you running out for good.
 
 ## Graphs
 - `records.js` takes a reading every four weeks (`world.records`): each kind's number and biomass (`MASS`), and the `READINGS` of the land. It is saved with the planet, and thins itself out past 360 readings.

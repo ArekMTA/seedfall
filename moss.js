@@ -1,4 +1,5 @@
-/* What moves in by itself once the air is humid: ferns, hanging plants and cushions on the cliffs, and ferns on tree trunks.
+/* What moves in by itself once the air is humid: ferns, hanging plants and cushions on the cliffs, ferns on tree trunks,
+   and vines on trees that have been mossy for years.
    The green film of moss and lichen is painted by the ground, stone and bark shaders. All of it follows World.moss and World.lichen. */
 const CREEPERS = [
   // Small grey-green rosettes, first to arrive. They only need lichen.
@@ -142,7 +143,78 @@ const CREEPERS = [
       }
     },
   },
+  // Vines on trees. They hang two and a half metres from the limbs at full size, a few strands together.
+  {
+    id: 'vine',
+    make(g) {
+      const c = C('#2f6a32', '#437f38', '#639a45');
+      for (let i = 0; i < 4; i++) {
+        const x = (i - 1.5) * 0.13 + g.rand(-0.05, 0.05),
+          z = g.rand(-0.08, 0.1),
+          L = g.rand(1.5, 2.5),
+          m = g.q < 1 ? 6 : 13,
+          at = (t) => [x + Math.sin(t * 5 + i * 2) * 0.07 * t, 0.05 - t * L, z + Math.cos(t * 4 + i) * 0.06 * t];
+        if (g.q === 1)
+          g.tube(
+            [at(0), at(0.35), at(0.7), at(1)].map((p, n) => [...p, 0.013 - n * 0.003]),
+            4,
+            col('#5b5a30'),
+            { sway: 0.6 },
+          );
+        for (let k = 0; k < m; k++) {
+          const t = (k + 0.4) / m,
+            p = at(t),
+            s = (g.q < 1 ? 0.34 : 0.23) * (1 - t * 0.45);
+          g.card(
+            p[0] + (k % 2 ? 0.05 : -0.05),
+            p[1],
+            p[2],
+            V3(k % 2 ? 0.5 : -0.5, 0.3, 1).normalize(),
+            3.14 + (k % 2 ? 0.5 : -0.5),
+            s,
+            s * 1.25,
+            CELLS.small,
+            c[(i + k) % 3],
+            V3(0, 0.35, 1),
+            {
+              ao: 0.6 + t * 0.4,
+              sway: 0.3 + t,
+            },
+          );
+        }
+      }
+    },
+  },
+  // The same leaves, creeping up the bark
+  {
+    id: 'climber',
+    make(g) {
+      const c = C('#2f6a32', '#437f38', '#639a45');
+      for (let k = 0; k < (g.q < 1 ? 6 : 14); k++) {
+        const t = k / (g.q < 1 ? 6 : 14),
+          s = g.rand(0.2, 0.29) * (g.q < 1 ? 1.35 : 1);
+        g.card(
+          Math.sin(k * 2.4) * 0.17,
+          (t - 0.5) * 1.15,
+          0.05 + g.rand(0, 0.05),
+          V3(Math.sin(k * 2.4) * 0.5, 0.25, 1).normalize(),
+          Math.sin(k * 1.7) * 0.9,
+          s,
+          s,
+          CELLS.small,
+          c[k % 3],
+          V3(0, 0.3, 1),
+          {
+            ao: 0.7 + g.rand(0, 0.25),
+            sway: 0.15,
+          },
+        );
+      }
+    },
+  },
 ];
+const VINE = 5,
+  CLIMBER = 6;
 
 class Creepers {
   static MAX = 2600;
@@ -166,6 +238,7 @@ class Creepers {
     });
     this.ledges = []; // places on the cliffs, worked out once for each planet
     this.barks = new Map(); // places on each tree model's trunk
+    this.holds = new Map(); // and for its vines
     this.wait = 0;
   }
   use(world, ground) {
@@ -224,6 +297,62 @@ class Creepers {
     }
     this.barks.set(mesh, out);
     return out;
+  }
+  // Where vines hold on: up the trunk from the ground, then along the limbs
+  hold(mesh) {
+    let out = this.holds.get(mesh);
+    if (out) return out;
+    const { position: p, normal: n, aK: k } = mesh.geometry.attributes,
+      r = rng(p.count + 5),
+      all = [];
+    let top = 0;
+    for (let i = 0; i < p.count; i++)
+      if (k.getX(i) === 1) {
+        top = Math.max(top, p.getY(i));
+        if (p.getY(i) > 0.3) all.push(i);
+      }
+    out = { trunk: [], limbs: [] };
+    for (let t = 0; t < 500 && all.length; t++) {
+      const i = all[(r() * all.length) | 0],
+        q = [p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getZ(i)],
+        off = Math.hypot(q[0], q[2]),
+        limb = q[1] > Math.max(2, top * 0.42) && off > top * 0.05,
+        list = limb ? out.limbs : out.trunk;
+      if (list.length >= (limb ? 16 : 18) || (!limb && Math.abs(n.getY(i)) > 0.75)) continue;
+      if (list.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]) < (limb ? 0.7 : 0.45))) continue;
+      list.push(q);
+    }
+    out.trunk.sort((a, b) => a[1] - b[1]);
+    this.holds.set(mesh, out);
+    return out;
+  }
+  // The vines of one tree. grown: 0 to 1, from the first leaves at the foot to curtains from the crown
+  drape(mesh, M, i, d2, grown) {
+    const { trunk, limbs } = this.hold(mesh),
+      thin = d2 > 24 * 24, // far off, half as many, each a little larger
+      give = (k, q, size, n) =>
+        this.put(
+          k,
+          d2,
+          M[0] * q[0] + M[4] * q[1] + M[8] * q[2] + M[12],
+          M[1] * q[0] + M[5] * q[1] + M[9] * q[2] + M[13],
+          M[2] * q[0] + M[6] * q[1] + M[10] * q[2] + M[14],
+          M[0] * q[3] + M[8] * q[4],
+          0,
+          M[2] * q[3] + M[10] * q[4],
+          thin ? size * 1.2 : size,
+          hash(i, n + 60),
+        );
+    trunk.forEach((q, n) => {
+      if (thin && n % 2) return;
+      const a = clamp((grown * 1.9 - n / trunk.length) * 5);
+      if (a) give(CLIMBER, q, (0.8 + hash(i, n + 90) * 0.5) * (0.3 + 0.7 * a), n);
+    });
+    limbs.forEach((q, n) => {
+      if (thin && n % 2) return;
+      const a = clamp((grown - 0.35 - (n / limbs.length) * 0.5) / 0.2);
+      if (a) give(VINE, q, Math.min(0.7 + hash(i, n + 120) * 0.95, (M[5] * q[1] - 0.5) / 2.5) * (0.2 + 0.8 * a), n + 20);
+    });
   }
   put(k, d2, x, y, z, nx, ny, nz, size, tone) {
     const K = this.kinds[k],
@@ -287,8 +416,11 @@ class Creepers {
           const M = A.subarray(j * 16, j * 16 + 16),
             i = clamp(toTY(M[14]) | 0, 0, H - 1) * W + clamp(toTX(M[12]) | 0, 0, W - 1),
             wet = moss[i] / 100;
-          if (wet < 0.5 || M[5] < 0.45) continue;
+          const vines = (world.vine[i] - 40) / 60;
+          if ((wet < 0.5 && vines <= 0) || M[5] < 0.3) continue;
           const d2 = (M[12] - eye.x) ** 2 + (M[14] - eye.z) ** 2;
+          if (vines > 0 && d2 < 70 * 70) this.drape(mesh, M, i, d2, vines);
+          if (wet < 0.5 || M[5] < 0.45) continue;
           if (d2 > 60 * 60) continue;
           const spots = this.bark(mesh),
             first = (hash(i, 77) * 14) | 0;

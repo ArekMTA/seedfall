@@ -30,7 +30,7 @@ const SPELLS = [
   {
     id: 'dust',
     name: 'Dust storm',
-    note: 'Bare ground is on the move. Plants and walls hold it, and the greener your planet, the fewer of these come',
+    note: 'Bare ground is on the move. Plants hold it, and the greener your planet, the fewer of these come',
     weeks: [4, 6],
     gust: 1.4,
     odds: (w) => Math.max(0, 1.6 - w.green * 3.2),

@@ -212,6 +212,48 @@ class Sound {
     s.connect(a).connect(g).connect(p).connect(this.world);
     s.start(t, Math.random() * 3, len + 0.1);
   }
+  /* The pop of a seed coming free: a round note that leaps up as it bursts, a tiny click of the husk, and a soft bell after it.
+     One after another they climb a scale, and settle back when you pause. */
+  pops(n) {
+    if (!this.x || this.x.state !== 'running') return;
+    const now = this.x.currentTime;
+    if (!this.popped || now - this.popped > 1.6) this.rung = -1;
+    for (let i = 0; i < Math.min(n, 6); i++) {
+      this.rung = Math.min(this.rung + 1, 11);
+      this.pop(now + i * 0.075 + (i ? Math.random() * 0.02 : 0), this.rung, i ? 0.7 : 1);
+    }
+    this.popped = now;
+  }
+  pop(t, rung, vol) {
+    const x = this.x,
+      m = 62 + 12 * ((rung / 5) | 0) + [0, 2, 4, 7, 9][rung % 5],
+      f = 440 * 2 ** ((m - 69) / 12) * (0.99 + Math.random() * 0.02),
+      o = x.createOscillator(),
+      g = x.createGain(),
+      p = x.createStereoPanner();
+    o.frequency.setValueAtTime(f * 0.55, t);
+    o.frequency.exponentialRampToValueAtTime(f * 1.9, t + 0.055);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.34 * vol, t + 0.006);
+    g.gain.setTargetAtTime(0, t + 0.03, 0.022);
+    p.pan.value = rnd(0.25);
+    o.connect(g).connect(p);
+    p.connect(this.world);
+    p.connect(this.roomW);
+    o.start(t);
+    o.stop(t + 0.25);
+    const s = x.createBufferSource(),
+      a = x.createBiquadFilter(),
+      h = x.createGain();
+    s.buffer = this.noise;
+    a.type = 'bandpass';
+    a.frequency.value = 3200;
+    a.Q.value = 0.9;
+    this.env(h, t, 0.001, 0.13 * vol, 0.025);
+    s.connect(a).connect(h).connect(this.world);
+    s.start(t, Math.random() * 3, 0.06);
+    this.pluck(m + 12, t + 0.045, 0.03 * vol, 0.9, this.world, this.roomW);
+  }
   // Thunder rolls in low and long, softer from far away
   thunder(far) {
     const k = clamp(1.3 - far / 220, 0.25, 1);
@@ -241,9 +283,6 @@ class Sound {
       P(m, 0, 0.07);
       P(m + 12, 0.07, 0.035);
       this.hit(500, 0.7, 0.1, 0.08);
-    } else if (name === 'gather') {
-      [69, 74, 78].forEach((m, i) => P(m, i * 0.06, 0.045, 1.2));
-      this.hit(2600, 0.8, 0.05, 0.05);
     } else if (name === 'no') {
       P(50, 0, 0.07, 0.5);
     } else if (name === 'pick') P(74 + x, 0, 0.035, 0.7);

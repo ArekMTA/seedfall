@@ -4,6 +4,7 @@ const KEY = 'seedfall-remastered-1',
 const TICKS = 1.6; // weeks per second at normal speed
 const NAMES = ['Winter', 'Spring', 'Summer', 'Autumn'],
   REACH = 26, // how far the tools reach, in metres
+  NEAR = 13, // how close ripe seeds show and can be gathered, in metres
   EYE = 1.64,
   DAYLEN = 720; // a day lasts twelve minutes
 const I = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
@@ -12,11 +13,6 @@ const TOOLS = [
   ['dig', 'Dig', '<path d="M14.5 3.5l6 6M17.5 6.500L10 14M7.500 11.500l5 5c-1.500 3-4.500 4-8 4 0-3.500 0-7 3-9z"/>'],
   ['raise', 'Pour', '<path d="M4 4h16l-5.500 7v3h-5v-3zM12 17v.01M9.500 20.500v.01M14.500 20.500v.01M12 21v.01"/>'],
   ['level', 'Level', '<path d="M3 18.500h18M12 4v9M8.500 9.800L12 13.300l3.500-3.500M4 15l2-1.500M20 15l-2-1.500"/>'],
-  [
-    'wall',
-    'Wall',
-    '<rect x="3" y="14" width="8.500" height="5.500" rx="2"/><rect x="12.500" y="14" width="8.500" height="5.500" rx="2"/><rect x="7.500" y="7" width="9" height="5.500" rx="2"/>',
-  ],
   [
     'clear',
     'Remove',
@@ -117,7 +113,6 @@ const TONES = {
   dig: '#6fd0de',
   raise: '#ffc27a',
   level: '#f6dcb4',
-  wall: '#d8c6b8',
   clear: '#ff8f86',
   water: '#7fd2f0',
   gather: '#ffd98a',
@@ -127,13 +122,14 @@ const HELP = {
     ['Left thumb', 'Walk. Push to the edge to run'],
     ['Right thumb', 'Look around'],
     ['Use', 'Plant, gather, or hold to dig and pour. Slide it to aim'],
+    ['Tools', 'Tap the one in hand to put it away'],
     ['Round map', 'Open the map and its layers'],
     ['Season dial', 'Open your field notes'],
   ],
   keys: [
     ['W A S D', 'Walk. Shift to run, Space to jump'],
     ['Mouse', 'Look. Click to use. The wheel changes seed, or the size of other tools'],
-    ['1 to 8', 'Tools. 8 gathers ripe seeds'],
+    ['1 to 7', 'Tools. The same key again puts the tool away'],
     ['Q', 'Seed vault. A dot means a seed has just woken'],
     ['G', 'Take the seed of the plant you point at'],
     ['X', 'Swap back to the last seed'],

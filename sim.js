@@ -27,6 +27,8 @@ const DEEP = 200,
   STEPS_W = 14, // steps the water takes each week
   POOL = 7, // from here on a tile counts as under water
   WEIR = -1.7, // how high the river stands where it leaves the map, in metres. The plain around it is at 0.
+  FULL = 46, // how much water, in %, soil can hold against its own weight. The rest drains away below
+  DRAIN = 5, // what open land loses from standing water each week
   SPRING = 6; // what a full water table feeds into each tile of the riverbed in a week
 const AROUND = [
   [1, 0, 1],
@@ -269,6 +271,7 @@ class World {
     // Lichen and moss come by themselves once the air is humid enough, on ground, cliffs, boulders and trunks. Both 0..100.
     this.lichen = f();
     this.moss = f();
+    this.vine = f(); // on the tree in each tile. Up to 40 the moss is only getting older, above that vines are growing
     // Every seed is aboard, but each stays asleep until the planet has room for it
     this.awake = new Uint8Array(SPECIES.length);
     for (const s of STARTERS) this.awake[SPECIES.findIndex((p) => p.id === s)] = 1;
@@ -313,7 +316,21 @@ class World {
       const rough = clamp(cliff[i] * 4);
       go(this.lichen, i, clamp((hum[i] - 15) / 7) * (45 + 55 * Math.max(rough, this.stone[i])), 0.02);
       go(this.moss, i, clamp((hum[i] - 21) / 13) * Math.max(rough, 0.15 + (0.85 * shade[i]) / 100) * 100, 0.014);
+      this.climb(i);
     }
+  }
+  // Moss that has sat on a tree for two years may turn to vines: likely on the giants, now and then on the others
+  climb(i) {
+    const { vine, moss } = this,
+      k = this.sp[2][i] - 1;
+    if (k < 0 || SPECIES[k].id === 'saguaro' || this.size[2][i] < 0.45) return;
+    if (vine[i] > 40) {
+      // They need a while to reach the crown, and wither slowly if the air dries out
+      if (moss[i] > 30) vine[i] = Math.min(100, vine[i] + 0.8);
+      else vine[i] = Math.max(0, vine[i] - 0.4);
+    } else if (moss[i] < 45) vine[i] = Math.max(0, vine[i] - 0.4);
+    else if (vine[i] < 40) vine[i] = Math.min(40, vine[i] + 40 / (2 * YEAR));
+    else if (this.dice() < (SPECIES[k].tall >= 12 ? 0.016 : 0.0016)) vine[i] = 41;
   }
   tileOf(c) {
     return ((((c / FW) | 0) / FINE) | 0) * W + (((c % FW) / FINE) | 0);
@@ -653,6 +670,8 @@ class World {
       const x = i % W,
         beside = (seep[x ? i - 1 : i] + seep[x < W - 1 ? i + 1 : i] + seep[i >= W ? i - W : i] + seep[i < N - W ? i + W : i]) / 4;
       seep[i] += ((pool[i] > POOL ? 100 : beside * 0.94) - seep[i]) * 0.12;
+      // Ground wetter than it can hold drains to the depths, quickly through sand and slowly through clay. Beside water it stays damp.
+      if (pool[i] <= POOL && wet[i] > FULL) wet[i] -= (wet[i] - FULL) * 0.11 * (1 - clay[i] * 0.007) * (1 - seep[i] * 0.006);
       if (pool[i] <= 0.01) {
         pool[i] = 0;
         if (wet[i] < 14 && clay[i] > this.clay0[i]) clay[i] += (this.clay0[i] - clay[i]) * 0.0012; // dry clay cracks and blows away, slowly
@@ -665,6 +684,8 @@ class World {
       pool[i] -= soak;
       // A riverbed over a low water table drinks its floods, until rain and clay have done their work
       if (gravel[i] > 0.3 && elev[i] > -0.8) pool[i] = Math.max(0, pool[i] - gravel[i] * 13 * open * (1 - this.table) ** 2);
+      // Thin sheets of water on open land find cracks and roots and are gone in a few weeks. Only real hollows and the river hold water.
+      if (gravel[i] <= 0.3 && elev[i] > -0.8) pool[i] = Math.max(0, pool[i] - DRAIN * (1 - clay[i] * 0.004) - pool[i] * 0.06);
       const dry = Math.min(
         pool[i],
         2.3 * (temp[i] / 36) * (0.25 + wind[i] / 11) * (1 - shade[i] * 0.006) * (1.9 - 0.9 * Math.min(1, pool[i] / 40)),
@@ -1651,6 +1672,7 @@ class World {
   }
   kill(l, i) {
     this.deaths += this.sp[l][i] > 0;
+    if (l === 2) this.vine[i] = 0;
     this.sp[l][i] = 0;
     this.size[l][i] = this.hp[l][i] = this.age[l][i] = this.ripe[l][i] = 0;
   }
@@ -1678,6 +1700,7 @@ class World {
   place(k, i, x, y, l = this.placeIn(k, i)) {
     if (l < 0) l = placesFor(k)[0];
     this.put = l;
+    if (l === 2) this.vine[i] = 0;
     this.deaths += this.sp[l][i] > 0; // crowded out
     this.births++;
     this.sp[l][i] = k + 1;
@@ -1845,6 +1868,7 @@ class World {
     ['clay', 2.5],
     ['seep', 2.5],
     ['silty', 2.5],
+    ['vine', 2.5],
   ];
   save() {
     const b = (a) => {

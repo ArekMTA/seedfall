@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Seedfall remastered</title>
-<meta name="claude:search" content="Seedfall remastered is a slow, cosy first-person ecosystem game. You land on a dead desert planet with a vault of 19 kinds of seed and bring it back to life: planting, digging, watering, building dry-stone walls, and watching grass, flowers, trees and, one day, rain return to a land of mesas, cliffs and a winding dry wash. Painterly 3D with a moving sun, golden evenings, starry nights and gentle music. Keyboard and mouse or touch. A relaxing terraforming and gardening sandbox.">
+<meta name="claude:search" content="Seedfall remastered is a slow, cosy first-person ecosystem game. You land on a dead desert planet with a vault of 19 kinds of seed and bring it back to life: planting, digging, watering, gathering seeds, and watching grass, flowers, trees and, one day, rain return to a land of mesas, cliffs and a winding dry wash. Painterly 3D with a moving sun, golden evenings, starry nights and gentle music. Keyboard and mouse or touch. A relaxing terraforming and gardening sandbox.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -52,7 +52,7 @@
 </div>
 
 <div id="map" class="sheet" hidden role="dialog" aria-label="Map">
-  <div id="chart"><div id="you"><svg viewBox="0 0 24 24"><path d="M12 2l7 19-7-4-7 4z"/></svg></div><div id="base">Lander</div></div>
+  <div id="chart"><div id="you"><i></i><svg viewBox="0 0 24 24"><path d="M12 2l7 19-7-4-7 4z"/></svg><b>You</b></div><div id="base">Lander</div></div>
   <header><h1>Map</h1><p>North is up. The wind blows east.</p></header>
   <div id="stages"></div>
   <div id="layers" role="group" aria-label="Scan layers"></div>
@@ -113,6 +113,7 @@
 <script src="effects.js"></script>
 <script src="studio.js"></script>
 <script src="sowing.js"></script>
+<script src="seeds.js"></script>
 <script src="minimap.js"></script>
 <script src="flight.js"></script>
 <script src="graphs.js"></script>

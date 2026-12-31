@@ -178,7 +178,7 @@ const changes = (s) => [...effects(s).map((e) => e.text), ...costs(s)];
 /* What to say when a condition is wrong: [short want, what is wrong, how to fix it, effect that helps]. */
 const LACKS = {
   wind: {
-    high: ['shelter', 'Too windy', 'Plant a windbreak or build a wall to the west, or sow in a hollow.', 'block'],
+    high: ['shelter', 'Too windy', 'Plant a windbreak to the west, or sow in a hollow.', 'block'],
     low: ['more wind', 'Too still', 'Choose a more open spot.'],
   },
   water: {
@@ -207,7 +207,7 @@ const LACKS = {
     high: ['less nitrogen', 'Too much nitrogen', 'Choose barer ground.'],
   },
   shade: {
-    low: ['shade', 'Not enough shade', 'Sow beside something taller, or against a wall.', 'shade'],
+    low: ['shade', 'Not enough shade', 'Sow beside something taller.', 'shade'],
     high: ['sun', 'Too shaded', 'Choose an open spot, or remove what is above it.'],
   },
   hum: {
@@ -319,24 +319,13 @@ function spreading(s) {
 const T_ = 2; // metres to a tile
 const GATHER = {
   name: 'Gather seeds',
-  note: 'Golden seeds float over plants that are ripe. Tap or click one to put them in your vault.',
+  note: 'Seeds float over ripe plants close to you, a different one for each kind. Tap or click one to gather it. Once your pouch of a kind is full, its seeds no longer show.',
   does: [
     'Only full-size plants set seed. Stunted ones never do',
     'Ripe seeds hang for a few months, then the plant spreads them itself',
     'What you gather is not spread, so leave some if you want a patch to grow',
   ],
   care: 'If you run out and none are grown enough to gather from, the ship slowly grows you a few more.',
-};
-const WALL = {
-  name: 'Build a stone wall',
-  note: 'Patch lays a line across your view. Stone is everywhere, so walls are free.',
-  does: [
-    'Shelters the land east of it for about ten tiles',
-    'Stops most blown sand',
-    'Holds back running water like a dam',
-    'Shades the ground at its foot',
-  ],
-  care: 'Nothing grows on the wall itself, and building over plants removes them. It is no help to plants on its west side. Use Remove to take it down.',
 };
 if (typeof module !== 'undefined') module.exports = { spreading, suitedTo, changes, effects, checkup, waiting, EFFECTS };
 

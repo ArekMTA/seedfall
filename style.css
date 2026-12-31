@@ -927,13 +927,56 @@ summary {
   top: 0;
   pointer-events: none;
 }
+/* You, on the map: a dark disc so the arrow stands out on sand, water and leaves alike, and a slow ring to find it by */
+#you {
+  z-index: 2;
+}
+#you::before,
+#you i {
+  content: '';
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  margin: -23px;
+  border-radius: 50%;
+}
+#you::before {
+  background: #1d2a33;
+  border: 3px solid #fff6e2;
+  box-shadow: 0 2px 12px rgba(20, 10, 10, 0.55);
+}
+#you i {
+  border: 3px solid #fff6e2;
+  animation: here 2.6s ease-out infinite;
+}
 #you svg {
-  width: 26px;
-  height: 26px;
-  margin: -13px;
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  margin: -14px;
   fill: var(--sun);
-  stroke: #2a1a14;
-  stroke-width: 1.5;
+  stroke: #1d2a33;
+  stroke-width: 1;
+  transform: rotate(var(--turn, 0rad));
+}
+#you b {
+  position: absolute;
+  top: 28px;
+  transform: translateX(-50%);
+  font-size: 15px;
+  text-shadow:
+    0 0 4px #1b1420,
+    0 1px 8px #1b1420;
+}
+@keyframes here {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(2.3);
+    opacity: 0;
+  }
 }
 #base {
   font-size: 14px;
@@ -1388,8 +1431,8 @@ input[type='range'] {
     font-size: 14px;
     padding: 0 11px;
   }
-  body.touch #acts [data-do='about'] {
-    display: none;
+  body.touch #acts button {
+    padding: 0 9px;
   }
   body.touch #tools button {
     width: 50px !important;
@@ -2156,4 +2199,11 @@ body.touch #flight kbd {
 #mix input {
   width: 100%;
   margin: 0;
+}
+
+/* Empty hands: nothing to use or resize */
+body.free #use,
+body.free #acts [data-do='size'] {
+  opacity: 0.35;
+  pointer-events: none;
 }

@@ -338,6 +338,51 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     for (let t = 0; t < YEAR; t++) p.grow();
     assert(p.sp[2][i] === k + 1, 'a grown tree outlasts one bad year');
   }
+  // Vines: only on trees that have been mossy for years, sooner on giants, and gone with the tree
+  {
+    const p = new World(seed, true),
+      at = (n) => 10 * W + 5 + n * 3,
+      vines = { kapok: 0, mesquite: 0, saguaro: 0 };
+    Object.keys(vines).forEach((id, r) => {
+      for (let n = 0; n < 25; n++) {
+        p.place(idx(id), at(n) + r * 6 * W);
+        p.size[2][at(n) + r * 6 * W] = 1;
+      }
+    });
+    p.moss.fill(80);
+    const run = (years) => {
+      for (let t = 0; t < years * YEAR; t++) for (let i = 0; i < N; i++) p.climb(i);
+      for (const id in vines) vines[id] = 0;
+      for (let i = 0; i < N; i++) if (p.vine[i] > 40) vines[SPECIES[p.sp[2][i] - 1].id]++;
+    };
+    run(1.9);
+    assert(!vines.kapok && !vines.mesquite, 'moss has to be old first');
+    run(5);
+    console.log(`   vines after seven mossy years: on ${vines.kapok} of 25 kapoks, ${vines.mesquite} of 25 mesquites`);
+    assert(vines.kapok > 18 && vines.mesquite < vines.kapok / 1.5 && !vines.saguaro, 'mostly on the giants');
+    const q = World.load(JSON.parse(JSON.stringify(p.save())));
+    assert(
+      q.vine.every((v, i) => Math.abs(v - p.vine[i]) < 0.5),
+      'vines are saved',
+    );
+    const i = p.vine.findIndex((v) => v > 40);
+    p.kill(2, i);
+    assert.equal(p.vine[i], 0);
+  }
+  // Standing water leaves open ground, but stays in a real hollow
+  {
+    const p = new World(seed, true),
+      open = 20 * W + 20,
+      deep = 40 * W + 60;
+    for (let n = 0; n < 5; n++) mould(p, 60, 40, 2.5, -0.35);
+    p.clay.fill(45);
+    p.wet.fill(100);
+    for (const i of [open, open + 1, open + W]) p.pool[i] = 60;
+    for (let i = 0; i < N; i++) if (p.elev[i] < -0.8) p.pool[i] = 150;
+    for (let t = 0; t < 8; t++) p.flow();
+    assert(p.pool[open] < POOL && p.wet[open] < 85, 'a flooded plain drains in weeks, even on clay');
+    assert(p.pool[deep] > 20, 'a pond stays');
+  }
   // Sharing ground: plants come up through crust and beside other kinds, until the tile is full
   {
     const p = new World(seed, true),
