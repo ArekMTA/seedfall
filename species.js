@@ -3,7 +3,7 @@
    needs: factor -> [dies below, happy from, happy to, dies above]. Leave a factor out if the plant doesn't care.
      temp °C · hum % · wind m/s · water % · soil (organic matter) % · nitro % · shade % · rock % · clay %
    young: overrides that apply only until the plant is established (e.g. saguaro needs a nurse plant).
-   layer: 0 ground, 1 shrub, 2 tree. One plant of each layer can share a tile, so understoreys work.
+   layer: 0 ground, 1 shrub, 2 tree. Each tile has places for several plants (PLACES), so mixtures and understoreys work.
    gives: how a full-grown plant changes its surroundings
      shade 0-1 · block (windbreak) 0-1 · litter (soil it builds toward) · fix (nitrogen, negative = consumes)
      sweat (moisture released to the air) 0-1 · hold (helps rain soak in) 0-1
@@ -13,6 +13,10 @@
    spread: weekly chance of self-seeding · reach: tiles */
 const _ = -999,
   X = 999;
+// The places for plants in one tile, by layer: a ground plant, a shrub, a tree, the crust under everything, a second ground plant, a second shrub
+const PLACES = [0, 1, 2, 0, 0, 1],
+  UNDER = 3,
+  placesFor = (k) => (k === 0 ? [UNDER] : [[0, 4], [1, 5], [2]][SPECIES[k].layer]); // species 0 is the crust
 const SPECIES = [
   {
     id: 'crust',
@@ -363,7 +367,7 @@ const SPECIES = [
     reach: 6,
     note: 'Marks a desert spring. Stands the heat as long as its feet are wet, so line the river with it.',
     needs: {
-      clay: [_, _, 48, 80],
+      clay: [_, _, 65, 100],
       water: [28, 40, X, X],
       soil: [12, 19, X, X],
       nitro: [10, 16, X, X],
@@ -781,6 +785,9 @@ const GOALS = [
 ];
 if (typeof module !== 'undefined')
   module.exports = {
+    PLACES,
+    UNDER,
+    placesFor,
     SPECIES,
     OLD_KINDS,
     HEIRS,

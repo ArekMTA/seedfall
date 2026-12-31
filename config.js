@@ -49,7 +49,6 @@ const SPEEDS = [
 const SIZES = [
   [0, 'Single'],
   [1, 'Patch'],
-  [2, 'Field'],
 ];
 const DIGS = [
   [0.8, 'Narrow', 1.3],
@@ -112,7 +111,7 @@ const QUALITY = {
 };
 // Sowing. GAP: metres each kind of plant likes between itself and the next: ground cover, shrubs, trees. SPAN: radius of each brush size.
 const GAP = [1.5, 2.3, 4.6],
-  SPAN = [0, 4.9, 8.6];
+  SPAN = [0, 4.9];
 const TONES = {
   plant: '#a9d46a',
   dig: '#6fd0de',

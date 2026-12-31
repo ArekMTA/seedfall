@@ -31,8 +31,8 @@ class Sower {
     for (let b = Math.max(0, ty - R); b <= Math.min(H - 1, ty + R); b++)
       for (let a = Math.max(0, tx - R); a <= Math.min(W - 1, tx + R); a++) {
         const i = b * W + a;
-        for (let q = 0; q < 3; q++) {
-          if ((l >= 0 && q !== l) || !world.sp[q][i] || (keep >= 0 && world.room(keep, i))) continue;
+        for (let q = 0; q < PLACES.length; q++) {
+          if ((l >= 0 && PLACES[q] !== l) || !world.sp[q][i] || (keep >= 0 && world.room(keep, i))) continue;
           const d = Math.hypot(toX(world.px(q, i)) - x, toZ(world.py(q, i)) - z);
           if (d < o.d) {
             o.d = d;
@@ -43,13 +43,41 @@ class Sower {
       }
     return o;
   }
+  // Is there bare earth enough at a point for this seed? Its own kind likes some distance, other kinds need only a little,
+  // and anything grows up through crust.
+  open(world, k, x, z, size) {
+    const l = SPECIES[k].layer,
+      own = GAP[l] * (size ? 0.85 : 0.4),
+      other = l === 2 ? own : [0.35, 0.8][l],
+      tx = Math.floor(toTX(x)),
+      ty = Math.floor(toTY(z)),
+      R = l === 2 ? 3 : 1;
+    for (let b = Math.max(0, ty - R); b <= Math.min(H - 1, ty + R); b++)
+      for (let a = Math.max(0, tx - R); a <= Math.min(W - 1, tx + R); a++) {
+        const i = b * W + a;
+        for (let q = 0; q < PLACES.length; q++) {
+          const o = world.sp[q][i];
+          if (!o || PLACES[q] !== l || (o - 1 !== k && (q === UNDER || k === 0))) continue;
+          if (o - 1 !== k && SPECIES[o - 1].stage < SPECIES[k].stage && world.placeIn(k, i) === q) continue; // it would give way
+          if (Math.hypot(toX(world.px(q, i)) - x, toZ(world.py(q, i)) - z) < (o - 1 === k ? own : other)) return false;
+        }
+      }
+    return true;
+  }
   // Where the seeds would go from here. A taken tile gives way to the nearest free one beside it.
   spots(world, seed, size, x, z) {
     const l = SPECIES[seed].layer,
       o = [],
-      taken = new Set(),
-      clear = GAP[l] * (size ? 0.85 : 0.4);
-    for (const [ox, oz] of this.deal(l, size)) {
+      taken = new Set();
+    let tries = this.deal(l, size);
+    // A single seed finds the nearest gap, within a step of where you point
+    if (!size)
+      tries = [
+        ...tries,
+        ...[0.35, 0.7, 1.05].flatMap((d) => [0, 1, 2, 3, 4, 5].map((n) => [Math.cos(n + d * 3) * d, Math.sin(n + d * 3) * d])),
+      ];
+    for (const [ox, oz] of tries) {
+      if (!size && o.length) break;
       const X1 = x + ox,
         Z1 = z + oz,
         u = toTX(X1),
@@ -84,7 +112,7 @@ class Sower {
       if (!best) continue;
       const bx = toX(best.x),
         bz = toZ(best.y);
-      if (Math.hypot(bx, bz) < 3 || this.nearest(world, bx, bz, l, seed).d < clear) continue;
+      if (Math.hypot(bx, bz) < 3 || !this.open(world, seed, bx, bz, size)) continue;
       taken.add(best.i);
       o.push(best);
     }
@@ -100,7 +128,7 @@ class Sower {
     for (let b = Math.max(0, ty - r); b <= Math.min(H - 1, ty + r); b++)
       for (let a = Math.max(0, tx - r); a <= Math.min(W - 1, tx + r); a++) {
         const i = b * W + a;
-        for (let l = 0; l < 3; l++) {
+        for (let l = 0; l < PLACES.length; l++) {
           if (world.ripe[l][i] < 1) continue;
           const px = toX(world.px(l, i)),
             pz = toZ(world.py(l, i));
@@ -111,11 +139,13 @@ class Sower {
   }
   // What the remove tool would take: the plant you point at, or everything within reach of the ring
   pickings(world, size, x, z, i) {
+    this.only = -1;
     const R = SPAN[size],
       o = [];
     if (!R) {
       const n = this.nearest(world, x, z);
       if (world.wall[i]) return [i];
+      this.only = n.l; // just the one you point at
       return n.d < 1.3 ? [n.i] : [];
     }
     const tx = toTX(x) | 0,
@@ -125,7 +155,7 @@ class Sower {
       for (let a = Math.max(0, tx - r); a <= Math.min(W - 1, tx + r); a++) {
         const j = b * W + a;
         let d = world.wall[j] ? Math.hypot(toX(a + 0.5) - x, toZ(b + 0.5) - z) : 99;
-        for (let l = 0; l < 3; l++)
+        for (let l = 0; l < PLACES.length; l++)
           if (world.sp[l][j]) d = Math.min(d, Math.hypot(toX(world.px(l, j)) - x, toZ(world.py(l, j)) - z));
         if (d < R) o.push(j);
       }

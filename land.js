@@ -879,11 +879,11 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
       M[o + 3] = clamp((w.wet[i] - 4) / 55) * 255;
       let c = 0,
         cr = 0;
-      for (let l = 0; l < 3; l++) {
+      for (let l = 0; l < PLACES.length; l++) {
         const k = w.sp[l][i];
         if (!k) continue;
         if (k === 1) cr += w.size[l][i];
-        else c += w.size[l][i] * [0.55, 0.3, 0.25][l];
+        else c += w.size[l][i] * [0.55, 0.3, 0.25][PLACES[l]];
       }
       C1[o] = clamp(c + clamp((w.soil[i] - 2) / 16) * clamp((w.wet[i] - 4) / 14) * 0.75) * 255;
       C1[o + 1] = clamp(cr) * 255;

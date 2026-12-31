@@ -32,7 +32,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - Past `QUALITY.far`, plants are drawn as pictures: `Plants.takePictures` photographs each species once at the start, `cardMaterial` lights the cards. Every plant on the map is drawn; only what is out of view is skipped.
 - Ground and cliff detail thinner than a pixel (`mp` in the ground shader) is widened and faded, so it doesn't flicker as you turn.
 - `notes.planted` counts what you have sown of each species. `World.share` is the part of the map where a seed would live.
-- Patch and Field show one soft circle (`uDisc`).
+- Patch shows one soft circle (`uDisc`). Each tile has places for crust, two ground plants, two shrubs and a tree (`PLACES`; `World.placeIn` picks one).
 
 ## The tutorial
 - `guide.js` holds nine lessons, each with its words for keys and touch, what glows, and when it is done. Edit `LESSONS` to change them and `ARRIVES` for when each part of the screen appears.

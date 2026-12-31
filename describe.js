@@ -319,17 +319,17 @@ function spreading(s) {
 const T_ = 2; // metres to a tile
 const GATHER = {
   name: 'Gather seeds',
-  note: 'Golden seeds float over plants that are ripe. Look at one and use this to put them in your vault.',
+  note: 'Golden seeds float over plants that are ripe. Tap or click one to put them in your vault.',
   does: [
     'Only full-size plants set seed. Stunted ones never do',
     'Ripe seeds hang for a few months, then the plant spreads them itself',
     'What you gather is not spread, so leave some if you want a patch to grow',
   ],
-  care: 'If a kind dies out and you have none left, the ship slowly grows you a few more.',
+  care: 'If you run out and none are grown enough to gather from, the ship slowly grows you a few more.',
 };
 const WALL = {
   name: 'Build a stone wall',
-  note: 'Patch and Field lay a line across your view. Stone is everywhere, so walls are free.',
+  note: 'Patch lays a line across your view. Stone is everywhere, so walls are free.',
   does: [
     'Shelters the land east of it for about ten tiles',
     'Stops most blown sand',

@@ -34,8 +34,8 @@ class Life {
       0,
       {},
       '',
-      'w=around(s.xyz*vec3(26.,9.,26.)+vec3(uTime*(.35+s.w*.5),sin(uTime*.4+s.w*20.)*.6,sin(uTime*.3+s.x*20.)*.7),vec3(26.,9.,26.));size=.016+.016*s.w;float d=distance(w,uEye);vA=smoothstep(.6,2.5,d)*smoothstep(13.,7.,d)*(1.-uNight*.9)*(1.-uStorm);',
-      'float b=pow(max(dot(normalize(vec3(0.,0.,0.)+uSunDir),uSunDir),0.),1.);c=vec4(uSunCol*.42+vec3(.1,.08,.02),smoothstep(1.,.0,r)*vA*(.28+.35*vS.w)*b);',
+      'w=around(s.xyz*vec3(26.,9.,26.)+vec3(uTime*(.35+s.w*.5),sin(uTime*.4+s.w*20.)*.6,sin(uTime*.3+s.x*20.)*.7),vec3(26.,9.,26.));size=.012+.012*s.w;float d=distance(w,uEye);vA=smoothstep(.6,2.5,d)*smoothstep(13.,7.,d)*(1.-uNight*.9)*(1.-uStorm);',
+      'float b=pow(max(dot(normalize(vec3(0.,0.,0.)+uSunDir),uSunDir),0.),1.);c=vec4(uSunCol*.42+vec3(.1,.08,.02),smoothstep(1.,.0,r)*vA*(.1+.14*vS.w)*b);',
     );
     // Blown sand: long soft streaks at the speed of the wind where you stand
     const strip = (n, frag, vert, uniforms) => {

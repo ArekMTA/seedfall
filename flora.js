@@ -1829,8 +1829,8 @@ const SHAPES = 6,
 class Plants {
   constructor(scene) {
     this.next = 0;
-    this.shown = [0, 1, 2].map(() => new Float32Array(N));
-    this.was = [0, 1, 2].map(() => new Uint8Array(N));
+    this.shown = PLACES.map(() => new Float32Array(N));
+    this.was = PLACES.map(() => new Uint8Array(N));
     this.born = new Map();
     this.kinds = SPECIES.map((s, k) => {
       const F = FLORA[s.id],
@@ -1933,11 +1933,8 @@ class Plants {
   refresh(k, world, ground, eye, q) {
     const { s, lod } = this.kinds[k],
       l = s.layer,
-      sp = world.sp[l],
-      size = world.size[l],
-      hp = world.hp[l],
-      show = this.shown[l],
-      was = this.was[l],
+      places = placesFor(k),
+      ALL = N * PLACES.length,
       cx = toTX(eye.x),
       cy = toTY(eye.z),
       near = (q.near[l] / T) ** 2,
@@ -1956,49 +1953,59 @@ class Plants {
       keep = ((l < 2 ? [7, 12][l] : 20 + s.tall * 1.6) / T) ** 2;
     let c0 = 0,
       c1 = 0; // out of sight, and too far off to throw a shadow into view: not drawn
-    for (let i = 0; i < N; i++) {
-      if (sp[i] !== k + 1) {
-        if (!sp[i]) show[i] = was[i] = 0;
-        continue;
+    for (const g of places) {
+      const sp = world.sp[g],
+        size = world.size[g],
+        show = this.shown[g],
+        was = this.was[g];
+      for (let i = 0; i < N; i++) {
+        if (sp[i] !== k + 1) {
+          if (!sp[i]) show[i] = was[i] = 0;
+          continue;
+        }
+        if (was[i] !== k + 1) {
+          was[i] = k + 1;
+          if (!this.born.has(g * N + i)) show[i] = 0;
+        }
+        // Growth is eased. A new plant in an old one's place just starts small: only grass dies back in view
+        if (l && size[i] < show[i] - 0.02) show[i] = size[i];
+        else show[i] += (size[i] - show[i]) * 0.3;
+        const d = (world.px(g, i) - cx) ** 2 + (world.py(g, i) - cy) ** 2;
+        if (V && d > keep) {
+          const a = toX(world.px(g, i)) - eye.x,
+            b = toZ(world.py(g, i)) - eye.z;
+          if (a * V.x + b * V.z < V.c * Math.sqrt(a * a + b * b)) continue;
+        }
+        if (d < far) L[c0++] = Math.round(d * 8) * ALL + g * N + i;
+        else P[c1++] = Math.round(d * 8) * ALL + g * N + i;
       }
-      if (was[i] !== k + 1) {
-        was[i] = k + 1;
-        if (!this.born.has(l * N + i)) show[i] = 0;
-      }
-      // Growth is eased. A new plant in an old one's place just starts small: only grass dies back in view
-      if (l && size[i] < show[i] - 0.02) show[i] = size[i];
-      else show[i] += (size[i] - show[i]) * 0.3;
-      const d = (world.px(l, i) - cx) ** 2 + (world.py(l, i) - cy) ** 2;
-      if (V && d > keep) {
-        const a = toX(world.px(l, i)) - eye.x,
-          b = toZ(world.py(l, i)) - eye.z;
-        if (a * V.x + b * V.z < V.c * Math.sqrt(a * a + b * b)) continue;
-      }
-      if (d < far) L[c0++] = Math.round(d * 8) * N + i;
-      else P[c1++] = Math.round(d * 8) * N + i;
     }
     L.length = c0;
     L.sort((a, b) => a - b);
     for (let j = 0; j < c1; j++) L.push(P[j]); // these need no order
     for (const e0 of L) {
-      const i = e0 % N,
-        d = (e0 - i) / N / 8,
-        x = world.px(l, i),
-        y = world.py(l, i),
+      const at = e0 % ALL,
+        i = at % N,
+        g = (at - i) / N,
+        d = (e0 - at) / ALL / 8,
+        grown = this.shown[g][i],
+        x = world.px(g, i),
+        y = world.py(g, i),
         X = toX(x),
         Z = toZ(y);
       if (l && X * X + Z * Z < 5.8) continue; // nothing tall comes up through the lander
-      const id = (hash(i + l * N, (world.sx[l][i] + 128) * 256 + world.sy[l][i] + 128) * 1e9) | 0,
+      const id = (hash(at, (world.sx[g][i] + 128) * 256 + world.sy[g][i] + 128) * 1e9) | 0,
         v = (hash(id, 1) * SHAPES) | 0;
       let o = d < far ? v * 3 + (d < near ? 0 : d < mid ? 1 : 2) : CARDS;
       while (o < CARDS && n[o] >= lod[o].instanceMatrix.count) o = o % 3 === 2 ? CARDS : o + 1; // full: make do with the next one down
-      let up = smooth(0, 0.045, show[i]);
+      if (n[o] >= lod[o].instanceMatrix.count) continue;
+      let up = smooth(0, 0.045, grown);
       if (this.born.size) {
-        const t0 = this.born.get(l * N + i);
+        const t0 = this.born.get(at);
         if (t0 !== undefined) {
           const t = clamp((now - t0) / 1500);
           up = t * t * (3 - 2 * t);
-          if (t >= 1) this.born.delete(l * N + i);
+          if (t >= 1) this.born.delete(at);
         }
       }
       const j = n[o]++,
@@ -2007,9 +2014,9 @@ class Plants {
         z =
           up *
           (l === 2
-            ? (0.03 + 0.97 * Math.pow(show[i], 0.85)) * (0.64 + 0.8 * hash(id, 3) ** 1.7)
-            : (0.08 + 0.92 * Math.pow(show[i], 0.72)) * (1 - range / 2 + hash(id, 3) * range)),
-        wide = (1 + (hash(id, 4) - 0.5) * 0.34) * (l === 2 ? 0.7 + 0.3 * Math.min(1, show[i] * 1.6) : 1),
+            ? (0.03 + 0.97 * Math.pow(grown, 0.85)) * (0.64 + 0.8 * hash(id, 3) ** 1.7)
+            : (0.08 + 0.92 * Math.pow(grown, 0.72)) * (1 - range / 2 + hash(id, 3) * range)),
+        wide = (1 + (hash(id, 4) - 0.5) * 0.34) * (l === 2 ? 0.7 + 0.3 * Math.min(1, grown * 1.6) : 1),
         tall = z * (0.84 + hash(id, 5) * 0.34),
         c = Math.cos(a) * z,
         e = Math.sin(a) * z,
@@ -2031,7 +2038,7 @@ class Plants {
       m[p + 13] = ground.height(x, y) - 0.02;
       m[p + 14] = Z;
       m[p + 15] = 1;
-      const sick = 1 - Math.min(1, hp[i] * 1.8),
+      const sick = 1 - Math.min(1, world.hp[g][i] * 1.8),
         b = 0.84 + hash(id, 8) * 0.3,
         w = (hash(id, 9) - 0.5) * 0.16;
       K[o][j * 3] = b * (1 + w + sick * 0.25);
@@ -2072,7 +2079,7 @@ class Plants {
   }
   settle(world) {
     this.born.clear();
-    for (let l = 0; l < 3; l++) {
+    for (let l = 0; l < PLACES.length; l++) {
       this.shown[l].set(world.size[l]);
       this.was[l].set(world.sp[l]);
     }

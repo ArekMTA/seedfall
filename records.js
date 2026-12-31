@@ -63,7 +63,7 @@ class Records {
     const n = SPECIES.map(() => 0),
       kg = SPECIES.map(() => 0),
       size = w.sp[0].length;
-    for (let l = 0; l < 3; l++)
+    for (let l = 0; l < PLACES.length; l++)
       for (let i = 0; i < size; i++) {
         const k = w.sp[l][i] - 1;
         if (k < 0) continue;

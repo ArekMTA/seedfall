@@ -16,6 +16,8 @@ const assert = require('assert'),
   fmt = (a) => a.map((v) => (v * 100).toFixed(1)).join('/');
 // A world where it already rains, for testing what rain does
 const rainy = (w) => Object.assign(w, { rained: 1, showers: 1 });
+// How many of a kind are growing
+const count = (w, k) => w.sp.reduce((n, a) => n + a.reduce((m, v) => m + (v === k + 1), 0), 0);
 const avg = (a) => a.reduce((x, y) => x + y) / a.length;
 const verbose = process.argv.includes('-v');
 
@@ -187,7 +189,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
         [40, 'agave'],
       ]) {
         const k = kind(id),
-          l = SPECIES[k].layer;
+          l = placesFor(k)[0];
         c.sp[l][at(x)] = k + 1;
         c.size[l][at(x)] = 1;
       }
@@ -211,15 +213,17 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       OLD_KINDS.forEach((id, k) => (put[k] = k + 1));
       delete d.n;
       const b = btoa(String.fromCharCode(...put));
+      for (const a of ['p', 's', 'rp']) d[a].length = 3; // as it was, with crust among the ground plants
       for (const l of [0, 1, 2]) d.p[l][0] = b;
       const e = World.load(d);
       OLD_KINDS.forEach((id, k) => {
-        const s = SPECIES[e.sp[0][k] - 1];
+        const s = SPECIES[(e.sp[0][k] || e.sp[UNDER][k]) - 1];
         assert(s && s.id === (HEIRS[id] || id), `${id} should live on`);
+        assert.equal(e.sp[UNDER][k] > 0, s.id === 'crust', 'crust moves under the rest');
       });
       const f = World.load(JSON.parse(JSON.stringify(e.save())));
       assert(
-        f.sp[0].every((v, i) => v === e.sp[0][i]),
+        f.sp.every((a, l) => a.every((v, i) => v === e.sp[l][i])),
         'and is saved under its new number',
       );
     }
@@ -227,9 +231,9 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     for (let n = 0; n < 60; n++) p.dig(20.5, 10.5, 1.5, 0.15);
     assert(p.rock[10 * W + 20] > r0 + 15, 'rock lies deeper');
     p.place(0, 50 * W + 50);
-    p.size[0][50 * W + 50] = 1;
+    p.size[UNDER][50 * W + 50] = 1;
     for (let n = 0; n < 8; n++) p.dig(50.5, 50.5, 1, 0.2);
-    assert.equal(p.sp[0][50 * W + 50], 0);
+    assert.equal(p.sp[UNDER][50 * W + 50], 0);
   }
 
   // Weather: none before the first rain, then every kind in turn, and it always passes
@@ -289,7 +293,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     for (let t = 0; t < 60; t++) p.tick();
     const R = p.records,
       last = R.weeks.length - 1,
-      n = SPECIES.map((s, k) => p.sp[s.layer].reduce((a, v) => a + (v === k + 1), 0));
+      n = SPECIES.map((s, k) => count(p, k));
     assert.equal(R.weeks[last], p.week - (p.week % 4), 'a reading every four weeks');
     if (p.week % 4 === 0)
       assert.deepEqual(
@@ -311,6 +315,55 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       `   records: ${R.weeks.length} readings, one every ${R.every} weeks, ${(JSON.stringify(R.save()).length / 1024) | 0} KB`,
     );
   }
+  // Deep roots quench a thirst but never drown a plant: mesquites over groundwater live through the rains
+  {
+    const p = new World(seed, true),
+      k = idx('mesquite'),
+      i = 20 * W + 20;
+    p.ground[i] = 100;
+    p.water[i] = 10;
+    const dry = p.value(3, i, SPECIES[k]);
+    p.water[i] = 60;
+    const damp = p.value(3, i, SPECIES[k]);
+    p.water[i] = 95;
+    assert(
+      dry > 45 && damp === SPECIES[k].needs.water[2] && p.value(3, i, SPECIES[k]) === 95,
+      'rain over groundwater is not a flood',
+    );
+    // A grown tree in trouble declines over years, not weeks
+    p.place(k, i);
+    p.size[2][i] = p.hp[2][i] = 1;
+    p.fit = () => 0;
+    p.vigour[2][i] = 0.8;
+    for (let t = 0; t < YEAR; t++) p.grow();
+    assert(p.sp[2][i] === k + 1, 'a grown tree outlasts one bad year');
+  }
+  // Sharing ground: plants come up through crust and beside other kinds, until the tile is full
+  {
+    const p = new World(seed, true),
+      i = 20 * W + 20,
+      [crust, wheat, lupine, galleta, saltbush, brittle] = ['crust', 'wheat', 'lupine', 'galleta', 'saltbush', 'brittle'].map(
+        idx,
+      );
+    p.awake.fill(1);
+    p.fit = () => 1;
+    for (const k of [crust, wheat, lupine, saltbush, brittle]) assert(p.plant(k, i), SPECIES[k].name + ' shares the tile');
+    assert(p.sp[UNDER][i] === 1 && [wheat, lupine, saltbush, brittle].every((k) => count(p, k) === 1), 'and nothing is lost');
+    assert(!p.room(crust, i) && !p.room(wheat, i), 'a full tile is full');
+    assert(p.room(galleta, i) === SPECIES[galleta].stage > SPECIES[wheat].stage, 'except to later plants');
+    assert(
+      p.placeIn(wheat, i + 1) === 0 &&
+        p.plant(wheat, i + 1) &&
+        p.placeIn(wheat, i + 1, true) < 0 &&
+        p.placeIn(wheat, i + 1) === 4,
+    );
+    const q = World.load(JSON.parse(JSON.stringify(p.save())));
+    assert(
+      q.sp.every((a, l) => a.every((v, j) => v === p.sp[l][j])),
+      'all of it is saved',
+    );
+    assert(p.clear(i, UNDER) && !p.sp[UNDER][i] && p.sp[0][i], 'one plant can be taken out alone');
+  }
   // Seeds: every kind can spread by itself, a few hold others back, hard seeds wait, and what you gather isn't spread
   {
     const spreads = SPECIES.map((s, k) => {
@@ -323,13 +376,14 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
         for (let b = -1; b < 2; b++)
           for (let a = -1; a < 2; a++) {
             const i = c + b * 5 * W + a * 5;
-            p.sp[s.layer][i] = k + 1;
-            p.size[s.layer][i] = p.hp[s.layer][i] = 1;
-            p.age[s.layer][i] = 9;
+            const l = placesFor(k)[0];
+            p.sp[l][i] = k + 1;
+            p.size[l][i] = p.hp[l][i] = 1;
+            p.age[l][i] = 9;
           }
         p.week++;
         p.grow();
-        most = Math.max(most, p.sp[s.layer].filter((v) => v === k + 1).length - 9);
+        most = Math.max(most, count(p, k) - 9);
       }
       assert(most > 0, s.id + ' should spread by itself');
       return s.id + ' ' + most;
@@ -362,6 +416,8 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     assert.equal(p.plant(lupine, i + 9), false, 'no seeds, no planting');
     const e = new World(seed, true);
     e.seeds.fill(0);
+    e.place(idx('saguaro'), i); // one small survivor is no help
+    e.fit = () => 0.4;
     for (let t = 0; t < YEAR; t++) (e.week++, e.grow());
     assert(
       e.seeds.every((v) => v > 0),
@@ -412,7 +468,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     assert.equal(p.sp[2][i], 0);
     assert(p.hopper.organic > o + 0.4);
     assert.equal(p.lost.length, 1);
-    assert(p.sp[0][i + 3] > 0, 'plants outside the ring stay');
+    assert(p.sp[UNDER][i + 3] > 0, 'plants outside the ring stay');
     const b = p.buried[0],
       bx = ((b[0] % FW) + 0.5) / FINE,
       by = (((b[0] / FW) | 0) + 0.5) / FINE;
@@ -444,7 +500,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     assert.equal(p.build(line), 11);
     assert(p.wind[at] < was * 0.5, 'a wall should shelter its east side');
     assert(p.wind[32 * W + 47] > 7, 'and not its west side');
-    assert.equal(p.sp[0][line[0]], 0);
+    assert.equal(p.sp[UNDER][line[0]], 0);
     assert.equal(p.plant(0, line[0]), false);
     p.pool.fill(0);
     p.elev.fill(0);
@@ -625,7 +681,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       for (let n = 0, got = 0; n < 160 && got < 12; n++) {
         const x = Math.round(at[0] + (w.rand() * 2 - 1) * (6 + (t / YEAR) * 0.5)),
           y = Math.round(at[1] + (w.rand() * 2 - 1) * (6 + (t / YEAR) * 0.5));
-        if (x >= 0 && y >= 0 && x < W && y < H) for (const l of [0, 1, 2]) if (w.gather(l, y * W + x)) got++;
+        if (x >= 0 && y >= 0 && x < W && y < H) for (let l = 0; l < PLACES.length; l++) if (w.gather(l, y * W + x)) got++;
       }
     if (t % 6 === 0)
       for (let n = 0; n < 25; n++) {
@@ -678,7 +734,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
   console.log('   seeds left', SPECIES.map((s, k) => s.id + ' ' + w.seeds[k]).join(', '));
   console.log(
     '   growing',
-    SPECIES.map((s, k) => s.id + ' ' + w.sp[s.layer].filter((v) => v === k + 1).length).join(', '),
+    SPECIES.map((s, k) => s.id + ' ' + count(w, k)).join(', '),
     '| asleep in the soil',
     SPECIES.map((s, k) => [s.id, w.dorm[s.layer].filter((v) => v === k + 1).length])
       .filter((e) => e[1])
