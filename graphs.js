@@ -56,7 +56,7 @@ const Graphs = (() => {
     slice() {
       const R = this.of.world.records,
         end = R.weeks[R.weeks.length - 1] ?? 0,
-        from = this.span === 'all' ? -1 : end - this.span * YEAR,
+        from = this.span === 'all' ? -1 : end - this.span * MONTH,
         at = [];
       R.weeks.forEach((w, i) => w >= from && at.push(i));
       return { R, at, weeks: at.map((i) => R.weeks[i]) };
@@ -115,14 +115,14 @@ const Graphs = (() => {
       this.charts = [];
       root.replaceChildren();
       if (view.R.weeks.length < 3) {
-        root.append(el('p', 'none', 'Nothing to draw yet. A reading is taken every four weeks, so come back in a month or two.'));
+        root.append(el('p', 'none', 'Nothing to draw yet. Come back in a day or two.'));
         return;
       }
       const row = el('div', 'filters');
       row.append(
         group('Time', 'span', this.span, [
-          [5, '5 years'],
-          [20, '20 years'],
+          [3, '3 months'],
+          [12, 'A year'],
           ['all', 'All'],
         ]),
         group('Measure plants by', 'by', typeof this.pick === 'string' && this.pick !== 'all' ? '' : this.by, [
@@ -266,17 +266,19 @@ const Graphs = (() => {
           svg('line', { x1: pad[3], x2: w - pad[1], y1: y(v), y2: y(v), class: 'grid' }, s);
           svg('text', { x: pad[3] - 8, y: y(v) + 4, 'text-anchor': 'end' }, s, S.fmt(+v.toPrecision(6)));
         }
-        // Years along the bottom, or seasons' worth of weeks when there are too few of them
-        const years = (w1 - w0) / YEAR,
-          ys = Math.max(1, step(years, Math.min(8, w / 80)));
+        // Years along the bottom, or months when there are too few of them
+        const long = w1 - w0 > 1.8 * YEAR,
+          unit = long ? YEAR : MONTH,
+          gap = Math.max(1, step((w1 - w0) / unit, Math.min(8, w / 80))),
+          name = (q) => (long ? `Year ${q + 1}` : q % 12 ? monthOf(q * MONTH).slice(0, 3) : `Year ${q / 12 + 1}`);
         let any = 0;
-        for (let q = Math.ceil(w0 / YEAR / ys) * ys; q * YEAR <= w1; q += ys) {
-          const X = x(q * YEAR);
+        for (let q = Math.ceil(w0 / unit / gap) * gap; q * unit <= w1; q += gap) {
+          const X = x(q * unit);
           if (X > w - 34) break;
           any++;
-          svg('text', { x: X, y: h - 6, 'text-anchor': X < pad[3] + 20 ? 'start' : 'middle' }, s, `Year ${q + 1}`);
+          svg('text', { x: X, y: h - 6, 'text-anchor': X < pad[3] + 20 ? 'start' : 'middle' }, s, name(q));
         }
-        if (!any) svg('text', { x: pad[3], y: h - 6 }, s, `Year ${((w0 / YEAR) | 0) + 1}`);
+        if (!any) svg('text', { x: pad[3], y: h - 6 }, s, dated(w0));
       }
       const line = (v) => 'M' + weeks.map((k, i) => `${x(k).toFixed(1)} ${y(v[i]).toFixed(1)}`).join('L');
       if (S.stack) {
@@ -317,7 +319,7 @@ const Graphs = (() => {
       const n = this.view.weeks.length,
         i = j < 0 ? n - 1 : j,
         week = this.view.weeks[i],
-        when = `${NAMES[Math.floor(((week % YEAR) / YEAR + 0.125) * 4) % 4]}, year ${((week / YEAR) | 0) + 1}`;
+        when = dated(week);
       for (const c of this.charts) {
         const { S, o } = c;
         if (!c.total) continue;
@@ -327,17 +329,17 @@ const Graphs = (() => {
           c.dot.setAttribute('cy', c.y(c.total[i]));
           continue;
         }
-        // Against a year earlier
+        // Against a month earlier
         let p = i;
-        while (p > 0 && week - this.view.weeks[p] < YEAR) p--;
+        while (p > 0 && week - this.view.weeks[p] < MONTH) p--;
         const d = c.total[i] - c.total[p];
-        const past = week - this.view.weeks[p] >= YEAR,
+        const past = week - this.view.weeks[p] >= MONTH,
           by = S.fmt(Math.abs(d));
         o.big.append(
           el(
             'small',
             '',
-            ` ${when}` + (!past ? '' : /[1-9]/.test(by) ? `. ${d < 0 ? 'Down' : 'Up'} ${by} in a year` : '. Steady for a year'),
+            ` ${when}` + (!past ? '' : /[1-9]/.test(by) ? `. ${d < 0 ? 'Down' : 'Up'} ${by} in a month` : '. Steady for a month'),
           ),
         );
         c.hair.style.display = c.tip.style.display = j < 0 ? 'none' : '';
@@ -359,7 +361,7 @@ const Graphs = (() => {
         c.tip.style.left = clamp(X > c.box.clientWidth / 2 ? X - W1 - 12 : X + 12, 0, c.box.clientWidth - W1) + 'px';
       }
     }
-    // The same numbers in rows, one for each year
+    // The same numbers in rows, one for each month
     rows(S) {
       const box = el('div', 'rows'),
         t = el('table'),
@@ -369,13 +371,13 @@ const Graphs = (() => {
       const cols = S.stack
         ? [...S.parts, { name: 'All', v: weeks.map((_, i) => S.parts.reduce((a, p) => a + p.v[i], 0)) }]
         : S.parts;
-      weeks.forEach((w, i) => (i === weeks.length - 1 || ((weeks[i + 1] / YEAR) | 0) > ((w / YEAR) | 0)) && list.push(i));
-      head.append(el('th', '', 'End of year'), ...cols.map((p) => el('th', '', p.name)));
+      weeks.forEach((w, i) => (i === weeks.length - 1 || ((weeks[i + 1] / MONTH) | 0) > ((w / MONTH) | 0)) && list.push(i));
+      head.append(el('th', '', 'End of'), ...cols.map((p) => el('th', '', p.name)));
       t.append(head);
       for (const i of list.reverse()) {
         const r = el('tr');
         r.append(
-          el('th', '', `${((weeks[i] / YEAR) | 0) + 1}${i === weeks.length - 1 ? ', so far' : ''}`),
+          el('th', '', `${monthOf(weeks[i])}, year ${year(weeks[i])}${i === weeks.length - 1 ? ', so far' : ''}`),
           ...cols.map((p) => el('td', '', S.fmt(p.v[i]))),
         );
         t.append(r);

@@ -35,8 +35,9 @@ const LESSONS = [
   },
   {
     title: 'Choose another seed',
-    keys: 'Press <kbd>Q</kbd> to open the seed vault, and take living crust. It turns loose sand into the first soil.',
-    touch: 'Tap Seeds to open the vault, and take living crust. It turns loose sand into the first soil.',
+    keys: 'Press <kbd>Q</kbd> for the seed vault. The ship has tested the ground and unlocked what might take. Choose living crust, which turns loose sand into the first soil.',
+    touch:
+      'Tap Seeds for the vault. The ship has tested the ground and unlocked what might take. Choose living crust, which turns loose sand into the first soil.',
     glow: '#acts [data-do=vault]',
     done: (g, since) => since.vault && g.seed === CRUST && g.screen === 'play',
   },

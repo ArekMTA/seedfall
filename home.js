@@ -321,6 +321,65 @@ function buildHome(scene, ground) {
       G.ball(p[0], p[1] - 0.075, p[2], 0.048, 0.062, 0.048, i % 4 === 1 ? lampC : k('#ff9d6b'), { kind: 5, seg: 8, ao: 1 });
     }
   }
+  // Folding solar panels, and the cells they fill: water in, hydrogen kept
+  const array = G.at,
+    navy = k('#25406b'),
+    steel = k('#b9b4a8');
+  for (const s of [-1, 1]) {
+    const f = G.at;
+    G.rbox(0, 0, 0, 1.12, 0.92, 0.035, 0.015, steel, { ...M, n: 1 });
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 3; j++) G.rbox((i - 1.5) * 0.265, (j - 1) * 0.29, 0.02, 0.25, 0.275, 0.02, 0.006, navy, { ...M, n: 1 });
+    PlantGeo.prototype.pose.call(G, f, s * 0.58, 0.82, 0, s * 0.07, -0.72);
+    for (const [y, z] of [
+      [0.52, 0.3],
+      [1.1, -0.3],
+    ])
+      tube(
+        [
+          [s * 0.95, 0, z],
+          [s * 0.95, y, z],
+        ],
+        0.018,
+        brass,
+      );
+  }
+  turnGeo(G, array, 3.1, 0, 3.75, 0);
+  const RACK = [-2.05, -0.35]; // beside the leg, on the way from the panels to the hull
+  for (let i = 0; i < 3; i++)
+    G.lathe(
+      [
+        [0, 0.06],
+        [0.1, 0.07],
+        [0.12, 0.11],
+        [0.12, 0.54],
+        [0.12, 0.54],
+        [0.12, 0.62],
+        [0.1, 0.7],
+        [0.04, 0.74],
+        [0.035, 0.8],
+        [0, 0.8],
+      ],
+      16,
+      (t, n) => (n === 4 || n === 5 ? teal : cream),
+      { x: RACK[0], z: RACK[1] + (i - 1) * 0.29, sharp: [5], ...M },
+    );
+  for (const y of [0.2, 0.5]) G.rbox(RACK[0], y, RACK[1], 0.27, 0.035, 0.92, 0.012, wood, { kind: 1, n: 1 });
+  G.rbox(RACK[0], 0.03, RACK[1], 0.4, 0.06, 0.98, 0.02, wood, { kind: 1, n: 1 });
+  // Hoses, sagging a little: one from the panels, one up to the hull
+  for (const [a, b, sag] of [
+    [[-2.5, 0.42, -1.35], [RACK[0], 0.79, RACK[1] - 0.29], 0.5],
+    [[RACK[0], 0.79, RACK[1] + 0.29], [-1.2, 1.12, -0.1], 0.22],
+  ])
+    tube(
+      Array.from({ length: 13 }, (_, i) => {
+        const t = i / 12;
+        return [mix(a[0], b[0], t), mix(a[1], b[1], t) - Math.sin(t * 3.14) * sag * (1 - t * 0.5), mix(a[2], b[2], t)];
+      }),
+      0.016,
+      dark,
+      { kind: 2 },
+    );
   const camp1 = G.i.length;
   // Radio mast and a wind streamer
   tube(
@@ -401,6 +460,13 @@ function buildHome(scene, ground) {
   home.place = () => {
     home.position.y = ground.at(0, 0);
   };
+  // A small light on each cell, lit once it is full
+  const L = new Geo(rng(1));
+  for (let i = 0; i < 3; i++)
+    L.ball(RACK[0] - 0.115, 0.36, RACK[1] + (i - 1) * 0.29, 0.02, 0.028, 0.028, k('#9dffd0'), { kind: 5, seg: 8, ao: 1 });
+  home.cells = new THREE.Mesh(L.done(), madeMaterial());
+  home.cells.visible = false;
+  home.camp.add(home.cells);
   home.lamp = (v) => {
     v.set(2.2, home.position.y + 1.9, 0.6, U.uNight.value * 2.6);
   };

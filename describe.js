@@ -1,5 +1,5 @@
 /* Turns a species' numbers into plain words, so the descriptions always match the simulation. */
-if (typeof module !== 'undefined') Object.assign(globalThis, require('./species.js'));
+if (typeof module !== 'undefined') Object.assign(globalThis, require('./calendar.js'), require('./species.js'));
 
 // First phrase whose threshold the value reaches. List thresholds from high to low.
 const phrase = (v, steps) => (steps.find(([t]) => v >= t) || [])[1];
@@ -38,7 +38,7 @@ function suitedTo(s) {
     out.push(
       n.rock[1] > 0
         ? 'some rock among the sand'
-        : n.rock[2] < 47 && s.home === 'desert'
+        : n.rock[2] < 47 && s.home === 'desert' && !s.also
           ? 'loose sand'
           : 'ground that is not too rocky',
     );
@@ -47,6 +47,7 @@ function suitedTo(s) {
       n.clay[1] > 0
         ? 'soil with some clay in it'
         : phrase(n.clay[2], [
+            [60, 'any soil, even heavy clay'],
             [42, 'light or heavy soil'],
             [26, 'soil without too much clay'],
             [0, 'light, free-draining soil'],
@@ -219,7 +220,12 @@ const LACKS = {
   },
   clay: {
     low: ['some clay', 'Ground too sandy', 'Clay settles where water stands. You can also dig some up and pour it here.'],
-    high: ['lighter soil', 'Clay too heavy', 'Grow plants that break up clay here first, or pour sandy earth on it.', 'loosen'],
+    high: [
+      'lighter soil',
+      'Clay too heavy',
+      'Grow plants that break up clay here first, or dig rubble from a cliff and pour it on.',
+      'loosen',
+    ],
   },
   nitro: {
     low: ['nitrogen', 'Not enough nitrogen', 'Grow plants that add nitrogen here first.', 'fix'],
@@ -332,7 +338,7 @@ function spreading(s) {
             ? 'Creeps outwards by itself, a step at a time.'
             : 'Drops its seeds close by.',
     ];
-  if (keep) out.push(`They can sleep in the soil for ${Math.round(keep / 48)} years, until conditions suit them.`);
+  if (keep) out.push(`They can sleep in the soil for ${lasting(keep)}, until conditions suit them.`);
   if (guard) out.push(`Holds back most other seedlings within ${guard[1] * T_} m.`);
   if (bold) out.push('Its seedlings also come up beside plants that hold others back.');
   const f = foodOf(s);
@@ -345,7 +351,7 @@ const GATHER = {
   note: 'Seeds float over every ripe plant, a different one for each kind. Tap or click one to gather it, however far off it is. Some plants also give food, such as leaves, flowers, fruit or roots, and you pick it along with the seeds. Once your pouch of a kind is full, only its food shows.',
   does: [
     'Any full-size plant sets seed, wild or planted by you. Stunted ones never do',
-    'Ripe seeds hang for a few months, then the plant spreads them itself',
+    'Ripe seeds hang for a day or two, then the plant spreads them itself',
     'What you gather is not spread, so leave some if you want a patch to grow',
     'Removing a full-size plant saves its seeds too',
   ],
@@ -364,7 +370,7 @@ const TERRA = {
       'Its walls cast shade, and the damp floor stays cool',
       'Brings roots closer to groundwater. Where that is shallow, a deep hollow fills from below',
     ],
-    care: "Plants inside the ring come up with the first spadeful and go into your hopper as organic matter. Damp sand and rich soil hold a steep bank. Dry sand slides back in, soaked sand flows. Cliffs are solid rock and can't be dug. Clay forms under standing water and slows a pond from draining. Digging the floor breaks it. Old things turn up now and then.",
+    care: 'Plants inside the ring come up with the first spadeful and go into your hopper as organic matter. Damp sand and rich soil hold a steep bank. Dry sand slides back in, soaked sand flows. Cliffs are slow going, and break into sandy rubble: just what heavy clay needs. Clay forms under standing water and slows a pond from draining. Digging the floor breaks it. Old things turn up now and then.',
   },
   raise: {
     name: 'Pour',
@@ -373,10 +379,10 @@ const TERRA = {
       'A ridge shelters the land east of it, further the taller it is',
       'Sheds rain onto the ground below',
       'Brings its own mix with it: pour rich soil on bare sand to give plants a start',
-      'Mixes soil types: sand lightens heavy clay, and clay helps sand hold water',
+      'Mixes soil types: sandy rubble from a cliff lightens heavy clay for good, and clay helps sand hold water',
       'A layer of rock protects the sand under it from wind and water',
     ],
-    care: 'Poured earth is loose and slides until it packs down over a few months. Pouring over plants buries them.',
+    care: 'Poured earth is loose and slides until it packs down over a few days. Pouring over plants buries them.',
   },
   level: {
     name: 'Level',
@@ -390,13 +396,13 @@ const TERRA = {
   },
   water: {
     name: 'Water',
-    note: 'Hold to sprinkle. The can fills itself by the lander, or beside any pool.',
+    note: 'Hold to sprinkle. The can fills itself by your ship, or beside any pool.',
     does: [
       'Soaks the ground, and perks up tired plants',
       'Damp sand holds a steep bank, so water before you carve',
       'Gives seedlings a start on dry ground',
     ],
-    care: 'Bare sand dries out within weeks. Organic matter, shade and calm air make water last. Too much stands on top as a puddle.',
+    care: 'Bare sand dries out within days. Organic matter, shade and calm air make water last. Too much stands on top as a puddle.',
   },
 };
 /* The mix of a tile as a bar and as words */

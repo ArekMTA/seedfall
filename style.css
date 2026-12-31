@@ -1028,7 +1028,6 @@ body.onmap #legend {
 /* Field notes */
 #notes,
 #galley,
-#travel,
 #meal,
 #graphs {
   background: rgba(9, 26, 29, 0.72);
@@ -1847,44 +1846,292 @@ body.free #acts [data-do='size'] {
 #lapse input {
   flex: 1;
 }
+/* The marker over your ship, and what you find aboard */
+#board {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  width: 0;
+  opacity: 0.72;
+  pointer-events: none;
+}
+#board[hidden] {
+  display: none;
+}
+#board i {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin-top: -38px;
+  border-radius: 50%;
+  background: var(--glass);
+  position: relative;
+}
+#board svg {
+  width: 22px;
+}
+#board small {
+  white-space: nowrap;
+  font-size: 14px;
+  text-shadow: var(--dusk);
+}
+#board.near {
+  opacity: 1;
+  pointer-events: auto;
+}
+#board.near i {
+  width: 52px;
+  height: 52px;
+  margin-top: -52px;
+  box-shadow: 0 0 0 2px var(--sun);
+}
+#board.near svg {
+  width: 30px;
+}
+#board[data-new] i::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--sun);
+}
+#ship {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: calc(var(--t) + 6px) var(--r) max(5vh, var(--b)) var(--l);
+  background: linear-gradient(0deg, rgba(9, 26, 29, 0.8), rgba(9, 26, 29, 0) 62%);
+  overflow: auto;
+}
+#ship h1 {
+  align-self: flex-start;
+  text-shadow: var(--dusk);
+}
+#decks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 300px));
+  gap: 20px;
+}
+#decks button {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  text-align: left;
+  padding: 0 0 16px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--deep);
+  transition: transform 0.2s;
+}
+#decks button:hover {
+  transform: translateY(-4px);
+}
+#decks span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: clamp(110px, 26vh, 188px);
+  overflow: hidden;
+  grid-template: 100% / 100%;
+  background: #1a3a3c;
+}
+#decks canvas {
+  height: 100%;
+}
+#decks [data-do='travel'] canvas {
+  width: 100%;
+  object-fit: cover;
+}
+#decks .no canvas {
+  filter: grayscale(0.6) brightness(0.7);
+}
+#decks b {
+  margin: 14px 18px 2px;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 21px;
+}
+#decks small {
+  margin: 0 18px;
+  font-size: 15px;
+  color: var(--dim);
+}
+/* The planet from space, and the places on it */
+#travel {
+  touch-action: none;
+  cursor: grab;
+}
+#travel header {
+  position: absolute;
+  left: var(--l);
+  top: var(--t);
+  z-index: 1;
+}
+#pins button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  width: 0;
+  white-space: nowrap;
+  transition: opacity 0.3s;
+}
+#pins i {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 6px;
+  border-radius: 50%;
+  border: 3px solid var(--paper);
+  background: rgba(9, 26, 29, 0.5);
+  box-shadow: 0 0 0 12px transparent;
+  position: relative;
+}
+#pins i::after {
+  content: '';
+  position: absolute;
+  inset: -16px;
+}
+#pins b,
+#pins small {
+  padding: 3px 12px;
+  border-radius: 14px;
+  background: rgba(9, 26, 29, 0.72);
+}
+#pins b {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 18px;
+}
+#pins small {
+  margin-top: 3px;
+  font-size: 14px;
+}
+#travel header {
+  text-shadow: var(--dusk);
+}
+#hud:has(#toast.on) #board {
+  opacity: 0;
+}
+#pins [aria-pressed='true'] {
+  color: var(--sun);
+}
+#pins [aria-pressed='true'] i {
+  background: var(--sun);
+  border-color: var(--sun);
+  box-shadow: 0 0 0 6px rgba(255, 189, 110, 0.3);
+}
+#pins .behind {
+  opacity: 0;
+  pointer-events: none;
+}
+#spot {
+  position: absolute;
+  right: var(--r);
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(340px, 40vw);
+  margin-top: 30px;
+  max-height: calc(100% - 150px);
+  overflow: auto;
+  padding: 16px 16px 20px;
+  border-radius: 24px;
+  background: var(--deep);
+  cursor: auto;
+}
+#spot img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 14px;
+}
+#spot h2 {
+  margin: 12px 0 6px;
+  font-size: 24px;
+}
+#spot p {
+  margin: 0 0 8px;
+}
+#spot .big {
+  position: sticky; /* always within reach, however short the window */
+  bottom: 0;
+  margin: 6px 0 12px;
+}
+@media (max-height: 640px) and (min-height: 481px) {
+  #spot img {
+    aspect-ratio: 4 / 1;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  #decks {
+    grid-template-columns: minmax(0, 420px);
+    gap: 12px;
+    width: 100%;
+    justify-content: center;
+  }
+  #decks button {
+    grid-template-columns: 116px 1fr;
+    padding: 0;
+    min-height: 100px;
+  }
+  #decks span {
+    grid-row: 1 / span 2;
+    height: 104px;
+  }
+  #decks b {
+    align-self: end;
+  }
+  #spot {
+    left: var(--l);
+    right: var(--r);
+    top: auto;
+    bottom: max(20px, var(--b));
+    transform: none;
+    margin: 0;
+    width: auto;
+    max-height: 56%;
+  }
+  #spot img {
+    float: right;
+    width: 38%;
+    margin: 0 0 8px 12px;
+  }
+  #spot h2 {
+    margin-top: 0;
+  }
+}
+@media (max-height: 480px) {
+  #decks span {
+    height: 96px;
+  }
+  #decks b {
+    margin-top: 8px;
+  }
+  #spot img {
+    display: none;
+  }
+  #spot {
+    right: calc(var(--r) + 60px);
+    margin: 0;
+    max-height: calc(100% - 28px);
+  }
+}
 /* Food, and the meal you have just made */
 #galley,
-#travel,
 #meal {
   background: rgba(9, 26, 29, 0.88);
 }
 .turn + .turn {
   margin-left: 20px;
-}
-#fuel {
-  margin-top: 10px;
-  max-width: 56ch;
-}
-#places {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
-  gap: 30px 28px;
-  margin-top: 26px;
-}
-#places > div {
-  display: grid;
-  align-content: start;
-  justify-items: start;
-}
-#places img {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: 20px;
-}
-#places h3 {
-  margin: 14px 0 4px;
-}
-#places p {
-  margin: 0 0 6px;
-}
-#places .big {
-  margin-top: 8px;
 }
 #craving {
   margin-top: 10px;
@@ -1953,12 +2200,41 @@ body.free #acts [data-do='size'] {
 #meal .told {
   animation: told 0.9s 2.6s both;
 }
+/* The words come one sentence at a time, once you have tasted it, and the room goes out of focus */
 #memory {
   margin: 12px 0;
   font: 400 20px/1.45 var(--serif);
 }
 #meal .big {
   margin-top: 16px;
+}
+#memory span {
+  opacity: 0;
+}
+#meal,
+#plate {
+  transition:
+    background-color 3s,
+    opacity 3s,
+    filter 3s;
+}
+#meal.eaten {
+  background: rgba(64, 38, 22, 0.93);
+}
+.eaten #plate {
+  opacity: 0.45;
+  filter: blur(3px);
+}
+.eaten #memory span {
+  opacity: 1;
+  transition: opacity 1.6s calc(0.7s + var(--i) * 1.3s);
+}
+#meal:not(.eaten) #count {
+  opacity: 0;
+}
+#meal.eaten #count,
+#meal.eaten .big {
+  animation: told 1.2s 4.6s both;
 }
 @keyframes printed {
   from {
@@ -1976,8 +2252,13 @@ body.free #acts [data-do='size'] {
 }
 @media (prefers-reduced-motion: reduce) {
   #plate canvas,
-  #meal .told {
+  #meal .told,
+  #meal.eaten #count,
+  #meal.eaten .big {
     animation: none;
+  }
+  .eaten #memory span {
+    transition: none;
   }
 }
 @media (max-width: 620px) {
@@ -2346,4 +2627,11 @@ body.free #acts [data-do='size'] {
     width: min(620px, 100vw - 720px); /* clear of the goal on one side and the map on the other */
     min-width: 300px;
   }
+}
+/* The way back stays readable over the planet */
+#travel .turn {
+  padding: 3px 9px;
+  margin-left: -9px;
+  border-radius: 9px;
+  background: rgba(26, 18, 44, 0.6);
 }

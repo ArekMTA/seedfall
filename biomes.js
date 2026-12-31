@@ -70,6 +70,7 @@ const CRATER = [
     note: 'A carpet of yellow flowers that feeds nitrogen to everything near it and buries its own nuts.',
     needs: {
       rock: [_, _, 74, 90],
+      clay: [_, _, 35, 70],
       water: [9, 15, 80, 95],
       soil: [2.5, 5, X, X],
       shade: [_, _, 52, 80],
@@ -291,9 +292,12 @@ const CRATER = [
     seed: { start: 14, crop: 4, every: 56, way: 'creep', bold: 1 },
   },
 ];
+// home: where a plant is from. also: another place whose ground has the minerals it needs, as the ship's sensors would tell you
 for (const s of SPECIES) s.home = 'desert';
+for (const s of SPECIES) if (['lupine', 'fern', 'fig', 'kapok'].includes(s.id)) s.also = 'crater';
 for (const s of CRATER) {
   s.home = 'crater';
+  if (s.id === 'peanut') s.also = 'desert';
   s.seed.most = Math.max(24, s.seed.start * 3);
   SPECIES.push(s);
 }
@@ -365,25 +369,32 @@ const CRATER_GOALS = [
 ];
 
 /* temp, hum, wind: what the open land has when nothing grows. rains: how often and how hard, compared with the desert, or 0 where rain has to be earned.
-   wash: how much of its soil bare ground loses to the rain in a week. sweat: how much leaves can wet the air. silt: how well washed-down earth buries rock. moss: the humidity at which lichen, and then moss, come by themselves.
+   wash: how much of its soil bare ground loses to the rain in a week. sweat: how much leaves can wet the air. silt: how well washed-down earth buries rock. at: where it is on the planet, latitude and longitude. heave: whether buried stones work their way up again.
+   survey: what the sensors found in the ground, and a word for it. hand: the seed you hold when you step out.
+   pan: how much clay, in %, open ground with no stones in it ends up with. moss: the humidity at which lichen, and then moss, come by themselves.
    odds: how the chances of each kind of weather differ. look: colours of the ground, the map and the dusty sky; ash turns sandstone into lava. */
 const BIOMES = {
   desert: {
     name: 'Desert',
+    at: [14, -24],
     still: 'The desert kept still. Wind, sand and a good many stars.',
     empty:
       'Nothing grows here yet. Saltbush, wheat and living crust can stand the bare sand. Everything else is waiting for them to go first.',
     line: 'Mesas, a dry riverbed, and wind. Everything has to be earned, even rain.',
+    survey: ['Quartz, gypsum, traces of iron.', 'sand'],
+    hand: 'saltbush',
     starters: STARTERS,
     goals: GOALS,
     stages: STAGES,
     temp: 37.5,
     hum: 12,
-    wind: 8.2,
+    wind: 9.2,
     rains: 0,
     wash: 0,
     sweat: 1.05,
     silt: 1.2,
+    heave: true,
+    pan: 75,
     moss: [15, 21],
     odds: {},
     look: {
@@ -398,10 +409,13 @@ const BIOMES = {
   },
   crater: {
     name: 'Steamy crater',
+    at: [-16, 26],
     still: 'The crater kept still. Rain on stone, and steam among the stars.',
     empty:
       'Nothing grows here yet. Lava lichen, sword fern and ohia can live on bare rock. Everything else is waiting for them to go first.',
     line: 'Warm rain on black lava, inside the walls of an old volcano. No soil at all, yet.',
+    survey: ['Basalt, sulphur, plenty of potassium.', 'lava'],
+    hand: 'lavalichen',
     starters: ['lavalichen', 'swordfern', 'ohia'],
     goals: CRATER_GOALS,
     stages: ['Pioneers', 'Builders', 'Woodland', 'Rainforest'],
@@ -411,6 +425,7 @@ const BIOMES = {
     rains: 1.7,
     wash: 0.02,
     sweat: 0.6,
+    pan: 0,
     silt: 0.35,
     moss: [40, 45],
     odds: { dust: 0, heat: 0.3, mist: 2, flood: 0.5 },
@@ -428,7 +443,7 @@ const BIOMES = {
 for (const id in BIOMES) {
   const b = BIOMES[id];
   b.id = id;
-  b.kinds = SPECIES.map((s, k) => k).filter((k) => SPECIES[k].home === id);
-  b.first = b.kinds[id === 'desert' ? 2 : 0]; // the seed in your hand when you step out
+  b.kinds = SPECIES.map((s, k) => k).filter((k) => SPECIES[k].home === id || SPECIES[k].also === id);
+  b.first = SPECIES.findIndex((s) => s.id === b.hand);
 }
 if (typeof module !== 'undefined') module.exports = { BIOMES };

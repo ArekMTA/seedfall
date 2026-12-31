@@ -304,6 +304,7 @@ class Sound {
       this.hit(1900, 0.6, 0.22, 0.12);
       this.hit(300, 0.7, 0.14, 0.12);
     } else if (name === 'found') [66, 69, 74, 78].forEach((m, i) => P(m, i * 0.13, 0.07, 2.8));
+    else if (name === 'memory') [57, 64, 69, 73, 76].forEach((m, i) => P(m, 0.2 + i * 0.55, 0.05, 5));
     else if (name === 'goal') [62, 66, 69, 74, 78, 81].forEach((m, i) => P(m, i * 0.16, 0.085, 3.6));
   }
   // s: wind, rain, leaves, slip (earth sliding), tool (0-1), pool, life, night, clock

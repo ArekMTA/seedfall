@@ -9,6 +9,8 @@ class Flight {
     this.b = new THREE.Vector3();
     this.q = new THREE.Quaternion();
     this.turn = new THREE.Matrix3(); // how the planet is turned, for its shader
+    this.spots = [new THREE.Vector3(0, 0, 9), new THREE.Vector3(0, 0, 9)]; // the desert and the crater on it, and how green each is
+    this.grown = new THREE.Vector2();
     // The engine: a soft cone of light under the ship, seen in space and on the way down
     this.flame = new THREE.Mesh(
       new THREE.CylinderGeometry(0.42, 0.06, 1, 24, 1, true).translate(0, -0.5, 0),
@@ -68,13 +70,17 @@ float band=exp(-b*b*16.)*(m*.7+n*.4);c.rgb=vec3(.010,.013,.032)+vec3(.09,.08,.16
     this.planet = ball(
       420,
       shader({
-        uniforms: { uM: { value: this.turn } },
-        head: `uniform mat3 uM;float n3(vec3 p,float s){vec3 a=abs(normalize(p));a*=a*a;a/=a.x+a.y+a.z;p*=s;return nz(p.yz).r*a.x+nz(p.xz+.37).r*a.y+nz(p.xy+.71).r*a.z;}
+        uniforms: { uM: { value: this.turn }, uSpots: { value: this.spots }, uGrown: { value: this.grown } },
+        head: `uniform mat3 uM;uniform vec3 uSpots[2];uniform vec2 uGrown;float n3(vec3 p,float s){vec3 a=abs(normalize(p));a*=a*a;a/=a.x+a.y+a.z;p*=s;return nz(p.yz).r*a.x+nz(p.xz+.37).r*a.y+nz(p.xy+.71).r*a.z;}
 float land(vec3 p){vec3 w=p+(n3(p,.0011)-.5)*150.;return n3(w,.0016)*.62+n3(w,.0052)*.26+n3(p,.017)*.12;}`,
         frag: `vec3 V=normalize(cameraPosition-vW),N=normalize(vN),p=vP;float h=land(p),e=2.4;vec3 t=normalize(cross(vec3(0.,1.,0.),p)),u=normalize(cross(p,t));
 float hx=land(p+t*e*2.),hy=land(p+u*e*2.);N=normalize(N-(uM*t*(hx-h)+uM*u*(hy-h))*5.5);
 vec3 a=mix(vec3(.50,.23,.13),vec3(.83,.52,.30),smoothstep(.34,.56,h));a=mix(a,vec3(.94,.74,.50),smoothstep(.56,.70,h));a=mix(a,vec3(.27,.16,.15),smoothstep(.47,.36,n3(p,.0027))*.75);
 float k=abs(n3(p+h*60.,.0042)-.5);a*=mix(.55,1.,smoothstep(.0,.022,k));float pole=smoothstep(.80,.93,abs(p.y)/420.+(h-.5)*.35);a=mix(a,vec3(.93,.87,.80),pole*.8);
+vec3 o=normalize(p);float w=(n3(p,.012)-.5)*.10,q=distance(o,uSpots[0])+w,z=distance(o,uSpots[1])+w*.35;
+a=mix(a,mix(vec3(.10,.20,.07),vec3(.24,.36,.12),n3(p,.03)),smoothstep(.20,.09,q)*uGrown.x*.92);
+a=mix(a,vec3(.040,.030,.036),smoothstep(.34,.17,z)*.93);a+=vec3(.26,.15,.09)*smoothstep(.024,.0,abs(z-.15));a=mix(a,mix(vec3(.05,.15,.06),vec3(.13,.27,.09),n3(p,.03)),smoothstep(.15,.11,z)*uGrown.y*.95);
+a=mix(a,vec3(.86,.84,.82),smoothstep(.13,.0,z)*smoothstep(.46,.62,n3(p+vec3(uTime*.6,0.,0.),.016))*.6);
 float d=dot(N,uSunDir),g=dot(normalize(vN),uSunDir),lit=smoothstep(-.06,.9,d)*smoothstep(-.14,.12,g);c.rgb=a*(vec3(1.5,1.32,1.12)*lit*1.25+vec3(.016,.018,.035));
 float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)*smoothstep(-.2,.6,g)*1.15,clamp(f*.85+.05,0.,1.)*smoothstep(-.2,.3,g));`,
       }),
@@ -252,6 +258,9 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
       far = mix(1250, 505, near);
     this.planet.position.copy(to).multiplyScalar(far);
     this.air.position.copy(this.planet.position);
+    this.planet.scale.setScalar(1);
+    this.air.scale.setScalar(1);
+    this.neighbour.visible = true;
     this.planet.rotation.set(0.25, (this.near ? 2.6 : 1.1) + D * 0.006, 0.12);
     this.planet.updateMatrixWorld();
     this.turn.setFromMatrix4(this.planet.matrixWorld);

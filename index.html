@@ -24,6 +24,7 @@
 <canvas id="view" tabindex="0" aria-label="First-person view of the planet"></canvas>
 <div id="touch" aria-hidden="true"><div id="stick"><i></i></div></div>
 <div id="hud">
+  <button id="board" data-do="ship" aria-label="Your ship" hidden><i><svg viewBox="0 0 24 24"><path d="M7.500 16V9.500C7.500 6 9.500 3.500 12 3.500S16.500 6 16.500 9.500V16zM8 16l-3 4.500M16 16l3 4.500M10 9.500a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/></svg></i><small></small></button>
   <div id="cross"></div>
   <div id="tag"></div>
   <div id="tl">
@@ -52,14 +53,14 @@
 </div>
 
 <div id="map" class="sheet" hidden role="dialog" aria-label="Map">
-  <div id="chart"><div id="you"><i></i><svg viewBox="0 0 24 24"><path d="M12 2l7 19-7-4-7 4z"/></svg><b>You</b></div><div id="base">Lander</div></div>
-  <header><h1>Map</h1><p>North is up. The wind blows east.</p><button class="turn" data-do="travel">Fly to another place</button><div id="stages"></div></header>
+  <div id="chart"><div id="you"><i></i><svg viewBox="0 0 24 24"><path d="M12 2l7 19-7-4-7 4z"/></svg><b>You</b></div><div id="base">Ship</div></div>
+  <header><h1>Map</h1><p>North is up. The wind blows east.</p><div id="stages"></div></header>
   <div id="layers" role="group" aria-label="Scan layers"></div>
   <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 
 <div id="notes" class="sheet" hidden role="dialog" aria-label="Field notes">
-  <div class="page"><h1>Field notes</h1><button class="turn" data-do="graphs">See the graphs</button><button class="turn" data-do="galley">Food</button><p id="story"></p><figure id="lapse" hidden></figure><h3>The work</h3><ol id="goals"></ol><h3>What has taken hold</h3><div id="found" class="shelf"></div><h3>Dug from the ground</h3><div id="finds" class="shelf"></div></div>
+  <div class="page"><h1>Field notes</h1><button class="turn" data-do="graphs">See the graphs</button><p id="story"></p><figure id="lapse" hidden></figure><h3>The work</h3><ol id="goals"></ol><h3>What has taken hold</h3><div id="found" class="shelf"></div><h3>Dug from the ground</h3><div id="finds" class="shelf"></div></div>
   <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 
@@ -68,18 +69,29 @@
   <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 
+<div id="ship" class="sheet" hidden role="dialog" aria-label="Your ship">
+  <h1>Your ship</h1>
+  <div id="decks">
+    <button data-do="galley"><span></span><b>Make food</b><small></small></button>
+    <button data-do="travel"><span><canvas width="480" height="300"></canvas></span><b>Travel to a new biome</b><small></small></button>
+  </div>
+  <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+
 <div id="galley" class="sheet" hidden role="dialog" aria-label="Food">
-  <div class="page"><h1>Food</h1><p id="craving"></p><h3>What I remember</h3><div id="dishes"></div><h3>The pantry</h3><div id="pantry" class="shelf"></div></div>
+  <div class="page"><h1>Food</h1><button class="turn" data-do="ship">Back to the ship</button><p id="craving"></p><h3>What I remember</h3><div id="dishes"></div><h3>The pantry</h3><div id="pantry" class="shelf"></div></div>
   <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 
 <div id="travel" class="sheet" hidden role="dialog" aria-label="Places to fly to">
-  <div class="page"><h1>Where to?</h1><p id="fuel"></p><div id="places"></div></div>
+  <header><h1>Where to?</h1><button class="turn" data-do="ship">Back to the ship</button></header>
+  <div id="pins" role="group" aria-label="Places on the planet"></div>
+  <section id="spot" aria-live="polite"></section>
   <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 
 <div id="meal" class="sheet" hidden role="dialog" aria-label="A meal">
-  <div><div id="plate"></div><div class="told"><h1 id="dish"></h1><p id="memory"></p><p id="count" class="fine"></p><button class="big" data-do="galley">Eat</button></div></div>
+  <div><div id="plate"></div><div class="told"><h1 id="dish"></h1><p id="memory"></p><p id="count" class="fine"></p><button class="big" data-do="eat">Eat</button></div></div>
 </div>
 
 <div id="menu" class="sheet" role="dialog" aria-label="Menu">
@@ -106,6 +118,7 @@
 <div id="wait"><p>Coming in to land</p></div>
 
 <script src="three.min.js"></script>
+<script src="calendar.js"></script>
 <script src="species.js"></script>
 <script src="biomes.js"></script>
 <script src="describe.js"></script>
@@ -135,6 +148,7 @@
 <script src="pictures.js"></script>
 <script src="minimap.js"></script>
 <script src="flight.js"></script>
+<script src="globe.js"></script>
 <script src="graphs.js"></script>
 <script src="store.js"></script>
 <script src="guide.js"></script>

@@ -1,6 +1,7 @@
 /* The planet's diary in numbers: a reading every four weeks of every kind of plant and of the land itself.
    Drawn by graphs.js and kept in the save. No DOM in here. */
-if (typeof module !== 'undefined') Object.assign(globalThis, require('./species.js'), require('./biomes.js'));
+if (typeof module !== 'undefined')
+  Object.assign(globalThis, require('./calendar.js'), require('./species.js'), require('./biomes.js'));
 
 // Dry weight in kg of a plant at full size (for ground cover, one patch of it). Rough field figures, good for comparing.
 const MASS = {
@@ -26,17 +27,17 @@ const MASS = {
 };
 for (const s of SPECIES) s.mass ??= MASS[s.id];
 
-/* What is read off the land. `sum` readings are running totals, shown as the change over the past year.
+/* What is read off the land. `sum` readings are running totals, shown as the change over the past month.
    `floor` false lets the scale start above zero, for things that never come near it. */
 const READINGS = [
   { id: 'cover', name: 'Land with plants', unit: '%' },
   { id: 'kinds', name: 'Kinds of plant alive', unit: '' },
-  { id: 'born', name: 'New plants in the past year', unit: '', sum: true },
-  { id: 'lost', name: 'Plants lost in the past year', unit: '', sum: true },
+  { id: 'born', name: 'New plants in the past month', unit: '', sum: true },
+  { id: 'lost', name: 'Plants lost in the past month', unit: '', sum: true },
   { id: 'asleep', name: 'Spots with seeds asleep', unit: '' },
   { id: 'hum', name: 'Air humidity', unit: '%' },
   { id: 'temp', name: 'Temperature', unit: ' °C', floor: false },
-  { id: 'rain', name: 'Storms in the past year', unit: '', sum: true },
+  { id: 'rain', name: 'Storms in the past month', unit: '', sum: true },
   { id: 'water', name: 'Soil moisture', unit: '%' },
   { id: 'pool', name: 'Land under water', unit: '%' },
   { id: 'soil', name: 'Organic matter in the soil', unit: '%' },
@@ -114,7 +115,7 @@ class Records {
     if (!r.sum) return a;
     let from = 0;
     return a.map((v, i) => {
-      while (this.weeks[i] - this.weeks[from] > 48) from++;
+      while (this.weeks[i] - this.weeks[from] > MONTH) from++;
       return v - a[from];
     });
   }

@@ -1,7 +1,7 @@
 /* Spells of weather that come by chance once the planet has had its first rain. No DOM in here; the rules are in sim.js (`forecast`)
    and the look of them is in life.js.
-   weeks: how long it lasts. odds: how likely now, given the planet w. warm: °C it pulls the ground towards. dry: how much faster
-   the ground dries. gust: wind. damp: humidity added each week. */
+   weeks: how many steps it lasts. odds: how likely now, given the planet w. warm: °C it pulls the ground towards. dry: how much faster
+   the ground dries. gust: wind. damp: humidity added each step. */
 const SPELLS = [
   {
     id: 'thunder',
@@ -52,5 +52,5 @@ const SPELLS = [
     odds: (w) => (w.course.length ? 0.9 : 0),
   },
 ];
-const CALM = [180, 420]; // seconds of play from one spell to the next, five minutes on average, however fast the years go by
+const CALM = [180, 420]; // seconds of play from one spell to the next, five minutes on average, however fast the planet's time goes by
 if (typeof module !== 'undefined') module.exports = { SPELLS, CALM };

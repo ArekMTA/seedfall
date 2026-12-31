@@ -92,6 +92,8 @@
       }
       return o;
     };
+    // The field notes count a plant once for each place it grows in
+    const noted = (s) => (!s.home || s.home === world.bio.id ? s.id : `${world.bio.id}/${s.id}`);
     let notes = openNotes(data?.notes),
       can = data?.can ?? 1,
       touch = false,
@@ -146,7 +148,9 @@
     };
 
     const fx = new Effects(out);
-    const flight = new Flight(home, sky, out, fx);
+    const flight = new Flight(home, sky, out, fx),
+      globe = new Globe(flight, $('#travel'));
+    flight.spots.forEach((v, n) => v.copy(Globe.toward(Object.values(BIOMES)[n].at)));
     const beam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.012, 0.16, 1, 20, 1, true).translate(0, -0.5, 0).rotateX(Math.PI / 2),
       airMaterial({
@@ -172,7 +176,7 @@
       studio.show(on, k);
     };
     const photo = (k) => studio.photo(k);
-    // A picture a year from the same place, in the same afternoon light
+    // A picture a month from the same place, in the same afternoon light
     const album = new Album(studio, ground),
       lapse = new Lapse($('#lapse'), () => still);
     album.open(world, Store.read(Store.ALBUM));
@@ -183,7 +187,7 @@
           once(
             'album',
             'Your planet has an album',
-            'A picture every year from the same place. Watch them in your field notes',
+            'A picture every month from the same place. Watch them in your field notes',
             7000,
           );
       }
@@ -300,6 +304,11 @@
           .join('')}</div>${s.gives.fix < 0 ? '<p class="fine">Uses up some nitrogen</p>' : ''}` +
         `<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p>`,
       more = (html) => `<details><summary>More about this plant</summary>${html}</details>`;
+    // Where else its minerals are found
+    const also = (s) => {
+      const there = [s.home, s.also].find((id) => id && id !== world.bio.id);
+      return there ? `. Would take in the ${BIOMES[there].name.toLowerCase()} too` : '';
+    };
     // A seed that is still asleep: what the planet has to become first
     function asleep(k, best) {
       const s = SPECIES[k],
@@ -437,6 +446,11 @@
       const e = $('#tag'),
         chips = [];
       let bar = '';
+      if (aboard) {
+        const html = `<b>Your ship</b><span class="row"><i class="ok">${touch ? 'Tap' : 'Click'} to go aboard</i>${dish ? '<i class="ok">Something new to make</i>' : ''}</span>`;
+        if (html !== readout.was) e.innerHTML = readout.was = html;
+        return;
+      }
       if (!aim) {
         if (readout.was) e.textContent = readout.was = '';
         return;
@@ -493,7 +507,7 @@
             room = world.seeds[k] < SPECIES[k].seed.most;
           if (!room && !world.hasRoom(k)) chips.push(['', 'Your pouch is full']);
           else if (g.ripe) chips.push(['ok', f ? `${FOODS[f[0]].name}${room ? ' and seeds' : ''}, ready` : 'Seeds are ripe']);
-          else if (world.mature(l, j)) chips.push(['', `Seeds ripen in about ${g.weeks} week${g.weeks > 1 ? 's' : ''}`]);
+          else if (world.mature(l, j)) chips.push(['', `Seeds ripen in about ${lasting(g.weeks)}`]);
           else chips.push(['', `${g.word}, too small to set seed`]);
           chips.push(['', `${world.seeds[k]} in the vault`]);
         } else t = aim.ripe.length ? `${touch ? 'Tap' : 'Click'} a seed to gather it` : 'No seeds are ripe right now';
@@ -504,8 +518,10 @@
           chips.push(['', g.word]);
           if (g.held) chips.push(['poor', g.held]);
         }
-      } else if (tool in TERRA && world.cliff[i] > 0.5) t = 'Solid rock';
-      else {
+      } else if (tool in TERRA && world.cliff[i] > 0.5) {
+        t = 'Cliff';
+        if (tool === 'dig') chips.push(['ok', 'Breaks into sandy rubble'], ['', `Hopper ${world.load.toFixed(1)} m³`]);
+      } else {
         const g = world.nature(i);
         t = `${g.what}, ${g.bank}`;
         bar = mixBar(world, i);
@@ -518,6 +534,7 @@
         } else {
           const none = world.load < 0.05;
           chips.push(['', lay()]);
+          if (world.clay[i] > 28 && world.pool[i] < POOL) chips.push(['poor', `${Math.round(world.clay[i])}% clay`]);
           if (tool in TERRA)
             chips.push([none && tool === 'raise' ? 'poor' : '', none ? 'Hopper empty' : `Hopper ${world.load.toFixed(1)} m³`]);
         }
@@ -552,9 +569,9 @@
         label();
       }
       const n = living()[seed],
-        planted = notes.planted[s.id] || 0,
+        planted = notes.planted[noted(s)] || 0,
         cell = (a, b) => `<div><b>${a}</b><span>${b}</span></div>`,
-        top = `<h2>${s.name}</h2><p class="fine">${BIOMES[s.home].stages[s.stage]}</p><div class="facts">${cell(world.seeds[seed], 'seeds left')}${cell(share(seed).replace('under ', '&lt;'), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div><p class="how">${sizes(seed, n)}</p>`,
+        top = `<h2>${s.name}</h2><p class="fine">${world.bio.stages[s.stage]}${also(s)}</p><div class="facts">${cell(world.seeds[seed], 'seeds left')}${cell(share(seed).replace('under ', '&lt;'), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div><p class="how">${sizes(seed, n)}</p>`,
         best = `<div class="chips">${effects(s)
           .slice()
           .sort((a, b) => b.level - a.level)
@@ -607,7 +624,7 @@
         alive = living();
       let groups,
         pool = all;
-      if (only.none) pool = pool.filter((k) => !notes.planted[SPECIES[k].id] && !alive[k]);
+      if (only.none) pool = pool.filter((k) => !notes.planted[noted(SPECIES[k])] && !alive[k]);
       const does = (k) => (eats ? meal(k) : effects(SPECIES[k]).some((e) => e.id === sort));
       if (eff && !eats) pool.sort((a, b) => SPECIES[b].gives[sort] - SPECIES[a].gives[sort]);
       if (only.ready) {
@@ -659,7 +676,7 @@
                   u.firstChild.style.width = (eff && !eats ? clamp(SPECIES[k].gives[sort] / eff.max) : 0) * 100 + '%';
                   const id = SPECIES[k].id,
                     awake = world.awake[k],
-                    had = notes.planted[id] || alive[k];
+                    had = notes.planted[noted(SPECIES[k])] || alive[k];
                   b.dataset.state = !awake ? 'asleep' : notes.fresh[id] ? 'new' : c.state;
                   b.querySelector('em').textContent = !awake
                     ? 'Asleep'
@@ -679,6 +696,13 @@
               ),
             );
           }),
+        sort === 'stage' && !only.ready && !only.none
+          ? el(
+              'p',
+              'fine',
+              `The sensors found nothing in this ${world.bio.survey[1]} for the other ${SPECIES.length - all.length}. Their drawers stay shut.`,
+            )
+          : '',
       );
     }
     function sortBy(id, also = {}) {
@@ -689,13 +713,13 @@
       $('#trays').scrollTop = 0;
       if (narrow()) $('#shelf').scrollIntoView({ block: 'start' });
     }
-    const season = () => NAMES[Math.floor(((world.week % YEAR) / YEAR + 0.125) * 4) % 4];
     // The weather where you stand, and across the whole planet
     const whole = { week: -1, world: null, v: [0, 0, 0] };
     function climate() {
-      const F = [world.temp, world.hum, world.wind];
+      const F = [world.temp, world.hum, world.wind],
+        mean = (f) => f.reduce((a, b) => a + b, 0) / N;
       if (whole.week !== world.week || whole.world !== world)
-        Object.assign(whole, { week: world.week, world, v: F.map((f) => f.reduce((a, b) => a + b, 0) / N) });
+        Object.assign(whole, { week: world.week, world, v: [mean(world.temp), mean(world.hum), world.breeze] });
       const i = spot(),
         air = world.air || SPELLS.find((s) => s.id === life.hold?.id), // named for as long as you can see it
         row = (name, [t, h, w]) =>
@@ -709,13 +733,13 @@
           (air ? `<em>${air.name}</em>` : '');
       if (text !== climate.text) $('#climate').innerHTML = climate.text = text;
     }
-    const taken = () => world.kinds.filter((k) => notes.found[SPECIES[k].id] !== undefined).length; // kinds that have grown here
+    const taken = () => world.kinds.filter((k) => notes.found[noted(SPECIES[k])] !== undefined).length; // kinds that have grown here
     function status() {
       const s = world.stats,
         { goals } = world.bio,
         G = goals[world.goal],
         e = $('#goal');
-      $('#date').textContent = `${season()}, year ${year(world.week)}`;
+      $('#date').textContent = dated(world.week);
       climate();
       {
         const day = hour > 5.4 && hour < 19.5,
@@ -746,8 +770,8 @@
       // First times, written down in the field notes
       world.kinds.forEach((k) => {
         const p = SPECIES[k];
-        if (!notes.found[p.id] && s.grown[p.id] > 0) {
-          notes.found[p.id] = world.week;
+        if (notes.found[noted(p)] === undefined && s.grown[p.id] > 0) {
+          notes.found[noted(p)] = world.week;
           if (status.ready) {
             toast(`${p.name} has taken hold`, `${taken()} of ${world.kinds.length} kinds`);
             sound.note('found');
@@ -767,10 +791,16 @@
           'vine',
           world.vine.some((v) => v > 55),
           'Vines are climbing a tree',
-          'Moss has sat on it for years. The taller the tree, the longer they grow',
+          'Moss has sat on it for a long time. The taller the tree, the longer they grow',
         ],
         ['moss', s.walls > 0.03, 'Moss is climbing the cliffs', 'Ferns and hanging plants follow it'],
         ['blue', g > 0.4, 'The dust is clearing from the sky', ''],
+        [
+          'baked',
+          s.baked > 0.12,
+          'The open ground is turning to clay',
+          'Rain seals land that nothing covers. Saltbush, galleta and mesquite can root through it, or dig rubble from a cliff and pour it on',
+        ],
       ])
         if (on && once(id) && status.ready) {
           toast(t, sub);
@@ -866,7 +896,15 @@
       const all = first && Object.keys(world.made).length === DISHES.length;
       $('#plate').replaceChildren(picture(DISH_ART[d.id], 560));
       $('#dish').textContent = d.name;
-      $('#memory').textContent = d.memory;
+      $('#memory').replaceChildren(
+        ...d.memory.match(/[^.?]+[.?]\s*/g).map((t, i) => {
+          const e = el('span', '', t);
+          e.style.setProperty('--i', i);
+          return e;
+        }),
+      );
+      $('#meal').classList.remove('eaten');
+      $('#meal .big').textContent = d.drink ? 'Drink' : 'Eat';
       $('#count').textContent = all
         ? 'That was the last one. You have made everything you remember.'
         : first
@@ -877,13 +915,20 @@
       stock();
       save();
     }
+    // One mouthful, and for a moment you are somewhere else
+    function eat() {
+      const m = $('#meal');
+      if (m.classList.contains('eaten')) return show('galley');
+      m.classList.add('eaten');
+      m.querySelector('.big').textContent = 'Open your eyes';
+      sound.note('memory');
+    }
     function journal() {
       lapse.open(album.pics);
-      const n = taken(),
-        y = year(world.week);
+      const n = taken();
       $('#story').textContent = !n
         ? world.bio.empty
-        : `${world.bio.name}, year ${y}. ${n} of ${world.kinds.length} kinds of plant have taken hold, and ${Math.round(world.stats.any * 100)}% of the land is green.`;
+        : `${world.bio.name}, year ${year(world.week)}. ${n} of ${world.kinds.length} kinds of plant have taken hold, and ${Math.round(world.stats.any * 100)}% of the land is green.`;
       $('#goals').replaceChildren(
         ...world.bio.goals.map((g, i) => el('li', i < world.goal ? 'done' : i === world.goal ? 'now' : '', g.text)),
       );
@@ -891,10 +936,10 @@
       const tally = (id, n, all) => ($(id).previousElementSibling.dataset.count = `${n} of ${all}`);
       tally('#goals', world.goal, world.bio.goals.length);
       const shelf = (id, list, first, got, no, yes) => {
-        tally(id, list.filter((s) => got[s.id] !== undefined).length, list.length);
+        tally(id, list.filter((s) => got[noted(s)] !== undefined).length, list.length);
         $(id).replaceChildren(
           ...list.map((s, k) => {
-            const w = got[s.id],
+            const w = got[noted(s)],
               none = w === undefined;
             return el(
               'div',
@@ -912,7 +957,7 @@
         0,
         notes.found,
         'Not yet',
-        (s, w) => `Since year ${year(w)}`,
+        (s, w) => `Since ${monthOf(w)}, year ${year(w)}`,
       );
       shelf(
         '#finds',
@@ -974,9 +1019,9 @@
     function nudges() {
       if (guide.on || screen !== 'play') return;
       if (nudge.goal !== world.goal || nudge.week > world.week) Object.assign(nudge, { goal: world.goal, week: world.week });
-      else if (world.week - nudge.week > YEAR * 3) {
+      else if (world.week - nudge.week > MONTH) {
         nudge.week = world.week;
-        hint(); // three years on one goal: show how to reach it again
+        hint(); // a month on one goal: show how to reach it again
       }
       // The first ripe seeds nearby
       if (!notes.seen.ripe && !notes.seen.gather && tool !== 'gather') {
@@ -996,14 +1041,14 @@
           once(
             'fly',
             'The ship is ready to fly',
-            `Rain has filled its tanks. There are other places on this planet. ${touch ? 'Open the map to see them' : 'Press V to see them'}`,
+            'Enough rain, enough sun, and the cells read full. There are other places on this planet. Go to your ship to see them',
             9000,
           )
         )
           return;
       if (notes.seen.lost) return;
       const alive = living(),
-        k = world.kinds.find((k) => notes.planted[SPECIES[k].id] > 4 && !alive[k]);
+        k = world.kinds.find((k) => notes.planted[noted(SPECIES[k])] > 4 && !alive[k]);
       if (k === undefined) return;
       once(
         'lost',
@@ -1066,7 +1111,10 @@
         old = away[id],
         w = old ? Store.open(old) : new World(undefined, false, id);
       if (!w) return toast("That place can't be opened", 'It is kept as it is');
-      const packed = { ...away, [from.bio.id]: { w: from.save(), me: { x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch }, hour } },
+      const packed = {
+          ...away,
+          [from.bio.id]: { w: from.save(), me: { x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch }, hour, green: green() },
+        },
         put = () => Store.write(Store.AWAY, packed),
         safe =
           put() ||
@@ -1095,42 +1143,129 @@
       show('flight');
       if (still) settleIn();
     }
-    // The places you can fly to, each with its latest picture
-    function places() {
-      const pics = Store.read(Store.AWAY_ALBUM) || {};
-      $('#places').replaceChildren(
-        ...Object.values(BIOMES)
-          .sort((a, b) => (a.id === world.bio.id) - (b.id === world.bio.id)) // where you are comes last
-          .map((b) => {
-            const here = b.id === world.bio.id,
-              w = away[b.id]?.w,
-              shot = (here ? album : pics[b.id])?.pics?.at(-1)?.[1],
-              img = el('img', b.id),
-              e = el('div', here ? 'here' : '', img, el('h3', '', b.name), el('p', '', b.line));
-            img.src = shot || SKETCH[b.id];
-            img.alt = '';
-            e.append(
-              el(
-                'p',
-                'fine',
-                here
-                  ? 'You are here'
-                  : w
-                    ? `Waiting in year ${year(w.t)}, just as you left it`
-                    : 'Nobody has ever set foot there',
-              ),
-            );
-            if (!here && canFly()) {
-              const go = el('button', 'big', 'Fly there');
-              go.dataset.fly = b.id;
-              e.append(go);
-            }
-            return e;
-          }),
-      );
-      $('#fuel').textContent = canFly()
-        ? 'Your seeds and your pantry come along. Time stands still in a place until you are back.'
-        : 'The ship flies on water, and its tanks are dry. When the first rain falls here, they will fill.';
+    /* The ship. Walk up to it and click or tap it: food is made aboard, and it flies you to other biomes. */
+    const HATCH = 11, // how close you have to be, in metres
+      board = $('#board'),
+      hull = new THREE.Vector3();
+    let aboard = false, // you are close to the ship and looking at it
+      dish = false; // it could make something you haven't had yet
+    // How far along a line from your eyes the hull is
+    const toHull = (dir) => {
+      hull.set(0, home.position.y + 1.8, 0).sub(cam.position);
+      const b = hull.dot(dir),
+        d2 = hull.lengthSq() - b * b;
+      return b > 0 && d2 < 3 ? b - Math.sqrt(3 - d2) : Infinity;
+    };
+    const near = () => !guide.on && !quiet && Math.hypot(me.x, me.z) < HATCH;
+    const tapShip = (e) => {
+      if (!near()) return false;
+      rp.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2, 0.5).unproject(cam);
+      if (toHull(rp.sub(cam.position).normalize()) === Infinity) return false;
+      show('ship');
+      return true;
+    };
+    // The marker over the ship. From far away it only shows when there is something new to do there
+    function hail() {
+      const far = Math.hypot(me.x, me.z);
+      rp.set(0, home.position.y + 5.6, 0).project(cam);
+      const on = screen === 'play' && !quiet && !guide.on && !glide && rp.z < 1 && (far < 45 || dish);
+      if (board.hidden === on) board.hidden = !on;
+      hail.mid = false;
+      if (!on) return;
+      const x = ((rp.x + 1) / 2) * innerWidth,
+        y = Math.max(74, ((1 - rp.y) / 2) * innerHeight),
+        close = far < HATCH,
+        t = close ? '' : `${Math.round(far)} m`;
+      board.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+      board.classList.toggle('near', close);
+      board.toggleAttribute('data-new', dish);
+      if (board.lastChild.textContent !== t) board.lastChild.textContent = t;
+      hail.mid = close && Math.hypot(x - innerWidth / 2, y - innerHeight / 2) < 30;
+    }
+    // Aboard: what the printer could make, and the planet outside the window
+    function onDeck() {
+      const now = DISHES.filter((d) => world.canMake(d)),
+        fresh = now.filter((d) => !(d.id in world.made)),
+        [cook, go] = $$('#decks button');
+      cook.children[0].replaceChildren(picture(DISH_ART[(fresh[0] || now[0] || DISHES[0]).id], 300));
+      cook.classList.toggle('no', !now.length);
+      cook.lastChild.textContent = fresh.length
+        ? `${fresh.length} new ${fresh.length > 1 ? 'dishes' : 'dish'} you can make now`
+        : now.length
+          ? `${now.length} ${now.length > 1 ? 'dishes' : 'dish'} you can make now`
+          : 'Bring it fruit, seeds and leaves to work with';
+      go.lastChild.textContent = canFly() ? 'Cells full. See the places on this planet' : 'Cells empty. No rain yet';
+      flight.space();
+      greened();
+      const c = go.querySelector('canvas');
+      onDeck.snap ||= Object.assign(new Snap(gl, c.width, c.height), {
+        eye: new THREE.PerspectiveCamera(30, c.width / c.height, 1, 3000),
+      });
+      if (onDeck.snap.fence) return;
+      const sun = U.uSunDir.value.clone();
+      [globe.yaw, globe.pitch] = [0, 0];
+      globe.pose(onDeck.snap.eye, 0.86, 0, 0);
+      onDeck.snap.take(flight.scene, onDeck.snap.eye);
+      U.uSunDir.value.copy(sun);
+    }
+    // How green each place looks from space
+    function greened() {
+      const [a, b] = Object.keys(BIOMES).map((id) => (id === world.bio.id ? green() : away[id] ? (away[id].green ?? 0.5) : 0));
+      flight.grown.set(clamp(a * 1.3), clamp(b * 1.3));
+    }
+    // The planet with its places. Choose one to read about it; the first is somewhere you are not
+    function places(id) {
+      const all = Object.values(BIOMES),
+        pics = Store.read(Store.AWAY_ALBUM) || {};
+      if (!id) {
+        id = all.find((b) => b.id !== world.bio.id).id;
+        greened();
+        const pins = all.map((b) => {
+          const pin = el(
+            'button',
+            '',
+            el('i'),
+            el('b', '', b.name),
+            b.id === world.bio.id ? el('small', '', 'You are here') : '',
+          );
+          pin.dataset.place = b.id;
+          return { id: b.id, at: b.at, pin };
+        });
+        $('#pins').replaceChildren(...pins.map((p) => p.pin));
+        globe.open(pins);
+        globe.face(id, true);
+      }
+      press('#pins button', 'place', id);
+      const b = BIOMES[id],
+        here = id === world.bio.id,
+        w = away[id]?.w,
+        img = el('img', '');
+      img.src = (here ? album : pics[id])?.pics?.at(-1)?.[1] || SKETCH[id];
+      img.alt = '';
+      const card = [
+        img,
+        el('h2', '', b.name),
+        el('p', '', b.line),
+        el(
+          'p',
+          'fine',
+          (here ? 'You are here' : w ? `Waiting on ${dated(w.week)}, just as you left it` : 'Nobody has ever set foot there') +
+            `. ${b.survey[0]} ${b.kinds.length} seeds in the vault would take.`,
+        ),
+      ];
+      if (!here && canFly()) {
+        const go = el('button', 'big', 'Fly there');
+        go.dataset.fly = id;
+        card.push(go, el('p', 'fine', 'Your seeds and your pantry come along. Time stands still here until you are back.'));
+      } else if (!here)
+        card.push(
+          el(
+            'p',
+            'fine',
+            'The landing used up the last of the cells. There is sun enough on the panels, but they need water to work with, and it has never rained here.',
+          ),
+        );
+      $('#spot').replaceChildren(...card);
     }
     // A planet nobody has set foot on yet is reached by ship
     const newArrival = () =>
@@ -1164,7 +1299,7 @@
         else if (from === 'play' && name !== 'rest') sound.note('open');
       }
       screen = name;
-      for (const n of ['vault', 'map', 'menu', 'notes', 'graphs', 'galley', 'travel', 'meal', 'rest', 'flight'])
+      for (const n of ['vault', 'map', 'menu', 'notes', 'graphs', 'ship', 'galley', 'travel', 'meal', 'rest', 'flight'])
         $('#' + n).hidden = n !== name;
       document.body.classList.toggle('still', name !== 'play');
       document.body.classList.toggle('onmap', name === 'map');
@@ -1213,13 +1348,14 @@
         journal();
         $('#notes').scrollTop = 0;
       }
+      if (name === 'ship') onDeck();
       if (name === 'galley') {
         galley();
         $('#galley').scrollTop = 0;
       }
       if (name === 'travel') {
+        flight.space();
         places();
-        $('#travel').scrollTop = 0;
       }
       if (from === 'notes') lapse.stop();
       if (name === 'graphs') {
@@ -1232,7 +1368,7 @@
           ? world.week
             ? `${world.bio.id === 'desert' ? 'Year' : world.bio.name + ', year'} ${year(world.week)}. Your planet has been waiting for you.`
             : 'Years in space, and every meal came out of the printer. Below is a dead desert, and aboard is every seed you could need. Bring it to life, and make the food you remember.'
-          : `${season()}, year ${year(world.week)}. Time waits while you are here.`;
+          : `${dated(world.week)}. Time waits while you are here.`;
         const last = Store.read(Store.LAST);
         $('#last').hidden = !last;
         if (last) $('#last').textContent = `Back to last planet, year ${year(last.w.week)}`;
@@ -1244,7 +1380,7 @@
         settings();
       }
     }
-    // Sleep at any hour. Ten weeks go by while you do, and in the morning you hear what became of them.
+    // Sleep at any hour. Ten steps, most of a day, go by while you do, and in the morning you hear what became of them.
     function sleep() {
       const e = $('#dream');
       if (!e.hidden) return;
@@ -1384,7 +1520,8 @@
     // What Auto settled on last time, so it doesn't have to find out again on every visit
     let scale = prefs.found?.scale || 1,
       level = prefs.found?.level || null;
-    const baseFov = () => (screen === 'map' ? 30 : screen === 'vault' ? 28 : innerWidth < innerHeight ? 80 : 68);
+    const baseFov = () =>
+      screen === 'map' || screen === 'travel' ? 30 : screen === 'vault' ? 28 : innerWidth < innerHeight ? 80 : 68;
     function applyQuality(q = prefs.quality === 'auto' ? level || (touch ? 'medium' : 'high') : prefs.quality) {
       level = q;
       quality = QUALITY[q];
@@ -1470,7 +1607,7 @@
       const f = fingers.get(e.pointerId);
       fingers.delete(e.pointerId);
       if (f && e.type === 'pointerup' && performance.now() - f.at < 400 && Math.hypot(e.clientX - f.ox, e.clientY - f.oy) < 12)
-        marks.tap(e, 22);
+        marks.tap(e, 22) || tapShip(e);
       if (f?.walk) {
         move.x = move.y = 0;
         rest0();
@@ -1513,7 +1650,7 @@
       if (e.button) return;
       if (document.pointerLockElement !== canvas) {
         lock();
-        if (marks.tap(e, 6)) return;
+        if (marks.tap(e, 6) || tapShip(e)) return;
       }
       press1();
     });
@@ -1580,12 +1717,13 @@
       act = {
         more: () => $('#seed').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }),
         ...Object.fromEntries(
-          ['vault', 'map', 'menu', 'notes', 'graphs', 'galley', 'travel', 'rest'].map((n) => [n, () => show(n)]),
+          ['vault', 'map', 'menu', 'notes', 'graphs', 'ship', 'galley', 'travel', 'rest'].map((n) => [n, () => show(n)]),
         ),
         sleep,
         wake,
         close: () => show('play'),
         skip: () => screen === 'flight' && settleIn(),
+        eat,
         pause: () => setSpeed(speed ? 0 : pace),
         take: () => {
           if (!world.awake[seed]) return;
@@ -1605,6 +1743,7 @@
         unlearn: () => guide.end(),
         scan: () => setLayer(layer === 'land' ? lastScan : 'land'),
         about: () => {
+          if (aboard) return show('ship');
           if (!tool) setTool('plant', true); // with empty hands, about the seed you last held
           card($('#card').hidden);
         },
@@ -1676,7 +1815,11 @@
       else if (d.do) act[d.do]();
       else if (d.t) pickTool(d.t);
       else if (d.fly) fly(d.fly);
-      else if (d.make) make(+d.make);
+      else if (d.place) {
+        places(d.place);
+        globe.face(d.place);
+        sound.note('pick', 1);
+      } else if (d.make) make(+d.make);
       else if (d.v)
         +d.v || speed ? setSpeed(+d.v) : act.pause(); // pause again to go on as before
       else if (d.l) setLayer(d.l);
@@ -1997,6 +2140,12 @@ void main(){
         }
         p = d;
       }
+      aboard = near() && (hail.mid || toHull(dirV) < (hit ?? Infinity)) && !(tool === 'gather' && marks.at(0, 0, 0));
+      if (aboard) {
+        if (aim) unaim();
+        marks.visible = tool === 'gather' && !quiet;
+        return;
+      }
       let x = hit && C1.x + dirV.x * hit,
         z = hit && C1.z + dirV.z * hit;
       if (!hit && tool === 'gather') {
@@ -2101,6 +2250,7 @@ void main(){
     function press1() {
       if (screen !== 'play' || glide) return;
       if (quiet) return hush(false);
+      if (aboard) return show('ship');
       using = true;
       if (aim) flatTo = ground.at(aim.x, aim.z);
       cleared = -1;
@@ -2114,7 +2264,7 @@ void main(){
       if (tool === 'water') {
         const m = DIGS[size][0];
         if (can <= 0) {
-          tell('The can is empty. It fills by the lander or beside any pool', now);
+          tell('The can is empty. It fills by your ship or beside any pool', now);
           return;
         }
         world.sprinkle(toTX(aim.x), toTY(aim.z), m / T, dt * [26, 17, 9][size]);
@@ -2181,7 +2331,7 @@ void main(){
         if (tool === 'dig' && v < 1e-5) {
           const c = clamp((toTY(aim.z) * FINE) | 0, 0, FH - 1) * FW + clamp((toTX(aim.x) * FINE) | 0, 0, FW - 1);
           if (every('clink', 420, now)) sound.hit(2300, 5, 0.05, 0.06);
-          tell(world.bed[c] ? 'Solid rock. The spade just rings' : 'This is as deep as you can dig', now);
+          tell(world.bed[c] ? 'No more rock will come loose here' : 'This is as deep as you can dig', now);
         }
         if (tool === 'level' && v < 1e-5 && had < 0.001 && ground.at(aim.x, aim.z) < flatTo - 0.05)
           tell('Your hopper is empty, so there is nothing to fill with', now);
@@ -2283,7 +2433,7 @@ void main(){
         once(
           'food',
           'Real food',
-          `After all those years of printed rations. ${touch ? 'Tap Food' : 'Press B'} to see what the ship could make of it`,
+          'After all those years of printed rations. Take it to your ship and see what the printer makes of it',
           8000,
         );
     }
@@ -2360,14 +2510,15 @@ void main(){
           });
       });
       if (done.length) {
-        notes.planted[SPECIES[seed].id] = (notes.planted[SPECIES[seed].id] || 0) + done.length;
+        const id = noted(SPECIES[seed]);
+        notes.planted[id] = (notes.planted[id] || 0) + done.length;
         hand.kick = 0.45;
         stock();
         if (done.some((s) => s.l < 0))
           once(
             'sleeper',
             'These seeds will wait',
-            `${SPECIES[seed].name} sleeps in the soil until the ground is kind enough, even for years`,
+            `${SPECIES[seed].name} sleeps in the soil until the ground is kind enough, even for months`,
             6500,
           );
         if (!world.seeds[seed])
@@ -2741,7 +2892,7 @@ void main(){
       if (speed > 1) setSpeed(1);
       toast(
         'Rain',
-        'The first this planet has seen. The air you made can hold clouds now, and the ship can fill its tanks',
+        'The first this planet has seen. The air you made can hold clouds now. Behind you, the ship opens its tanks',
         9000,
       );
       sound.note('goal');
@@ -2992,8 +3143,15 @@ void main(){
           return;
         }
       }
+      if (screen === 'travel') {
+        globe.draw(dt, cam, clock, still);
+        frames++;
+        post.last.uniforms.blurK.value = 0;
+        post.render(flight.scene, cam, U.uSunDir.value, 1);
+        return;
+      }
       if (flight.stage === 'up') flight.rise(dt, cam, ground, upright);
-      const going = screen !== 'menu' && screen !== 'flight' && !reading() && $dream.hidden,
+      const going = screen !== 'menu' && screen !== 'ship' && screen !== 'flight' && !reading() && $dream.hidden,
         g = green();
       if (going) {
         if (speed) world.wait(Math.min(real, 1));
@@ -3015,6 +3173,7 @@ void main(){
           if (glide.t >= 1) glide = null;
         }
         cam.updateMatrixWorld();
+        hail();
         if (screen === 'play' && !glide) {
           look();
           work(now, dt);
@@ -3022,15 +3181,20 @@ void main(){
       } else if (screen === 'flight') {
         hand.root.visible = false;
         if (flight.stage === 'down' && flight.fall(dt, cam, ground, upright)) return settleIn();
-      } else if (cover) {
-        const a = 0.95 + (still ? 0 : Math.sin(clock * 0.035) * 0.55),
+      } else if (cover || screen === 'ship') {
+        // Round the ship: on the title page, and when you go aboard, from the side you came
+        const a = (cover ? 0.95 : Math.atan2(me.x, me.z)) + (still ? 0 : Math.sin(clock * 0.035) * (cover ? 0.55 : 0.2)),
           up = smooth(0.04, 0.35, g),
-          d = (upright ? 13 : 9.4) + up * 5,
+          d = (upright && cover ? 13 : 9.4) + up * 5,
           x = Math.sin(a) * d,
           z = Math.cos(a) * d;
         cam.position.set(x, Math.max(ground.at(x, z) + 0.9, home.position.y + 1.5 + up * 5.4 + Math.sin(clock * 0.05) * 0.3), z);
-        const aside = upright ? 0 : 2.4; // room for the words
-        cam.lookAt(-Math.cos(a) * aside, home.position.y + (upright ? 0.9 : 2.5) + up * 0.8, Math.sin(a) * aside);
+        const aside = upright || !cover ? 0 : 2.4; // room for the words
+        cam.lookAt(
+          -Math.cos(a) * aside,
+          home.position.y + (cover ? (upright ? 0.9 : 2.5) + up * 0.8 : upright ? -1.4 : -0.6),
+          Math.sin(a) * aside,
+        );
         hand.root.visible = false;
       } else if (screen !== 'map' && screen !== 'vault') {
         hand.root.visible = false;
@@ -3046,6 +3210,10 @@ void main(){
       }
       settle(now, dt);
       runWater(now, dt);
+      if (world.chipped && every('chip', 300, now)) {
+        world.chipped = false;
+        creepers.settle(ground);
+      }
       if (dirty && every('paint', 180, now)) {
         dirty = false;
         ground.paint(layer, seed);
@@ -3075,6 +3243,7 @@ void main(){
         life.boom = 0;
       }
       home.lamp(U.uLampA.value);
+      home.cells.visible = canFly();
       hand.muzzle(tipV);
       U.uLampB.value.set(tipV.x, tipV.y + 0.1, tipV.z, screen === 'play' || screen === 'rest' ? U.uNight.value * 0.55 : 0);
       if (screen === 'vault') {
@@ -3086,6 +3255,7 @@ void main(){
         sky.update(dt, E, cover && fresh ? 17.7 : hour, g, life.here, quality.reach * 2, life.mood, life.flash);
         sky.uni.uBow.value = life.bow * (1 - life.here);
       }
+      if (onDeck.snap?.fence) onDeck.snap.collect($('#decks [data-do=travel] canvas'));
       if (sound.x) {
         const i = spot(),
           v = life.wind;
@@ -3105,12 +3275,7 @@ void main(){
       if (screen === 'play' || screen === 'vault') guide.update(dt);
       yearbook(now);
       if (every('ui', 180, now)) {
-        const plan = $('#acts [data-do=galley]');
-        plan.hidden = guide.on;
-        plan.toggleAttribute(
-          'data-new',
-          DISHES.some((d) => !(d.id in world.made) && world.canMake(d)),
-        ); // something you haven't had yet
+        dish = DISHES.some((d) => !(d.id in world.made) && world.canMake(d));
         if (screen === 'play') windfall.lay(world, ground, me);
         status();
         nudges();
@@ -3118,8 +3283,8 @@ void main(){
           readout();
           minimap.draw(me, yaw);
         }
-      } else if (screen === 'play' && aim?.key !== readout.key) {
-        readout.key = aim?.key; // a new spot under the crosshair: say so at once
+      } else if (screen === 'play' && (aboard ? 'ship' : aim?.key) !== readout.key) {
+        readout.key = aboard ? 'ship' : aim?.key; // a new spot under the crosshair: say so at once
         readout();
       }
       if (frames % quality.shade === 0) gl.shadowMap.needsUpdate = true;
@@ -3166,6 +3331,10 @@ void main(){
       },
       marks,
       windfall,
+      globe,
+      get aboard() {
+        return aboard;
+      },
       album,
       make,
       guide,

@@ -4,7 +4,7 @@
 const Store = {
   LAST: KEY + '-last', // the planet before this one
   BROKEN: KEY + '-unread', // a save this version could not open
-  ALBUM: KEY + '-album', // its pictures, one a year
+  ALBUM: KEY + '-album', // its pictures, one a month
   ALBUM_LAST: KEY + '-last-album',
   AWAY: KEY + '-away', // the other places on this planet, waiting: { crater: { w, me, hour } }
   AWAY_LAST: KEY + '-last-away',

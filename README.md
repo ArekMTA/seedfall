@@ -1,8 +1,8 @@
 # Seedfall remastered
 A slow first-person game about bringing a dead desert planet back to life with seeds. Open `index.html` in a browser; there is no build step.
-- Rules: `sim.js` (climate, water, soil, digging), `species.js` (the desert's 19 plants, goals), `biomes.js` (the other places and their plants), `describe.js` (plant advice). Test with `node test.js 1`.
+- Rules: `sim.js` (climate, water, soil, digging), `species.js` (the desert's plants, goals), `biomes.js` (the other places and their plants), `describe.js` (plant advice). Test with `node test.js 1`.
 - Picture: `core.js`, `sky.js`, `post.js`, `flora.js`, `jungle.js`, `land.js`, `home.js`, `life.js`. Sound: `audio.js`. Screens and controls: `main.js`, `style.css`.
-- Pace: `TICKS` (weeks per second) and `DAYLEN` (seconds per day) in `config.js`. Detail levels: `QUALITY` in `config.js`.
+- Pace: `TICKS` (steps per second) and `DAYLEN` (seconds per day) in `config.js`. Detail levels: `QUALITY` in `config.js`.
 
 ## Shared helpers, so the same thing isn't written twice
 - `terrain.js`: `clamp`, `smooth`, `rng`. `sim.js`: `nearby(x, y, r, f)` visits the tiles around a point and stops when `f` returns true; `beside` averages the four neighbours.
@@ -47,18 +47,21 @@ A slow first-person game about bringing a dead desert planet back to life with s
 ## The tutorial
 - `guide.js` holds nine lessons, each with its words for keys and touch, what glows, and when it is done. Edit `LESSONS` to change them and `ARRIVES` for when each part of the screen appears.
 - It starts by itself on a player's first empty planet, resumes after a reload (`notes.lesson`), and can be replayed from the menu. `prefs.guided` means it was finished or skipped.
-- `nudges()` in `main.js` gives the few later tips: a reminder after three years on one goal, and what to do when a kind you planted has died out.
+- `nudges()` in `main.js` gives the few later tips: a reminder after a while on one goal, and what to do when a kind you planted has died out.
 
 ## Water
 - `World.swash` moves water between tiles with momentum. `flow` runs it each week with wear, springs, soaking and drying. The page also runs it between weeks (`runWater`), without wear, so dug channels fill as you watch.
-- The river: `river()` finds the bed. Showers add to `surge` (this flood) and `table` (the water table). Springs feed the bed as the table fills, and `WEIR` is how high it stands. `steady` counts the weeks it has run.
-- Soil type: `clay` and `silty` are % of the fine earth and sand is the rest. `texture` gives the soil triangle name. `weather` moves ground toward loam, and `gives.loosen` is how well roots break up clay.
-- `clay` builds up under standing water, faster with organic matter, and lets less through. Digging removes it. `seep` is damp spreading into the banks.
+- The river: `river()` finds the bed. Showers add to `surge` (this flood) and `table` (the water table). Springs feed the bed as the table fills, and `WEIR` is how high it stands. `steady` counts the steps it has run.
+- Soil type: `clay` and `silty` are % of the fine earth and sand is the rest. `texture` gives the soil triangle name. `weather` settles the ground a little each step.
+- Clay on open ground: once it has rained, bare earth heads for `pan` (up to `bio.pan` %, less where it is stony). Soil, shade and `gives.loosen` keep it down, and `seal` stops wild seeds taking in hard clay. Seeds you plant are not stopped, and the clay breakers live in any clay.
+- `chip` lets the dig tool cut cliffs. They break into `RUBBLE` (stones, sand, hardly any clay), which mends clay when poured on it.
+- `mend` brings planets saved under the older rules (no `cal` in the save) back to ground that can be worked.
+- `clay` also builds up under standing water, faster with organic matter, and lets less through. Digging removes it. `seep` is damp spreading into the banks.
 - Drainage: soil wetter than `FULL` drains away below, and open ground loses `DRAIN` of standing water a week. Hollows deeper than 0.8 m and the riverbed keep theirs.
 - `Ground.pools` works out the surface, `ripple` eases it into place, `current` paints the flow, and `beyond` carries the river outside the plot.
 
 ## Plants
-- `species.js` has the desert's 19 kinds and `biomes.js` the crater's 13. All are in `SPECIES`; `World.kinds` lists the ones that belong where you are. Saves name their kinds, and `HEIRS` says what the retired ones became.
+- `species.js` has 19 kinds from the desert and `biomes.js` 13 from the crater. `s.also` names a second place a kind can grow. All are in `SPECIES`; `World.kinds` lists the ones that belong where you are. Saves name their kinds, and `HEIRS` says what the retired ones became.
 - Every kind in `flora.js` has six forms (`SHAPES`). Anything about a plant's build comes from `g.of(...)` (one value per form) or `g.dice(a, b)`. Roll the same dice at every distance, or a plant changes shape as you walk up.
 - `greenhouse.html?p=mesquite.0,mesquite.1` shows forms side by side.
 - Wind: never multiply `uTime` by something that changes, or the sway speeds up the longer the game is open.
@@ -77,6 +80,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `graphs.js` draws them. To add a graph, add a line to `READINGS` and its value in `take`.
 
 ## Weather and arrival
+- Wind: `World.breeze` blows over the whole planet and nothing you grow slows it. `blow` shelters the tiles around each plant (`WAKE` is how far that carries), and `world.wind` is what is left on each.
 - `weather.js` lists the spells (`SPELLS`): how likely, how long, what they do to heat, damp and wind. `World.wait` brings one every five minutes of play on average (`CALM`), after the first rain; `World.forecast` runs it week by week; `Life.weather` and `Sky.update` show them.
 - `flight.js` is the opening: `cross` is space, `fall` is the landing. It plays for a planet nobody has landed on, never with reduced motion.
 
@@ -84,8 +88,18 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `album.js`: one small picture a year, from a fixed point above the treetops and always in afternoon light (`yearbook` in `main.js`). Past `Album.MOST` every other picture goes and they are taken half as often. It is stored under its own key (`Store.ALBUM`), so it can't put the planet's save at risk; if room runs out, old pictures go first. `Lapse` plays it in the field notes.
 - `Snap` in `studio.js` takes a picture without making the graphics card wait. Portraits and the album share it.
 
+## The calendar
+- `calendar.js`: the rules run in steps, and `ONE_DAY`, `MONTH` and `YEAR` say how many make a day, a month and a year. An hour of play is about a year at normal speed. The code still calls a step a week in places, from when a year was 48 of them; only the calendar turns steps into dates.
+- The sun keeps its own, slower time (`DAYLEN`), so that days are long enough to enjoy.
+
+## The ship
+- Food and travel are reached from the ship: `aboard`, `tapShip`, `hail` (the marker over it) and `onDeck` in `main.js`. `globe.js` is the planet you choose a place on, and each place is a pin at `bio.at`.
+- It runs on hydrogen, made from rain water by its solar panels. The game never explains this outright: there are the panels and cells beside the ship (`home.cells` are their lights), and a few lines that take it for granted. Keep it that way.
+- Its sensors decide what the vault opens: only plants whose minerals are in the ground (`bio.survey`). That is why places share a few plants and not all.
+
 ## Food
 - The story: years in space on printed rations. The ship's printer can make real food from what you grow.
+- Memories are written in the present tense, as if it were happening, to someone called only "you". They share a kitchen, a yellow table and a harbour, and never say that they are memories. `eat` in `main.js` shows them.
 - `foods.js`: `FOODS` (which plants give them) and `DISHES` (what they need, and the memory each brings back). Only plants people really eat from have an entry, and it is the part they eat: seeds, leaves, sap, flowers, pods, roots or fruit.
 - `pictures.js` draws every one of them flat, in the style of the seed icons (`FOOD_ART`, `DISH_ART`). `galley.js` has a small shape for the few that fall by themselves (`FOOD_SHAPES`); `Windfall` lays those under ripe plants.
 - When a food or dish goes or changes its name, say in `SWAPS` what it counts as now, so older pantries keep their worth.

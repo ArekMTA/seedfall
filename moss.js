@@ -313,6 +313,10 @@ class Creepers {
         }
       }
   }
+  // A cliff has been cut back: what grows on it moves with the rock
+  settle(ground) {
+    for (const L of this.ledges) L.y = Math.min(L.y, ground.at(L.x, L.z));
+  }
   // Points spread over the bark of a tree model, for ferns to hold on to
   bark(mesh) {
     let out = this.barks.get(mesh);

@@ -65,7 +65,7 @@ const SPECIES = [
     reach: 3,
     note: 'Shrugs off wind and heat. Plant it in rows across the wind to shelter what comes next.',
     needs: {
-      clay: [_, _, 58, 90],
+      clay: [_, _, 70, 130],
       water: [2, 6, 45, 65],
       wind: [_, _, 11, 15],
       nitro: [1, 4, X, X],
@@ -86,7 +86,7 @@ const SPECIES = [
     reach: 3,
     note: 'Dense roots hold dunes still and turn into soil faster than any pioneer.',
     needs: {
-      clay: [_, _, 42, 72],
+      clay: [_, _, 75, 130],
       rock: [_, _, 50, 76],
       water: [5, 10, 55, 75],
       soil: [3, 8, X, X],
@@ -109,7 +109,7 @@ const SPECIES = [
     reach: 3,
     note: 'A legume. Feeds more nitrogen into the ground than anything this small should.',
     needs: {
-      clay: [_, _, 34, 62],
+      clay: [_, _, 60, 110],
       water: [7, 12, 50, 70],
       soil: [3, 7, X, X],
       wind: [_, _, 6, 8.5],
@@ -220,7 +220,7 @@ const SPECIES = [
     reach: 4,
     note: 'Its green bark keeps feeding it after it drops its leaves in drought. The first real canopy.',
     needs: {
-      clay: [_, _, 32, 60],
+      clay: [_, _, 45, 80],
       rock: [_, _, 62, 88],
       water: [9, 15, 65, 85],
       soil: [7, 13, X, X],
@@ -245,7 +245,7 @@ const SPECIES = [
     reach: 4,
     note: 'Taproots reach water tens of metres down, and it fixes nitrogen as well. Look for groundwater.',
     needs: {
-      clay: [_, _, 55, 85],
+      clay: [_, _, 75, 130],
       rock: [_, _, 55, 80],
       water: [13, 22, 75, 92],
       soil: [9, 16, X, X],
@@ -293,7 +293,7 @@ const SPECIES = [
     reach: 3,
     note: 'Fills in beneath the trees, where the pioneers can no longer get enough sun.',
     needs: {
-      clay: [_, _, 45, 75],
+      clay: [_, _, 75, 130],
       water: [13, 20, 75, 92],
       soil: [13, 20, X, X],
       nitro: [11, 17, X, X],
@@ -342,7 +342,7 @@ const SPECIES = [
     reach: 6,
     note: 'A giant that breathes out water by the barrel. Needs deep soil, and humid air to start in.',
     needs: {
-      clay: [_, _, 45, 76],
+      clay: [_, _, 60, 110],
       water: [28, 40, 96, X],
       soil: [21, 30, X, X],
       nitro: [15, 22, X, X],
@@ -391,7 +391,7 @@ const SPECIES = [
     reach: 5,
     note: 'Spreads wider than it is tall, propped on roots that hang from its branches. One old tree is a whole grove.',
     needs: {
-      clay: [_, _, 50, 80],
+      clay: [_, _, 60, 110],
       water: [28, 41, 97, X],
       soil: [16, 26, X, X],
       nitro: [7, 14, X, X],
@@ -414,9 +414,9 @@ const SPECIES = [
     roots: 0.6,
     spread: 0.0015,
     reach: 7,
-    note: 'The giant of the rainforest, held up by roots like walls. Waits in the shade for years, then rises over everything.',
+    note: 'The giant of the rainforest, held up by roots like walls. Waits in the shade for a long time, then rises over everything.',
     needs: {
-      clay: [_, _, 45, 76],
+      clay: [_, _, 60, 110],
       water: [30, 43, 95, X],
       soil: [17, 27, X, X],
       nitro: [7, 14, X, X],
@@ -680,12 +680,12 @@ const MOSS = {
 const BANK = {
   id: 'asleep',
   name: 'Seeds in the soil',
-  unit: ' years left',
+  unit: ' days left',
   min: 0,
-  max: 20,
+  max: 90,
   ramp: ['#e9c9a0', '#dcb06e', '#c98a4e', '#97567a', '#4f2f78'],
   low: 'none',
-  high: 'will wait for years',
+  high: 'will wait for months',
 };
 
 /* Goals, in order. test returns [progress, target]; s is World.stats. */
@@ -723,10 +723,10 @@ const GOALS = [
   },
   {
     id: 'river',
-    text: 'Keep the river running for a year',
+    text: 'Keep the river running for a month',
     hint: 'Rain sends floods down the dry riverbed. Each one lifts the water table and leaves clay behind, so the next lasts longer. Greener land rains more often, and a bank across the bed holds water back.',
-    test: (s) => [s.steady, 48],
-    unit: ' weeks',
+    test: (s) => [s.steady / ONE_DAY, 30],
+    unit: ' days',
   },
   {
     id: 'builders',

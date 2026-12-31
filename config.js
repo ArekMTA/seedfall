@@ -1,9 +1,8 @@
 /* What the tools, buttons and graphics settings are. Change numbers here, not in main.js. */
 const KEY = 'seedfall-remastered-1',
   PREFS = 'seedfall-remastered-prefs';
-const TICKS = 1.6; // weeks per second at normal speed
-const NAMES = ['Winter', 'Spring', 'Summer', 'Autumn'],
-  REACH = 26, // how far the tools reach, in metres
+const TICKS = 1.6; // steps per second at normal speed (see calendar.js)
+const REACH = 26, // how far the tools reach, in metres
   NEAR = 13, // up to here ripe seeds show through leaves, in metres. Farther ones can be hidden by what stands in front
   EYE = 1.64,
   DAYLEN = 720; // a day lasts twelve minutes
@@ -42,11 +41,8 @@ const ACTS = [
   ['scan', 'Scan', 'F'],
   ['about', 'About', 'E'],
   ['rest', 'Rest', 'C'],
-  ['galley', 'Food', 'B'],
 ];
-// The year a week falls in, counting from 1
-const year = (w) => ((w / YEAR) | 0) + 1;
-const SCREENS = { KeyQ: 'vault', Tab: 'vault', KeyM: 'map', KeyJ: 'notes', KeyN: 'graphs', KeyB: 'galley', KeyV: 'travel' }; // these keys open and close them
+const SCREENS = { KeyQ: 'vault', Tab: 'vault', KeyM: 'map', KeyJ: 'notes', KeyN: 'graphs' }; // these keys open and close them
 // Every other key that does one thing
 const KEYS = { KeyR: 'size', KeyF: 'scan', KeyE: 'about', KeyC: 'rest', KeyG: 'same', KeyX: 'swap', Escape: 'menu' };
 const SPEEDS = [
@@ -169,7 +165,7 @@ const HELP = {
     ['Tools', 'Tap the one in hand to put it away'],
     ['Round map', 'Open the map and its layers'],
     ['Season dial', 'Open your field notes'],
-    ['Food', 'What the ship can make from what you grow'],
+    ['Your ship', 'Walk up and tap it, to make food or fly to a new biome'],
   ],
   keys: [
     ['W A S D', 'Walk. Shift to run, Space to jump'],
@@ -184,7 +180,7 @@ const HELP = {
     ['M', 'Map'],
     ['J', 'Field notes'],
     ['N', 'Graphs'],
-    ['B', 'Food: what the ship can make'],
+    ['Your ship', 'Walk up and click it, to make food or fly to a new biome'],
     ['C', 'Sit and rest, or sleep until morning'],
     ['H', 'Hide everything but the view'],
     ['T, P', 'Faster time, pause time'],

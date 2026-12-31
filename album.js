@@ -1,4 +1,4 @@
-/* One picture of the planet a year, always from the same place and in the same light, to be played back later.
+/* One picture of the planet a month, always from the same place and in the same light, to be played back later.
    The album is stored apart from the planet, so it can never put a planet at risk. */
 class Album {
   static W = 432;
@@ -13,7 +13,7 @@ class Album {
   open(world, saved) {
     const ok = Array.isArray(saved?.pics) && saved.seed === world.seed && saved.pics.every(([w]) => w <= world.week);
     this.pics = ok ? saved.pics : [];
-    this.gap = ok ? saved.gap : 1;
+    this.gap = ok ? (saved.monthly ? saved.gap : Math.max(1, Math.round((saved.gap * 48) / MONTH))) : 1; // it was once 48 steps to a picture
     this.seed = world.seed;
     this.want = null;
     if (this.snap) this.snap.fence = null;
@@ -35,12 +35,12 @@ class Album {
     this.camera.lookAt(0, h(0, 0) + 1.5, 0);
     this.camera.updateMatrixWorld();
   }
-  get year() {
-    return this.pics.length ? Math.floor(this.pics[this.pics.length - 1][0] / YEAR) : -1e9;
+  get latest() {
+    return this.pics.length ? Math.floor(this.pics[this.pics.length - 1][0] / MONTH) : -1e9;
   }
   // Is it time for the next one? Never so often that it would be felt.
   due(week, now) {
-    return !this.want && Math.floor(week / YEAR) >= this.year + this.gap && now - this.last > 6000;
+    return !this.want && Math.floor(week / MONTH) >= this.latest + this.gap && now - this.last > 6000;
   }
   shoot(week, now) {
     this.last = now;
@@ -61,7 +61,7 @@ class Album {
     return true;
   }
   save() {
-    return { seed: this.seed, gap: this.gap, pics: this.pics };
+    return { seed: this.seed, monthly: true, gap: this.gap, pics: this.pics };
   }
 }
 // The height of the land as it was before anyone dug in it
@@ -70,11 +70,11 @@ const ground0 = (world, x, z) => {
     b = clamp((toTY(z) * FINE) | 0, 0, FH - 1);
   return world.base[b * FW + a];
 };
-// Plays the album on the page: two pictures over each other, so each year melts into the next
+// Plays the album on the page: two pictures over each other, so each month melts into the next
 class Lapse {
   constructor(root, still) {
     Object.assign(this, { root, still, n: 0, timer: 0 });
-    root.innerHTML = `<div class="frame"><img alt=""><img alt=""><b></b></div><div class="reel"><button aria-label="Play"></button><input type="range" min="0" step="1" aria-label="Year"></div><p class="fine"></p>`;
+    root.innerHTML = `<div class="frame"><img alt=""><img alt=""><b></b></div><div class="reel"><button aria-label="Play"></button><input type="range" min="0" step="1" aria-label="Month"></div><p class="fine"></p>`;
     this.imgs = [...root.querySelectorAll('img')];
     this.bar = root.querySelector('input');
     this.key = root.querySelector('button');
@@ -92,8 +92,8 @@ class Lapse {
     this.root.querySelector('.reel').hidden = pics.length < 2;
     this.root.querySelector('p').textContent =
       pics.length < 2
-        ? 'The first picture is taken. One more follows each year, from the same place.'
-        : 'One picture a year, from the same place.';
+        ? 'The first picture is taken. One more follows each month, from the same place.'
+        : 'One picture a month, from the same place.';
     this.show(pics.length - 1);
     this.stop();
   }
@@ -104,8 +104,8 @@ class Lapse {
     under.src = over.src || src;
     over.src = src;
     if (!this.still()) over.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 420 });
-    over.alt = `The planet in year ${year(week)}`;
-    this.root.querySelector('b').textContent = `Year ${year(week)}`;
+    over.alt = `The planet in ${monthOf(week)}, year ${year(week)}`;
+    this.root.querySelector('b').textContent = `${monthOf(week)}, year ${year(week)}`;
     this.bar.value = n;
   }
   play() {

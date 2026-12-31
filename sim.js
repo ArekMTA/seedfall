@@ -1,8 +1,9 @@
 /* The ecosystem model. No drawing or DOM in here, so it can run headless (see test.js).
-   One tick is one week. A year is 48 weeks. */
+   One tick is one step, which the code calls a week (see calendar.js). */
 if (typeof module !== 'undefined')
   Object.assign(
     globalThis,
+    require('./calendar.js'),
     require('./species.js'),
     require('./biomes.js'),
     require('./foods.js'),
@@ -13,12 +14,20 @@ if (typeof module !== 'undefined')
 
 const W = 96,
   H = 64,
-  N = W * H,
-  YEAR = 48;
+  N = W * H;
 const FKEYS = FACTORS.map((f) => f.id); // order used by packed needs
 const SHADE = FKEYS.indexOf('shade'),
   WATER = FKEYS.indexOf('water');
+const WAIT = 8 / ONE_DAY; // days in one count of a sleeping seed's patience
 const mixed = ([a, b], t) => a + (b - a) * t;
+const LOAM_CLAY = 20,
+  LOAM_SILT = 40; // %, what good soil settles at
+const POND_CLAY = 80; // %, the most that gathers under deep water
+const CRUMBLE = 0.004, // how fast clay left by water crumbles again: the share of the way it goes every fourth step
+  BAKE = 0.0026; // how fast rain and sun seal open ground
+const CHIP = 2; // metres a cliff can be cut down
+const RUBBLE = { swell: 1.5, rock: 0.35, clay: 2, silt: 6 }; // broken cliff takes up more room than it did, and is stones and sand
+const WAKE = 0.88; // how much of the shelter behind a plant is left one tile further on
 const SLOPE = 0.18; // the wind drifts this many tiles down for each tile across
 const DEW = 0.026,
   DEW_MAX = 0.37; // water the night air leaves on the ground each week, for each % of humidity, and the most it can leave
@@ -227,7 +236,7 @@ class World {
     this._list = new Uint16Array(N * 2);
     this.table = 0; // how full the water table under the riverbed is, 0..1. Every shower tops it up.
     this.surge = 0; // the flood still coming down from the hills
-    this.steady = 0; // weeks the river has run without a break
+    this.steady = 0; // steps the river has run without a break
     this.river();
     // Plants, per place in the tile (see PLACES): species index + 1, size 0..1, health 0..1, age in weeks
     this.sp = PLACES.map(() => new Uint8Array(N));
@@ -244,6 +253,7 @@ class World {
     this.seeds = SPECIES.map((s) => s.seed.start); // in your vault
     this.food = FOODS.map(() => 0); // in the ship's pantry
     this.made = {}; // DISHES the ship has made: the week of the first one, by id
+    this.breeze = this.bio.wind; // the wind over the whole planet, m/s
     this.aloft = []; // plants that have just let seeds go on the wind, for the picture: [place, tile]
     this.sown = new Set(); // plants you put in yourself, by place * N + tile
     this.lost = []; // plants that just came out of the ground with the earth
@@ -356,7 +366,7 @@ class World {
       this.climb(i);
     }
   }
-  // Moss that has sat on a tree for four years may turn to vines. Slowly on giants, hardly ever on short trees, never on palms and cacti.
+  // Moss that has sat on a tree for half a month may turn to vines. Slowly on giants, hardly ever on short trees, never on palms and cacti.
   climb(i) {
     const { vine, moss } = this,
       k = this.sp[2][i] - 1;
@@ -365,7 +375,7 @@ class World {
       up = vine[i] > 40; // vines take a while to reach the crown, and wither slowly if the air dries out
     if (high < 4) return;
     if (up ? moss[i] <= 30 : moss[i] < 45) vine[i] = Math.max(0, vine[i] - 0.4);
-    else if (vine[i] !== 40) vine[i] = Math.min(up ? 100 : 40, vine[i] + (up ? 0.4 : 40 / (4 * YEAR)));
+    else if (vine[i] !== 40) vine[i] = Math.min(up ? 100 : 40, vine[i] + (up ? 0.4 : 40 / 200));
     else if (this.dice() < 0.007 * ((high - 3) / 18) ** 2) vine[i] = 41;
   }
   tileOf(c) {
@@ -522,25 +532,50 @@ class World {
     else this.weather();
     this.slide(3);
   }
-  /* How soil changes type, once a month. Dust caught by plants and mud left by floods add silt. Living, damp soil slowly weathers sand to clay.
-     Strong roots break heavy clay into crumbs. All three pull the ground toward loam. */
+  /* How soil changes type, every fourth step. Each kind of ground has a mix it settles at, however old the planet gets.
+     Under water mud gathers. On land, living damp soil weathers sand into some clay, and dust caught by plants adds silt: both lead to loam.
+     On the desert, ground that nothing covers slowly seals into hard clay once it rains: sandy flats worst, stony ground least.
+     Clay above what a place settles at crumbles again, much faster among strong roots, and stones work their way up. */
   weather() {
-    const { clay, silty, soil, water, pool, grip, cliff, wall, sp, size } = this;
+    const { clay, clay0, silty, soil, water, pool, grip, cliff, wall, stone, stone0, sp, size } = this;
     for (let i = 0; i < N; i++) {
       if (cliff[i] > 0.4 || wall[i]) continue;
       if (pool[i] > POOL) silty[i] += (55 - silty[i]) * 0.012;
       else {
-        if (silty[i] < 40) silty[i] += (40 - silty[i]) * 0.016 * (grip[i] / 100);
-        if (clay[i] < 20) clay[i] += (20 - clay[i]) * 0.014 * Math.min(1, soil[i] / 25) * Math.min(1, water[i] / 20);
-        let roots = 0;
-        for (let l = 0; l < PLACES.length; l++) if (sp[l][i]) roots += SPECIES[sp[l][i] - 1].gives.loosen * size[l][i];
-        if (clay[i] > 18 && roots > 0) {
-          const d = (clay[i] - 18) * 0.034 * Math.min(1.5, roots + soil[i] * 0.004);
-          clay[i] -= d;
-          silty[i] += d * 0.6;
+        silty[i] += silty[i] < LOAM_SILT ? (LOAM_SILT - silty[i]) * 0.016 * (grip[i] / 100) : (LOAM_SILT - silty[i]) * 0.004;
+        const loam = LOAM_CLAY * Math.min(1, soil[i] / 25) * Math.min(1, water[i] / 20);
+        if (clay[i] < loam) clay[i] += (loam - clay[i]) * 0.014;
+        else {
+          let roots = 0,
+            open = 1 - soil[i] / 40; // neither crumbly soil nor ground under leaves seals
+          for (let l = 0; l < PLACES.length; l++)
+            if (sp[l][i]) {
+              roots += SPECIES[sp[l][i] - 1].gives.loosen * size[l][i];
+              open -= size[l][i] * 1.4;
+            }
+          if (clay[i] > LOAM_CLAY) clay[i] += (LOAM_CLAY - clay[i]) * 0.04 * Math.min(1.5, roots);
+          // The lakebeds that were here before you stay clay until roots get to them
+          const rest = Math.max(clay0[i], loam, this.rained ? this.pan(i) * clamp(open) : 0);
+          clay[i] += (rest - clay[i]) * (clay[i] > rest ? CRUMBLE : BAKE);
         }
+        if (this.bio.heave && stone[i] < stone0[i] * 0.6) stone[i] += (stone0[i] * 0.6 - stone[i]) * 0.006;
       }
       if (silty[i] > 100 - clay[i]) silty[i] = 100 - clay[i];
+    }
+  }
+  // How much clay open ground ends up with, in %
+  pan(i) {
+    return this.bio.pan * clamp(1 - 1.1 * this.stone[i]);
+  }
+  // Planets from before soil settled: open ground goes at once to the most clay it can now have
+  mend() {
+    const { clay, clay0, silty, stone, stone0, pool, cliff } = this;
+    for (let i = 0; i < N; i++) {
+      if (pool[i] > POOL || cliff[i] > 0.4) continue;
+      if (this.bio.heave) stone[i] = Math.max(stone[i], stone0[i] * 0.5);
+      clay[i] = Math.min(clay[i], Math.max(clay0[i], LOAM_CLAY, this.pan(i)));
+      silty[i] = Math.min(silty[i], LOAM_SILT + 8, 100 - clay[i]);
+      this.rock[i] = stone[i] * (100 - this.soil[i]);
     }
   }
   // The shares of the land behind the goals, once a month
@@ -555,8 +590,8 @@ class World {
       s = this.season;
     this.storms = this.storms.filter((q) => --q.left > 0);
     if (!this.rained) return; // the air is still too hot and dry to hold a cloud
-    // Two wet seasons. Vegetation feeds moisture back and makes rain likelier.
-    const p = (0.16 + 0.3 * Math.max(0, s - 0.3) + 0.22 * Math.max(0, -s - 0.3)) * (1 + this.green * 1.3) * (this.bio.rains || 1);
+    // Summer and winter are a little wetter. Vegetation feeds moisture back and makes rain likelier.
+    const p = (0.2 + 0.12 * s * s) * (1 + this.green * 1.3) * (this.bio.rains || 1);
     const first = this.showers === 0; // the first rain always comes, and falls where you are
     if (r() > p && !first) return;
     const q = { x: r() * W, y: r() * H, rad: 13 + r() * 15, amt: 11 + r() * 11, left: 3 };
@@ -691,10 +726,9 @@ class World {
       if (pool[i] <= POOL && wet[i] > FULL) wet[i] -= (wet[i] - FULL) * 0.11 * (1 - clay[i] * 0.007) * (1 - seep[i] * 0.006);
       if (pool[i] <= 0.01) {
         pool[i] = 0;
-        if (wet[i] < 14 && clay[i] > this.clay0[i]) clay[i] += (this.clay0[i] - clay[i]) * 0.0012; // dry clay cracks and blows away, slowly
         continue;
       }
-      const open = (1 - clay[i] * 0.0096) ** 1.5 * (1 - silty[i] * 0.002); // what the clay still lets through
+      const open = Math.max(0.01, 1 - clay[i] * 0.0096 - Math.max(0, clay[i] - 55) * 0.0046) ** 1.5 * (1 - silty[i] * 0.002); // what the clay still lets through
       // It soaks in, and once the ground is full it sinks on through to the depths, unless clay is in the way
       const soak = Math.min(pool[i], (1.35 - rock[i] * 0.008 + soil[i] * 0.03 + this.holds(i) * 2) * open);
       wet[i] = Math.min(100, wet[i] + soak);
@@ -711,12 +745,13 @@ class World {
       hum[i] = Math.min(92, hum[i] + dry * 0.14);
       if (pool[i] > POOL) {
         wet[i] += (100 - wet[i]) * 0.1; // ground under water is wet through, even beneath clay
-        // Fine mud settles out of still water, and rotting leaves turn it to clay
-        const more =
-          (100 - clay[i]) *
-          0.0036 *
-          Math.min(1, pool[i] / 30) *
-          (0.4 + Math.min(1.4, soil[i] / 18) + Math.min(0.8, dead[i] / 8) + gravel[i] * 0.4);
+        // Fine mud settles out of still water, and rotting leaves turn it to clay. Puddles leave hardly any: only a real pond or river gets a clay bed
+        const deep = Math.min(1, pool[i] / 30),
+          more =
+            Math.max(0, POND_CLAY * deep - clay[i]) *
+            0.0048 *
+            deep *
+            (0.4 + Math.min(1.4, soil[i] / 18) + Math.min(0.8, dead[i] / 8) + gravel[i] * 0.4);
         silty[i] *= 1 - more / (100.001 - clay[i]);
         clay[i] += more;
         if (soil[i] < 10) soil[i] += 0.03;
@@ -818,7 +853,7 @@ class World {
         d[c + o] -= m;
         most = Math.max(most, Math.abs(s));
       },
-      fade = this.week % 12 === 1; // paths nobody walks are gone in about twenty years
+      fade = this.week % 12 === 1; // paths nobody walks are gone in about two months
     let most = 0;
     d.fill(0);
     for (let ty = 0; ty < H; ty++)
@@ -1050,6 +1085,28 @@ class World {
     this.bare(t, dz);
     return v;
   }
+  // Breaks rock off a cliff. It is cut back from its face, never below the ground beside it.
+  chip(c, t, m) {
+    const { fine: F, base: B, hopper: h } = this,
+      x = c % FW,
+      y = (c / FW) | 0;
+    let low = F[c] + B[c];
+    for (const [a, b] of AROUND)
+      if (x + a >= 0 && y + b >= 0 && x + a < FW && y + b < FH) low = Math.min(low, F[c + b * FW + a] + B[c + b * FW + a]);
+    m = Math.min(m * 0.7, F[c] + B[c] - low, F[c] + CHIP);
+    if (m <= 1e-4) return 0;
+    const v = m * CELL_V * RUBBLE.swell,
+      fine = v * (1 - RUBBLE.rock);
+    h.rock += v * RUBBLE.rock;
+    h.sand += fine;
+    h.clay += (fine * RUBBLE.clay) / 100;
+    h.silt += (fine * RUBBLE.silt) / 100;
+    h.water += v * 4;
+    F[c] -= m;
+    this.elev[t] -= m / (FINE * FINE);
+    this.chipped = true;
+    return v;
+  }
   give(c, t, m) {
     const have = this.load,
       h = this.hopper;
@@ -1095,7 +1152,7 @@ class World {
   dig(x, y, r, by) {
     let v = 0;
     this.each(x, y, r, (c, t, k) => {
-      v += this.take(c, t, by * k * this.ease(t));
+      v += this.bed[c] && this.fine[c] < 0.001 ? this.chip(c, t, by * k * this.ease(t)) : this.take(c, t, by * k * this.ease(t));
     });
     if (v > 0) this.lift(x, y, r);
     this.unearth(x, y, r);
@@ -1302,10 +1359,11 @@ class World {
   }
 
   blow() {
-    const { sp, size, wind, _t, lee } = this,
-      gust = this.air?.gust || 1;
-
-    // Wind blows left to right and slightly down. Each plant casts shelter that fades downwind.
+    const { sp, size, wind, _t, lee, week } = this,
+      // The wind over the whole planet has its breezy and its quieter days. Nothing you grow slows it: plants only shelter the land close by
+      sway = (this.air?.gust || 1) * (1 + 0.05 * Math.sin(week / 31) + 0.03 * Math.sin(week / 11.3));
+    this.breeze = this.bio.wind * sway;
+    // It blows left to right and slightly down. Each plant casts shelter that fades downwind.
     _t.fill(0);
     for (let x = 0; x < W; x++)
       for (let y = 0; y < H; y++) {
@@ -1314,14 +1372,14 @@ class World {
         // Shelter also leaks sideways, so a single bush casts a short wake and a long hedge a deep one
         const a = x ? _t[i - 1 - (y ? W : 0)] : 0,
           b = x ? _t[i - 1 + (y < H - 1 ? W : 0)] : 0;
-        up = (up * 0.7 + a * 0.15 + b * 0.15) * 0.93;
+        up = (up * 0.7 + a * 0.15 + b * 0.15) * WAKE;
         let block = 0;
         for (let l = 0; l < PLACES.length; l++) {
           const k = sp[l][i];
           if (k) block = 1 - (1 - block) * (1 - SPECIES[k - 1].gives.block * leaf(size[l][i]));
         }
         _t[i] = Math.max(up, 1 - (1 - up * 0.92) * (1 - block * 0.8));
-        wind[i] = (this.bio.wind + this.vary[i] * 1.6) * (1 - _t[i] * 0.92) * lee[i] * gust;
+        wind[i] = (this.bio.wind + this.vary[i] * 1.6) * (1 - _t[i] * 0.92) * lee[i] * sway;
       }
   }
 
@@ -1336,7 +1394,7 @@ class World {
       { warmth } = this,
       baseHum = H0 + this.green * 9,
       { warm = 0, dry = 1, damp = 0 } = this.air || {},
-      hot = (1 + this.season * 0.3) * dry;
+      hot = (1 + this.season * 0.12) * dry; // a season lasts long enough to feel, so it is gentle
     let green = 0;
     for (let y = 0; y < H; y++)
       for (let x = W - 1; x >= 0; x--) {
@@ -1441,7 +1499,7 @@ class World {
      season slows a tree but never shrinks it, and a tree on poor ground stays small. */
   grow() {
     const r = this.rand,
-      warm = 1 + this.season * 0.35;
+      warm = 1 + this.season * 0.15;
     for (let l = 0; l < PLACES.length; l++) {
       const sp = this.sp[l],
         size = this.size[l],
@@ -1533,7 +1591,8 @@ class World {
     if (x < 0 || y < 0 || x >= W || y >= H) return;
     const j = y * W + x;
     if (s.seed.keep) this.bury(k, j);
-    else if (this.placeIn(k, j, true) >= 0 && r() < luck * (1 - this.hush(k, j)) && this.fit(k, j) > 0.45) this.place(k, j);
+    else if (this.placeIn(k, j, true) >= 0 && r() < luck * (1 - this.hush(k, j)) * (1 - this.seal(j)) && this.fit(k, j) > 0.45)
+      this.place(k, j);
   }
   // Into the soil to wait. Later-stage seeds take the place of earlier ones.
   bury(k, i) {
@@ -1542,7 +1601,7 @@ class World {
     if (this.wall[i] || this.cliff[i] > 0.5 || (o && SPECIES[o - 1].stage > SPECIES[k].stage)) return false;
     this.dorm[l][i] = k + 1;
     this.left[l][i] = SPECIES[k].seed.keep / 8;
-    this.asleep[i] = Math.max(this.asleep[i], this.left[l][i] / 6);
+    this.asleep[i] = Math.max(this.asleep[i], this.left[l][i] * WAIT);
     return true;
   }
   // What a grown plant leaves in the ground when it dies
@@ -1552,6 +1611,10 @@ class World {
   // How much the plants around hold back a seedling here, 0..1
   hush(k, i) {
     return SPECIES[k].seed.bold ? 0 : this.guard[i];
+  }
+  // How hard it is for a wild seed to get into clay, 0..1. Wet clay is soft, and a seed you plant yourself always gets in.
+  seal(i) {
+    return 0.985 * clamp((this.clay[i] - 21) / 22) * clamp((64 - this.water[i]) / 12);
   }
   // Seeds asleep in the soil. An eighth of the land is looked at each week.
   sprout() {
@@ -1564,7 +1627,7 @@ class World {
         if (
           this.placeIn(k, i, true) >= 0 &&
           this.fit(k, i) > 0.5 &&
-          this.rand() < Math.min(1, SPECIES[k].seed.luck * 8) * (1 - this.hush(k, i))
+          this.rand() < Math.min(1, SPECIES[k].seed.luck * 8) * (1 - this.hush(k, i)) * (1 - this.seal(i))
         ) {
           this.place(k, i);
           dorm[i] = left[i] = 0;
@@ -1795,6 +1858,7 @@ class World {
       broken: 0,
       held: 0,
       roofed: 0,
+      baked: 0,
       treat: +('chocolate' in this.made),
     };
     // Cliffs don't count as land, but they can go green
@@ -1823,17 +1887,18 @@ class World {
       if (this.wind[i] < 5.5 && (this.bio.wind + this.vary[i] * 1.6) * this.lee0[i] >= 5.5) s.calm += 1 / N1; // only shelter you made, not what the cliffs gave you
       if (this.soil[i] > 14) s.rich += 1 / N1;
       if (this.hum[i] > 25) s.humid += 1 / N1;
+      if (this.clay[i] > 35 && this.clay0[i] < 30 && this.pool[i] < POOL) s.baked += 1 / N1;
       if (this.rock[i] < 65) s.broken += 1 / N1;
       if (this.grip[i] > 60) s.held += 1 / N1;
       if (this.shadeTree[i] > 40) s.roofed += 1 / N1;
     }
     s.kinds = Object.values(s.grown).filter(Boolean).length;
-    for (let i = 0; i < N; i++) this.asleep[i] = Math.max(this.left[0][i], this.left[1][i], this.left[2][i]) / 6;
+    for (let i = 0; i < N; i++) this.asleep[i] = Math.max(this.left[0][i], this.left[1][i], this.left[2][i]) * WAIT;
     // The river: how much of its bed is under water, and for how long that has lasted
     if (this.course.length) for (const i of this.course) s.river += (this.pool[i] > POOL) / this.course.length;
     this.steady = s.river > 0.6 ? this.steady + (this.week - (this.checked ?? this.week)) : 0;
     this.checked = this.week;
-    s.steady = this.course.length ? this.steady : YEAR; // old flat planets have no river
+    s.steady = this.course.length ? this.steady : MONTH; // old flat planets have no river
     if (!this.rained && s.cloud >= RAIN.share) this.rained = this.week || 1;
     s.rained = this.rained;
     this.stats = s;
@@ -1909,6 +1974,7 @@ class World {
       sd: this.seeds,
       fd: Object.fromEntries(FOODS.map((f, n) => [f.id, this.food[n]])),
       ds: this.made,
+      cal: 1, // soil that settles, and long years
       rp: this.ripe.map((a) => pack(a, 180)),
       dm: [0, 1, 2].map((l) => [bytes(this.dorm[l]), bytes(this.left[l])]),
       f: World.F.map(([k, m]) => pack(this[k], m)),
@@ -2005,6 +2071,7 @@ class World {
     else w.goal = at;
     if (w.goal < 0) w.goal = goals.length;
     w.shape();
+    if (!d.cal) w.mend();
     w.climate();
     w.measure();
     // Older saves don't say which seeds were awake: whatever grows there is, and whatever could
@@ -2026,4 +2093,4 @@ class World {
 }
 // The parts of a week, in order
 const WEEK = ['begin', 'flow', 'erode', 'climate', 'grow', 'tally'];
-if (typeof module !== 'undefined') module.exports = { World, texture, POOL, WEEK, ROOM, W, H, N, YEAR, FINE, FW, FH, FN, CELL };
+if (typeof module !== 'undefined') module.exports = { World, texture, POOL, WEEK, ROOM, W, H, N, FINE, FW, FH, FN, CELL };
