@@ -27,6 +27,10 @@ const CRUMBLE = 0.004, // how fast clay left by water crumbles again: the share 
   BAKE = 0.0026; // how fast rain and sun seal open ground
 const CHIP = 2; // metres a cliff can be cut down
 const RUBBLE = { swell: 1.5, rock: 0.35, clay: 2, silt: 6 }; // broken cliff takes up more room than it did, and is stones and sand
+const VENTS = 12; // steam vents in the crater
+// Wind carries moisture off, out of the ground, the ponds and the air alike. How fast at so many m/s: 1 in the open desert, a quarter of that in still air
+const airing = (v) => 0.18 + v * 0.089;
+const PATCHY = 0.174; // how much the wind differs from tile to tile
 const WAKE = 0.88; // how much of the shelter behind a plant is left one tile further on
 const SLOPE = 0.18; // the wind drifts this many tiles down for each tile across
 const DEW = 0.026,
@@ -253,7 +257,9 @@ class World {
     this.seeds = SPECIES.map((s) => s.seed.start); // in your vault
     this.food = FOODS.map(() => 0); // in the ship's pantry
     this.made = {}; // DISHES the ship has made: the week of the first one, by id
-    this.breeze = this.bio.wind; // the wind over the whole planet, m/s
+    this.breeze = this.bio.wind; // the wind over the whole place, m/s
+    this.vents = []; // steam vents, [x, y] in tiles, and the tiles they take up, where nothing can root
+    this.hot = new Uint8Array(N);
     this.aloft = []; // plants that have just let seeds go on the wind, for the picture: [place, tile]
     this.sown = new Set(); // plants you put in yourself, by place * N + tile
     this.lost = []; // plants that just came out of the ground with the earth
@@ -310,15 +316,15 @@ class World {
   // Young lava: nearly all rock, with neither soil nor clay, and steam rising where it is still hot underneath
   harden() {
     this.warmth = new Float32Array(N); // how near a steam vent, 0..1
-    this.vents = [];
     const r = rng(this.seed ^ 0x57ea);
-    for (let n = 0; n < 900 && this.vents.length < 9; n++) {
+    for (let n = 0; n < 900 && this.vents.length < VENTS; n++) {
       const x = 4 + r() * (W - 8),
         y = 4 + r() * (H - 8),
         i = (y | 0) * W + (x | 0);
       if (this.cliff[i] > 0.1 || this.gravel[i] > 0.1 || Math.hypot(x - W / 2, y - H / 2) < 8) continue;
       if (this.vents.some(([a, b]) => Math.hypot(a - x, b - y) < 14)) continue;
       this.vents.push([x, y]);
+      this.hot[i] = 1;
       nearby(x, y, 5, (j, a, b) => {
         this.warmth[j] = Math.max(this.warmth[j], 1 - Math.hypot(a + 0.5 - x, b + 0.5 - y) / 5.5);
       });
@@ -615,7 +621,7 @@ class World {
             (1 - this.clay[i] * 0.005) *
             (1 - this.silty[i] * 0.001);
         this.wet[i] += a * soak;
-        this.pool[i] += a * (1 - soak); // what doesn't soak in runs off
+        this.pool[i] += a * (1 - soak) * (this.bio.porous ? 0.2 : 1); // what doesn't soak in runs off, or falls through the cracks in lava
       }
   }
   /* Water runs downhill, piles up behind whatever is in its way, and finds its level. Each step, the difference in height between
@@ -697,6 +703,7 @@ class World {
   }
   // A week of water: floods and springs, running, soaking in and drying up
   flow() {
+    const { porous } = this.bio;
     const { pool, elev, wet, wind, shade, temp, soil, hum, silt, stone, rock, land, clay, silty, seep, gravel, dead } = this;
     for (const i of this.course) {
       const top = (land[i] + elev[i] - WEIR) * DEEP + pool[i], // how far the water stands above the weir
@@ -719,11 +726,15 @@ class World {
       }
       // A deep hollow over shallow groundwater fills from below, as desert oases do
       const deep = -elev[i] - 1;
-      if (deep > 0 && this.ground0[i] > 35 && pool[i] < deep * DEEP * 0.4) pool[i] += this.ground0[i] * 0.03 * Math.min(1, deep);
+      if (!porous && deep > 0 && this.ground0[i] > 35 && pool[i] < deep * DEEP * 0.4)
+        pool[i] += this.ground0[i] * 0.03 * Math.min(1, deep);
       // Water spreads through the ground beside it, so banks stay damp
       seep[i] += ((pool[i] > POOL ? 100 : beside(seep, i) * 0.94) - seep[i]) * 0.12;
       // Ground wetter than it can hold drains to the depths, quickly through sand and slowly through clay. Beside water it stays damp.
-      if (pool[i] <= POOL && wet[i] > FULL) wet[i] -= (wet[i] - FULL) * 0.11 * (1 - clay[i] * 0.007) * (1 - seep[i] * 0.006);
+      // Broken lava holds next to nothing until there is some soil in it, and lets the rest straight through.
+      const full = porous ? 8 + (47 * soil[i]) / (soil[i] + 25) + clay[i] * 0.2 : FULL;
+      if (pool[i] <= POOL && wet[i] > full)
+        wet[i] -= (wet[i] - full) * (porous ? 0.35 : 0.11) * (1 - clay[i] * 0.007) * (1 - seep[i] * 0.006);
       if (pool[i] <= 0.01) {
         pool[i] = 0;
         continue;
@@ -737,9 +748,10 @@ class World {
       if (gravel[i] > 0.3 && elev[i] > -0.8) pool[i] = Math.max(0, pool[i] - gravel[i] * 13 * open * (1 - this.table) ** 2);
       // Thin sheets of water on open land find cracks and roots and are gone in a few weeks. Only real hollows and the river hold water.
       if (gravel[i] <= 0.3 && elev[i] > -0.8) pool[i] = Math.max(0, pool[i] - DRAIN * (1 - clay[i] * 0.004) - pool[i] * 0.06);
+      if (porous) pool[i] = Math.max(0, pool[i] * 0.55 - DRAIN);
       const dry = Math.min(
         pool[i],
-        2.3 * (temp[i] / 36) * (0.25 + wind[i] / 11) * (1 - shade[i] * 0.006) * (1.9 - 0.9 * Math.min(1, pool[i] / 40)),
+        2.5 * (temp[i] / 36) * airing(wind[i]) * (1 - shade[i] * 0.006) * (1.9 - 0.9 * Math.min(1, pool[i] / 40)),
       ); // a warm puddle goes faster than a deep pond
       pool[i] -= dry;
       hum[i] = Math.min(92, hum[i] + dry * 0.14);
@@ -1362,7 +1374,7 @@ class World {
     const { sp, size, wind, _t, lee, week } = this,
       // The wind over the whole planet has its breezy and its quieter days. Nothing you grow slows it: plants only shelter the land close by
       sway = (this.air?.gust || 1) * (1 + 0.05 * Math.sin(week / 31) + 0.03 * Math.sin(week / 11.3));
-    this.breeze = this.bio.wind * sway;
+    this.breeze = this.bio.wind * sway + (this.air?.blow || 0);
     // It blows left to right and slightly down. Each plant casts shelter that fades downwind.
     _t.fill(0);
     for (let x = 0; x < W; x++)
@@ -1379,7 +1391,7 @@ class World {
           if (k) block = 1 - (1 - block) * (1 - SPECIES[k - 1].gives.block * leaf(size[l][i]));
         }
         _t[i] = Math.max(up, 1 - (1 - up * 0.92) * (1 - block * 0.8));
-        wind[i] = (this.bio.wind + this.vary[i] * 1.6) * (1 - _t[i] * 0.92) * lee[i] * sway;
+        wind[i] = this.breeze * (1 + this.vary[i] * PATCHY) * (1 - _t[i] * 0.92) * lee[i];
       }
   }
 
@@ -1421,13 +1433,14 @@ class World {
         grip[i] = this.wall[i] ? 100 : (1 - loose) * 100;
         cover = Math.min(1, cover);
         green += cover * (sweat > 0 ? 1 : 0.3);
-        const sh = shade[i] / 100,
+        const drying = airing(wind[i]),
+          sh = shade[i] / 100,
           drink = Math.min(1.6, sweat);
         const evap =
-          0.034 *
+          0.048 *
           hot *
           (temp[i] / 36) *
-          (0.45 + wind[i] / 9.5) *
+          drying *
           (1 - 0.55 * sh) *
           (1 - soil[i] * 0.006) *
           (1 - 0.3 * cover) *
@@ -1442,12 +1455,12 @@ class World {
         const wetness = Math.min(1, (water[i] + ground[i] * 0.3) / 30);
         const up = x ? hum[i - 1] : baseHum,
           side = (hum[y ? i - W : i] + hum[y < H - 1 ? i + W : i]) / 2;
-        const mix = Math.min(1, 0.35 + wind[i] / 12),
+        const mix = Math.min(1, drying * 1.1),
           air = hum[i] * (1 - 0.6 * mix) + (up * 0.35 + side * 0.25) * mix; // still air stays put
         hum[i] = Math.min(
           92,
           air +
-            (baseHum - air) * 0.05 * (0.4 + wind[i] / 8) +
+            (baseHum - air) * 0.078 * drying +
             this.bio.sweat * drink * wetness +
             water[i] * 0.003 +
             damp +
@@ -1460,7 +1473,7 @@ class World {
             this.vary[i] * 5 -
             8.5 * sh -
             1.5 * cover -
-            0.13 * (hum[i] - H0) -
+            0.13 * Math.min(24, hum[i] - H0) -
             0.035 * Math.max(0, water[i] - 10) +
             (rock[i] - 32) * 0.012 -
             temp[i]) *
@@ -1577,7 +1590,7 @@ class World {
     for (let a = 0; a < n; a++) {
       if (way === 'wind') {
         const d = r() ** 1.6 * far; // most come down close by, a few go a very long way
-        this.settle(k, i, d, d * 0.85, d * 0.45 + 1);
+        this.settle(k, i, d, d * 0.85 * Math.min(1, this.breeze / 6), d * 0.45 + 1);
       } else if (bed.length && a) this.settle(k, bed[(r() * bed.length) | 0], 3, 0, 3);
       else this.settle(k, i, Math.min(far, 4), 0, Math.min(far, 4));
     }
@@ -1598,7 +1611,7 @@ class World {
   bury(k, i) {
     const l = SPECIES[k].layer,
       o = this.dorm[l][i];
-    if (this.wall[i] || this.cliff[i] > 0.5 || (o && SPECIES[o - 1].stage > SPECIES[k].stage)) return false;
+    if (this.wall[i] || this.hot[i] || this.cliff[i] > 0.5 || (o && SPECIES[o - 1].stage > SPECIES[k].stage)) return false;
     this.dorm[l][i] = k + 1;
     this.left[l][i] = SPECIES[k].seed.keep / 8;
     this.asleep[i] = Math.max(this.asleep[i], this.left[l][i] * WAIT);
@@ -1738,7 +1751,7 @@ class World {
   // Which place in the tile a plant could take, or -1. Free ones first. In a full tile, later-stage plants may take over from earlier ones:
   // that is succession. Wild seedlings don't come up beside their own kind in the same tile, so mixtures form by themselves.
   placeIn(k, i, wild) {
-    if (this.wall[i] || this.cliff[i] > 0.5) return -1;
+    if (this.wall[i] || this.hot[i] || this.cliff[i] > 0.5) return -1;
     const list = placesFor(k);
     let to = -1,
       free = -1;
@@ -1884,7 +1897,7 @@ class World {
       for (let t = 0; t < 4; t++) s.cover[t] += seen[t] / N1;
       if (this.elev[i] - this.elev0[i] < -0.7 && this.water[i] > 18) s.catch++;
       s.any += Math.max(...seen) / N1;
-      if (this.wind[i] < 5.5 && (this.bio.wind + this.vary[i] * 1.6) * this.lee0[i] >= 5.5) s.calm += 1 / N1; // only shelter you made, not what the cliffs gave you
+      if (this.wind[i] < 5.5 && this.bio.wind * (1 + this.vary[i] * PATCHY) * this.lee0[i] >= 5.5) s.calm += 1 / N1; // only shelter you made, not what the cliffs gave you
       if (this.soil[i] > 14) s.rich += 1 / N1;
       if (this.hum[i] > 25) s.humid += 1 / N1;
       if (this.clay[i] > 35 && this.clay0[i] < 30 && this.pool[i] < POOL) s.baked += 1 / N1;
@@ -2070,6 +2083,7 @@ class World {
     if (d.v < 4) w.goal = GOALS.findIndex((g) => g.id !== 'rain' && !met.has(g.id));
     else w.goal = at;
     if (w.goal < 0) w.goal = goals.length;
+    for (const l of PLACES.keys()) for (let i = 0; i < N; i++) if (w.hot[i]) w.sp[l][i] = w.size[l][i] = 0; // vents that have opened since
     w.shape();
     if (!d.cal) w.mend();
     w.climate();

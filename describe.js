@@ -98,7 +98,7 @@ const EFFECTS = [
     name: 'Blocks wind',
     max: 0.85,
     words: [
-      [0.5, 'Blocks a lot of wind, sheltering the land east of it'],
+      [0.5, 'Blocks a lot of wind, so the land east of it stays calmer and damper'],
       [0.25, 'Takes the edge off the wind'],
       [0.12, 'Slows the wind slightly'],
     ],
@@ -197,7 +197,12 @@ const LACKS = {
     low: ['more wind', 'Too still', 'Choose a more open spot.'],
   },
   water: {
-    low: ['water', 'Too dry', 'Water it by hand, plant in a hollow, or grow plants that help water soak in.', 'hold'],
+    low: [
+      'water',
+      'Too dry',
+      'Wind dries the ground, so shelter it. Water it by hand, plant in a hollow, or grow plants that help water soak in.',
+      'hold',
+    ],
     high: ['drier ground', 'Too wet', 'Sow higher up the slope, or raise the ground.'],
   },
   soil: {
@@ -236,7 +241,12 @@ const LACKS = {
     high: ['sun', 'Too shaded', 'Choose an open spot, or remove what is above it.'],
   },
   hum: {
-    low: ['humid air', 'Air too dry', 'Grow leafy plants to the west that moisten the air.', 'sweat'],
+    low: [
+      'humid air',
+      'Air too dry',
+      'Grow leafy plants to the west that moisten the air, and block the wind that carries it off.',
+      'sweat',
+    ],
     high: ['drier air', 'Air too humid', 'Choose a more open spot.'],
   },
   temp: {
@@ -324,14 +334,17 @@ function waiting(world, k) {
 const metres = (v) =>
   v < 0.95 ? `${Math.max(1, Math.round(v * 20) * 5 || Math.round(v * 100))} cm` : `${v < 9.5 ? +v.toFixed(1) : Math.round(v)} m`;
 // How a plant multiplies, in a sentence or two
-function spreading(s) {
+// still: there is no wind here to carry seeds east
+function spreading(s, still) {
   const { way, far, keep, guard, bold } = s.seed,
     m = far * T_,
     out = [
       way === 'wind'
         ? far > 20
-          ? `Sheds clouds of tiny seeds that ride the wind east for up to ${m} m. Almost all are lost.`
-          : `Its light seeds blow up to ${m} m, mostly east.`
+          ? `Sheds clouds of tiny seeds that ${still ? `drift down up to ${Math.round(m * 0.45)} m away` : `ride the wind east for up to ${m} m`}. Almost all are lost.`
+          : still
+            ? `Its light seeds drift down all around it, up to ${Math.round(m * 0.45)} m away.`
+            : `Its light seeds blow up to ${m} m, mostly east.`
         : way === 'water'
           ? `The river carries its ${s.id === 'fanpalm' ? 'fruit' : 'pods'} up to ${m} m along the banks. Away from water they fall close by.`
           : way === 'creep'

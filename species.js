@@ -538,8 +538,8 @@ const FACTORS = [
     min: 0,
     max: 10,
     ramp: ['#fbf3e4', '#dcc6e0', '#ab87c4', '#70469d', '#36145f'],
-    low: 'still air',
-    high: 'strong wind',
+    low: 'still, keeps the damp',
+    high: 'strong, dries the land',
   },
   {
     id: 'water',

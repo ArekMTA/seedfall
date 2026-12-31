@@ -80,9 +80,11 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `graphs.js` draws them. To add a graph, add a line to `READINGS` and its value in `take`.
 
 ## Weather and arrival
-- Wind: `World.breeze` blows over the whole planet and nothing you grow slows it. `blow` shelters the tiles around each plant (`WAKE` is how far that carries), and `world.wind` is what is left on each.
+- Wind and water: `airing` in `sim.js` is how fast wind dries things, and it is used for the ground, for ponds and for damp in the air. So shelter keeps land moist everywhere. The crater is humid only because it is still; `bio.porous` then lets rain run straight through until there is soil to hold it.
+- Wind: `World.breeze` blows over the whole place and nothing you grow slows it. `blow` shelters the tiles around each plant (`WAKE` is how far that carries), and `world.wind` is what is left on each.
 - `weather.js` lists the spells (`SPELLS`): how likely, how long, what they do to heat, damp and wind. `World.wait` brings one every five minutes of play on average (`CALM`), after the first rain; `World.forecast` runs it week by week; `Life.weather` and `Sky.update` show them.
-- `flight.js` is the opening: `cross` is space, `fall` is the landing. It plays for a planet nobody has landed on, never with reduced motion.
+- `flight.js` has two flights. The opening comes in from space (`cross`, then `fall`), for a planet nobody has landed on. A hop to another place (`hop`, `rise`, then `fall`) stays below the clouds: haze closes over the ship, the land changes, and it comes out over the other place. Neither plays with reduced motion.
+- When the land changes, `present()` in `main.js` has to clear everything drawn for the old place: `Creepers.use`, `Windfall.clear`, `Vents.use`.
 
 ## The album
 - `album.js`: one small picture a year, from a fixed point above the treetops and always in afternoon light (`yearbook` in `main.js`). Past `Album.MOST` every other picture goes and they are taken half as often. It is stored under its own key (`Store.ALBUM`), so it can't put the planet's save at risk; if room runs out, old pictures go first. `Lapse` plays it in the field notes.
@@ -93,7 +95,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - The sun keeps its own, slower time (`DAYLEN`), so that days are long enough to enjoy.
 
 ## The ship
-- Food and travel are reached from the ship: `aboard`, `tapShip`, `hail` (the marker over it) and `onDeck` in `main.js`. `globe.js` is the planet you choose a place on, and each place is a pin at `bio.at`.
+- Food and travel are reached from the ship: `aboard`, `tapShip`, `hail` (the marker over it, only until you have been aboard once) and `onDeck` in `main.js`. You have to be within `HATCH` metres. `globe.js` is the planet you choose a place on, and each place is a pin at `bio.at`.
 - It runs on hydrogen, made from rain water by its solar panels. The game never explains this outright: there are the panels and cells beside the ship (`home.cells` are their lights), and a few lines that take it for granted. Keep it that way.
 - Its sensors decide what the vault opens: only plants whose minerals are in the ground (`bio.survey`). That is why places share a few plants and not all.
 
@@ -108,5 +110,5 @@ A slow first-person game about bringing a dead desert planet back to life with s
 ## Other places
 - `BIOMES` in `biomes.js` lists the places you can fly to: climate, starters, goals and colours (`look`). `new World(seed, flat, 'crater')` makes one; the land itself is a class in `terrain.js`.
 - `fly` in `main.js` stores the place you leave under `Store.AWAY` before anything else moves, then `World.board` carries seeds, food and dishes over. Nothing happens in a place while you are away. The ship can fly once it has rained in the desert.
-- The crater: rain from the start but bare lava and no soil. `gives.crack` turns rock into soil, rain washes away what no roots hold, and vents (`World.vents`) steam.
+- The crater: rain from the start but bare lava and no soil. `gives.crack` turns rock into soil, rain washes away what no roots hold, and vents (`World.vents`) steam. `vents.js` draws them; nothing roots on their tiles (`World.hot`). There is no river, and hardly any wind except in the `gale` spell, which only blows here.
 - `uAsh` turns sandstone into lava in every shader (`ash()` in `core.js`), and `Sky.tint` changes the light.

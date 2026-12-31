@@ -125,6 +125,7 @@ const U = {
   uFogCol: { value: col('#edc') },
   uFogSun: { value: col('#fc9') },
   uFogK: { value: 1 },
+  uBreeze: { value: 9 }, // the wind over the whole place, m/s
   uNight: { value: 0 },
   uCloudy: { value: 0.4 },
   uDrift: { value: new THREE.Vector2() },

@@ -266,7 +266,11 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       const gap = (hours * 60) / n;
       assert(gap > 4.6 && gap < 5.4, `weather every five minutes, not ${gap.toFixed(1)}`);
     }
-    assert.equal(Object.keys(seen).length, SPELLS.length, 'every kind of weather comes: ' + JSON.stringify(seen));
+    assert.equal(
+      Object.keys(seen).length,
+      SPELLS.length - 1,
+      'every kind of weather comes, but for the gale of the crater: ' + JSON.stringify(seen),
+    );
     const under = (id, f) => {
       const [a, b] = [0, 1].map((on) => {
         const q = rainy(new World(seed));
@@ -633,6 +637,25 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     assert(p.wind[32 * W + 47] > 7, 'and not its west side');
     assert.equal(p.sp[UNDER][line[0]], 0);
     assert.equal(p.plant(0, line[0]), false);
+    // Wind dries the land: behind the wall the ground and the air both keep more of their water
+    {
+      const [a, b] = [false, true].map((walled) => {
+        const q = new World(seed, true);
+        if (walled) q.build(line);
+        q.wet.fill(40);
+        q.water.fill(40);
+        q.hum.fill(30);
+        for (let t = 0; t < 40; t++) q.climate();
+        return [q.wet[at], q.hum[at]];
+      });
+      assert(
+        b[0] > a[0] * 1.25 && b[1] > a[1] * 1.1,
+        `wind dries the ground (${a[0]} or ${b[0]}) and the air (${a[1]} or ${b[1]})`,
+      );
+      console.log(
+        `   out of the wind: ground ${a[0].toFixed(0)}% or ${b[0].toFixed(0)}%, air ${a[1].toFixed(0)}% or ${b[1].toFixed(0)}%`,
+      );
+    }
     p.pool.fill(0);
     p.elev.fill(0);
     p.fine.fill(0);
@@ -1033,7 +1056,32 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       w.kinds.filter((k) => home.kinds.includes(k)).length === 5,
     'its own plants grow there, and a few that suit both places',
   );
+  // Hardly a breath of wind, no river, and vents where nothing can root
+  assert(Math.max(...w.wind) <= 1 && Math.min(...w.wind) >= 0 && w.breeze <= 1, 'the walls keep the wind out');
+  assert(!w.course.length && w.gravel.every((v) => !v), 'there is no river');
+  assert(w.vents.length > 8 && w.vents.every(([x, y]) => w.placeIn(idx('ohia'), (y | 0) * W + (x | 0)) === -1), 'steam vents');
   for (let t = 0; t < 3 * LAP; t++) w.tick();
+  // The air holds its damp and the lava holds nothing, until there is soil in it
+  assert(avg(w.hum) > 48 && avg(w.water) < 22, `damp air over dry ground, not ${avg(w.hum)} over ${avg(w.water)}`);
+  assert(w.pool.filter((v) => v > POOL).length < N * 0.02, 'rain runs straight through');
+  {
+    const wet = [0, 40].map((soil) => {
+      const q = new World(seed, false, 'crater');
+      q.soil.fill(soil);
+      q.wet.fill(90);
+      q.pool.fill(0);
+      for (let t = 0; t < 12; t++) q.flow();
+      return avg(q.wet);
+    });
+    assert(wet[0] < 16 && wet[1] > 32, `soil is what holds the water: ${wet}`);
+  }
+  w.showers ||= 1;
+  w.begins('gale');
+  w.tick();
+  assert(w.breeze > 8 && Math.max(...w.wind) > 7, 'only a gale gets over the rim');
+  while (w.spell) w.tick();
+  w.tick();
+  assert(Math.max(...w.wind) <= 1, 'and then it is still again');
   assert.deepEqual(names(w), BIOMES.crater.starters, 'nothing else wakes on bare lava');
   assert(avg(w.soil) < 2 && avg(w.rock) > 60, 'bare lava stays bare');
   w = new World(seed, false, 'crater');

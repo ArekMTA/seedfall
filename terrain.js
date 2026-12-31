@@ -145,11 +145,14 @@ class Terrain {
     return h;
   }
 }
-/* The inside of an old volcano: a wide floor of lava benches under a ring of cliffs. A stream has cut through the wall on both sides. */
+/* The inside of an old volcano: a wide floor of lava benches inside an unbroken ring of cliffs. Rain soaks away through the lava, so there is no river. */
 class Crater extends Terrain {
   constructor(seed) {
     super(seed);
     this.spires = this.spires.filter((s) => Math.abs(s.x) < 90 && Math.abs(s.z) < 58);
+  }
+  bed() {
+    return 0;
   }
   h(x, z) {
     const n = (a, b) => this.n(a, b),
@@ -182,8 +185,6 @@ class Crater extends Terrain {
       const q = Math.hypot(x - s.x, z - s.z);
       if (q < s.r * 2.6) h += s.h * 0.6 * (1 - smooth(0.6, 1.1, q / s.r + n(x * 0.5 + s.s, z * 0.5) * 0.5));
     }
-    const b = this.bed(x, z);
-    if (b > 0) h += (-2.1 + n(x * 0.05, z * 0.05) * 0.9 + n(x * 0.2, z * 0.2) * 0.25 - h) * b;
     return h;
   }
 }

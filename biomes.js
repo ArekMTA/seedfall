@@ -139,7 +139,7 @@ const CRATER = [
       rock: [_, _, 62, 80],
       water: [18, 27, 94, X],
       soil: [10, 16, X, X],
-      hum: [44.5, 49, X, X],
+      hum: [56.5, 61, X, X],
       shade: [_, _, 90, X],
       temp: [_, _, 31.5, 34.5],
     },
@@ -187,7 +187,7 @@ const CRATER = [
       rock: [_, _, 56, 76],
       water: [20, 29, 94, X],
       soil: [13, 20, X, X],
-      hum: [45, 49.5, X, X],
+      hum: [57, 61.5, X, X],
       shade: [16, 28, 95, X],
     },
     gives: { shade: 0.12, block: 0.1, litter: 28, fix: 0, sweat: 0.4, hold: 0.45, bind: 0.75, loosen: 0.55, crack: 0.1 },
@@ -210,7 +210,7 @@ const CRATER = [
       water: [16, 24, 80, 95],
       soil: [15, 22, X, X],
       nitro: [6, 10, X, X],
-      hum: [44.5, 49, X, X],
+      hum: [56.5, 61, X, X],
       shade: [10, 22, 86, 98],
       temp: [_, _, 30.5, 33],
     },
@@ -259,7 +259,7 @@ const CRATER = [
       water: [22, 31, 92, X],
       soil: [23, 32, X, X],
       nitro: [7, 12, X, X],
-      hum: [50, 55, X, X],
+      hum: [62, 67, X, X],
       wind: [_, _, 3.8, 5.6],
       shade: [30, 46, 97, X],
       temp: [_, _, 29.5, 32],
@@ -283,7 +283,7 @@ const CRATER = [
       rock: [_, _, 50, 70],
       water: [20, 28, 92, X],
       soil: [19, 28, X, X],
-      hum: [51, 56.5, X, X],
+      hum: [63, 68.5, X, X],
       wind: [_, _, 3.6, 5.4],
       shade: [32, 48, 96, X],
       temp: [_, _, 29.5, 32],
@@ -355,7 +355,7 @@ const CRATER_GOALS = [
   {
     id: 'vanilla',
     text: 'Grow 40 tiles of vanilla',
-    hint: 'It wants the same deep forest as cocoa, and even stiller air.',
+    hint: 'It wants the same deep forest as cocoa, in the darkest and dampest parts of it.',
     test: (s) => [s.grown.vanilla, 40],
     unit: '',
   },
@@ -368,7 +368,8 @@ const CRATER_GOALS = [
   },
 ];
 
-/* temp, hum, wind: what the open land has when nothing grows. rains: how often and how hard, compared with the desert, or 0 where rain has to be earned.
+/* temp, hum, wind: what the open land has when nothing grows. porous: rain runs straight through the ground until there is soil to hold it. span: how far a layer's colours reach here.
+   rains: how often and how hard, compared with the desert, or 0 where rain has to be earned.
    wash: how much of its soil bare ground loses to the rain in a week. sweat: how much leaves can wet the air. silt: how well washed-down earth buries rock. at: where it is on the planet, latitude and longitude. heave: whether buried stones work their way up again.
    survey: what the sensors found in the ground, and a word for it. hand: the seed you hold when you step out.
    pan: how much clay, in %, open ground with no stones in it ends up with. moss: the humidity at which lichen, and then moss, come by themselves.
@@ -413,22 +414,25 @@ const BIOMES = {
     still: 'The crater kept still. Rain on stone, and steam among the stars.',
     empty:
       'Nothing grows here yet. Lava lichen, sword fern and ohia can live on bare rock. Everything else is waiting for them to go first.',
-    line: 'Warm rain on black lava, inside the walls of an old volcano. No soil at all, yet.',
+    line: 'Warm rain on black lava, steam from below, and walls too high for the wind. No soil at all, yet.',
     survey: ['Basalt, sulphur, plenty of potassium.', 'lava'],
     hand: 'lavalichen',
     starters: ['lavalichen', 'swordfern', 'ohia'],
     goals: CRATER_GOALS,
     stages: ['Pioneers', 'Builders', 'Woodland', 'Rainforest'],
     temp: 33,
-    hum: 38,
-    wind: 5.6,
+    hum: 50,
+    wind: 0.5,
+    porous: true,
+    span: { hum: [46, 92] },
+    whole: 'Crater',
     rains: 1.7,
     wash: 0.02,
-    sweat: 0.6,
+    sweat: 0.5,
     pan: 0,
     silt: 0.35,
-    moss: [40, 45],
-    odds: { dust: 0, heat: 0.3, mist: 2, flood: 0.5 },
+    moss: [52, 57],
+    odds: { dust: 0, heat: 0.3, mist: 2 },
     look: {
       ash: 1,
       haze: 1.7,

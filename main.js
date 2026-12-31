@@ -51,6 +51,7 @@
       home = buildHome(out, ground),
       windfall = new Windfall(out),
       creepers = new Creepers(out),
+      vents = new Vents(out),
       life = new Life(out),
       hand = new Hand(cam),
       sound = new Sound();
@@ -120,9 +121,10 @@
       ground.use(world);
       stones.build(world, ground);
       home.place();
-      windfall.week = -1;
+      windfall.clear();
       plants.settle(world);
       creepers.use(world, ground);
+      vents.use(world, ground);
       dirty = true;
     }
     let studio = null;
@@ -447,7 +449,7 @@
         chips = [];
       let bar = '';
       if (aboard) {
-        const html = `<b>Your ship</b><span class="row"><i class="ok">${touch ? 'Tap' : 'Click'} to go aboard</i>${dish ? '<i class="ok">Something new to make</i>' : ''}</span>`;
+        const html = `<b>Your ship</b><span class="row"><i class="ok">${touch ? 'Tap' : 'Click'} to go aboard</i></span>`;
         if (html !== readout.was) e.innerHTML = readout.was = html;
         return;
       }
@@ -471,7 +473,10 @@
         if (got.text) chips.push(['ok', got.note]);
         if (got.crop) chips.push(['ok', got.text ? got.crop : 'Into the pantry']);
       } else if (world.wall[i]) t = tool === 'plant' ? 'Stone wall. Nothing grows on it' : 'Stone wall';
-      else if (tool === 'plant' && world.cliff[i] > 0.5) t = 'Bare rock. Nothing can root here';
+      else if (world.hot[i]) {
+        t = tool === 'plant' ? 'Steam vent. Nothing can root in it' : 'Steam vent';
+        chips.push(['ok', 'Warms and dampens the land around it']);
+      } else if (tool === 'plant' && world.cliff[i] > 0.5) t = 'Bare rock. Nothing can root here';
       else if (tool === 'plant') {
         const l = placesFor(seed).find((l) => world.sp[l][i]) ?? placesFor(seed)[0],
           o = world.sp[l][i];
@@ -577,7 +582,7 @@
           .sort((a, b) => b.level - a.level)
           .slice(0, 3)
           .map((e) => `<span>${e.name}</span>`)
-          .join('')}</div><p class="how">${spreading(s)}</p>`;
+          .join('')}</div><p class="how">${spreading(s, world.breeze < 2)}</p>`;
       if (!world.awake[seed]) {
         $('#seed').innerHTML = top + asleep(seed, best);
         $('#seed').scrollTop = 0;
@@ -603,7 +608,8 @@
                 const n = FKEYS.indexOf(id),
                   f = FACTORS[n],
                   v = world.value(n, i, s),
-                  p = (x) => clamp((x - f.min) / (f.max - f.min)) * 100,
+                  [low, high] = spanOf(f, world.bio),
+                  p = (x) => clamp((x - low) / (high - low)) * 100,
                   band = (a, b, c) => `<u class="${c}" style="left:${p(a)}%;right:${100 - p(b)}%"></u>`;
                 return `<div class="need${v < r[1] || v > r[2] ? ' bad' : ''}"><span>${f.name}</span><div>${band(r[0], r[3], '')}${band(r[1], r[2], 'ok')}<s style="left:${p(v)}%"></s></div><span>${v.toFixed(id === 'wind' ? 1 : 0)}${f.unit}</span></div>`;
               })
@@ -718,18 +724,22 @@
     function climate() {
       const F = [world.temp, world.hum, world.wind],
         mean = (f) => f.reduce((a, b) => a + b, 0) / N;
+      const gale = [0, 0, life.gale(world)];
       if (whole.week !== world.week || whole.world !== world)
         Object.assign(whole, { week: world.week, world, v: [mean(world.temp), mean(world.hum), world.breeze] });
       const i = spot(),
         air = world.air || SPELLS.find((s) => s.id === life.hold?.id), // named for as long as you can see it
         row = (name, [t, h, w]) =>
-          `<span>${name}</span><b>${t.toFixed(0)} °C</b><b>${h.toFixed(0)}% humid</b><b>${w.toFixed(0)} m/s wind</b>`,
+          `<span>${name}</span><b>${t.toFixed(0)} °C</b><b>${h.toFixed(0)}% humid</b><b>${w.toFixed(w < 1.95 ? 1 : 0)} m/s wind</b>`,
         text =
           row(
             'Here',
-            F.map((f) => f[i]),
+            F.map((f, n) => f[i] + gale[n]),
           ) +
-          row('Planet', whole.v) +
+          row(
+            world.bio.whole || 'Planet',
+            whole.v.map((v, n) => v + gale[n]),
+          ) +
           (air ? `<em>${air.name}</em>` : '');
       if (text !== climate.text) $('#climate').innerHTML = climate.text = text;
     }
@@ -1139,16 +1149,22 @@
       setTool('plant', true);
       card(false);
       sound.note('goal');
-      flight.hop(there);
+      const [a, b] = [from.bio.at, w.bio.at],
+        [x, z] = [b[1] - a[1], a[0] - b[0]], // east is +x, south is +z
+        far = Math.hypot(x, z);
+      flight.hop(
+        there,
+        [x / far, z / far],
+        [from, w].map((p) => p.bio.look.sky[1]),
+      );
       show('flight');
       if (still) settleIn();
     }
     /* The ship. Walk up to it and click or tap it: food is made aboard, and it flies you to other biomes. */
-    const HATCH = 11, // how close you have to be, in metres
+    const HATCH = 8, // how close you have to be, in metres
       board = $('#board'),
       hull = new THREE.Vector3();
-    let aboard = false, // you are close to the ship and looking at it
-      dish = false; // it could make something you haven't had yet
+    let aboard = false; // you are close to the ship and looking at it
     // How far along a line from your eyes the hull is
     const toHull = (dir) => {
       hull.set(0, home.position.y + 1.8, 0).sub(cam.position);
@@ -1164,11 +1180,12 @@
       show('ship');
       return true;
     };
-    // The marker over the ship. From far away it only shows when there is something new to do there
+    // The marker over the ship shows newcomers the way. Once you have been aboard you know where it is, and it never comes back
+    const known = () => notes.seen.ship || Object.keys(world.made).length > 0 || Object.keys(away).length > 0;
     function hail() {
       const far = Math.hypot(me.x, me.z);
       rp.set(0, home.position.y + 5.6, 0).project(cam);
-      const on = screen === 'play' && !quiet && !guide.on && !glide && rp.z < 1 && (far < 45 || dish);
+      const on = screen === 'play' && !quiet && !guide.on && !glide && rp.z < 1 && far < 45 && !known();
       if (board.hidden === on) board.hidden = !on;
       hail.mid = false;
       if (!on) return;
@@ -1178,12 +1195,12 @@
         t = close ? '' : `${Math.round(far)} m`;
       board.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
       board.classList.toggle('near', close);
-      board.toggleAttribute('data-new', dish);
       if (board.lastChild.textContent !== t) board.lastChild.textContent = t;
       hail.mid = close && Math.hypot(x - innerWidth / 2, y - innerHeight / 2) < 30;
     }
     // Aboard: what the printer could make, and the planet outside the window
     function onDeck() {
+      notes.seen.ship = 1;
       const now = DISHES.filter((d) => world.canMake(d)),
         fresh = now.filter((d) => !(d.id in world.made)),
         [cook, go] = $$('#decks button');
@@ -1717,8 +1734,9 @@
       act = {
         more: () => $('#seed').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }),
         ...Object.fromEntries(
-          ['vault', 'map', 'menu', 'notes', 'graphs', 'ship', 'galley', 'travel', 'rest'].map((n) => [n, () => show(n)]),
+          ['vault', 'map', 'menu', 'notes', 'graphs', 'galley', 'travel', 'rest'].map((n) => [n, () => show(n)]),
         ),
+        ship: () => (screen !== 'play' || near()) && show('ship'), // you go aboard from beside it
         sleep,
         wake,
         close: () => show('play'),
@@ -2836,32 +2854,6 @@ void main(){
         }
       }
     }
-    // Steam rising from the vents near you
-    function steam(eye) {
-      const near = world.vents.filter(([a, b]) => Math.hypot(toX(a) - eye.x, toZ(b) - eye.z) < 75);
-      if (!near.length) return;
-      const [a, b] = near[(Math.random() * near.length) | 0],
-        x = toX(a) + Math.random() * 1.6 - 0.8,
-        z = toZ(b) + Math.random() * 1.6 - 0.8,
-        l = 1 - U.uNight.value * 0.75;
-      fx.puff({
-        x,
-        y: ground.at(x, z) + 0.1,
-        z,
-        vx: 0.25 + life.wind * 0.03,
-        vy: 0.8 + Math.random() * 0.5,
-        vz: Math.random() * 0.3 - 0.15,
-        drag: 0.12,
-        g: 0,
-        life: 4.5 + Math.random() * 2,
-        z0: 0.4,
-        z1: 2.8,
-        r: 0.95 * l,
-        gg: 0.98 * l,
-        b: l,
-        a: 0.13,
-      });
-    }
     // Grass is only drawn where there is some near you
     function carpet() {
       let any = false;
@@ -2969,6 +2961,7 @@ void main(){
     // What rests on the ground follows it
     function rest() {
       ground.pools();
+      vents.settle(ground);
       if (stones.count) stones.build(world, ground);
       home.place();
       windfall.week = -1;
@@ -3219,7 +3212,7 @@ void main(){
         ground.paint(layer, seed);
         minimap.paint(world, ground, layer);
         U.uScan.value = layer === 'land' || screen === 'vault' ? 0 : 1;
-        for (let i = 0; i < N; i++) windPx[i] = clamp(world.wind[i] / 11) * 255;
+        for (let i = 0; i < N; i++) windPx[i] = clamp((world.wind[i] + life.gale(world)) / 11) * 255;
         windTex.needsUpdate = true;
         if (screen === 'map' && every('mapPlants', 900, now)) plants.all(world, ground, { x: 0, z: 0 }, FROM_ABOVE);
       }
@@ -3228,7 +3221,10 @@ void main(){
       if (screen === 'play' || screen === 'rest') {
         refresh();
         creepers.step(dt, world, plants, me, quality.moss);
-      } else plants.view = null;
+      } else {
+        plants.view = null;
+        if (screen === 'flight' || screen === 'ship' || cover) creepers.step(dt, world, plants, cam.position, quality.moss);
+      }
       frames++;
       hand.muzzle(tipV);
       fx.wind = life.wind;
@@ -3236,8 +3232,12 @@ void main(){
       fillHopper();
       const E = cam.position;
       if (screen !== 'vault') ground.sortRocks(dt, E);
-      if (world.vents && every('steam', 170, now)) steam(E);
       life.update(dt, E, world, still, screen === 'map');
+      const gale = life.gale(world);
+      U.uBreeze.value += (world.breeze + gale - U.uBreeze.value) * Math.min(1, dt);
+      vents.steam.visible = vents.count > 0 && screen !== 'map'; // from above it would hide the land
+      const hiss = vents.step(dt, E, U.uBreeze.value, still, level === 'low');
+      if (gale > 0.1 && every('gale', 600, now)) dirty = true;
       if (life.boom) {
         if (screen !== 'menu' && !reading()) sound.thunder(life.boom);
         life.boom = 0;
@@ -3267,6 +3267,7 @@ void main(){
           tool: now - dugAt < 130 ? 1 : 0,
           tone: work.tone || 500,
           pool: babble(),
+          steam: screen === 'menu' ? hiss * 0.5 : hiss,
           life: smooth(0.02, 0.6, g),
           night: U.uNight.value,
           clock,
@@ -3275,7 +3276,6 @@ void main(){
       if (screen === 'play' || screen === 'vault') guide.update(dt);
       yearbook(now);
       if (every('ui', 180, now)) {
-        dish = DISHES.some((d) => !(d.id in world.made) && world.canMake(d));
         if (screen === 'play') windfall.lay(world, ground, me);
         status();
         nudges();
@@ -3356,6 +3356,7 @@ void main(){
       ground,
       plants,
       creepers,
+      vents,
       stones,
       gl,
       sky,

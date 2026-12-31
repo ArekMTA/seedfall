@@ -1,12 +1,15 @@
 /* Arriving: the lander crosses space to a dead planet, comes down on its engine and unpacks the camp. Plays once for each new planet.
    On the title screen the ship drifts in space; Begin sends it down. `scene` is space, and the landing itself happens in the real world. */
 class Flight {
-  static LEG = [7.2, 8.6, 2.2, 4.6]; // seconds: across space, down to the ground, unpacking, and taking off
+  static LEG = [7.2, 8.6, 2.2, 6]; // seconds: across space, down to the ground, unpacking, and taking off
   constructor(home, sky, out, fx) {
     Object.assign(this, { home, sky, out, fx, stage: '', t: 0, drift: 0, power: 0 });
     this.veil = document.querySelector('#veil');
     this.a = new THREE.Vector3();
     this.b = new THREE.Vector3();
+    this.b1 = new THREE.Vector3();
+    this.b2 = new THREE.Vector3();
+    this.way = null; // on a hop, the direction it goes in
     this.q = new THREE.Quaternion();
     this.turn = new THREE.Matrix3(); // how the planet is turned, for its shader
     this.spots = [new THREE.Vector3(0, 0, 9), new THREE.Vector3(0, 0, 9)]; // the desert and the crater on it, and how green each is
@@ -129,13 +132,61 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
     this.leaving = true;
     this.t = 0;
   }
-  // To another place on the same planet. `there` is called once the veil has closed, and changes the land
-  hop(there) {
-    this.space();
+  /* To another place on the same planet, below the clouds all the way. way: the direction it lies in, as [x, z] of length 1.
+     hazes: the colour of the air here and there. `there` is called once the haze has closed, and changes the land. */
+  hop(there, way, hazes) {
     this.stage = 'up';
     this.t = 0;
     this.there = there;
+    this.way = way;
+    this.side = Math.atan2(-way[0], -way[1]) + 0.5; // you watch from behind, a little to one side
+    this.hazes = hazes;
     this.floor = this.home.position.y;
+    this.haze(hazes[0]);
+  }
+  haze(c) {
+    this.veil.style.background = c;
+  }
+  // The camera beside the ship: from standing on the ground (k 0) to flying along behind it (k 1)
+  follow(cam, ground, k, stand, look) {
+    const { home, way, a, b } = this,
+      [u, v] = way,
+      p = home.position;
+    a.set(p.x - u * 12 - v * 4, p.y + 4.6, p.z - v * 12 + u * 4);
+    b.set(p.x + u * 9, p.y - 4.2, p.z + v * 9);
+    cam.position.copy(stand).lerp(a, k);
+    cam.position.y = Math.max(cam.position.y, ground.at(cam.position.x, cam.position.z) + 1.3);
+    look.lerp(b, k).y += Math.sin(k * Math.PI) * 1.8; // so the ship stays in the picture halfway
+    cam.lookAt(look);
+  }
+  // It leans into the way it is going
+  lean(k) {
+    const { home, way } = this;
+    home.quaternion.premultiply(this.q.setFromAxisAngle(this.a.set(way[1], 0, -way[0]), k));
+  }
+  // Shreds of cloud going by
+  shreds(dt, k) {
+    if (Math.random() > dt * 26 * k) return;
+    const { x, y, z } = this.home.position,
+      [u, v] = this.way,
+      on = 14 + Math.random() * 16,
+      off = (Math.random() - 0.5) * 30,
+      { r, g, b } = U.uSkyCol.value;
+    this.fx.puff({
+      x: x + u * on - v * off,
+      y: y - 5 + Math.random() * 9,
+      z: z + v * on + u * off,
+      vx: -u * 9,
+      vz: -v * 9,
+      drag: 0,
+      life: 1.6 + Math.random(),
+      z0: 3,
+      z1: 7,
+      r: 0.55 + r * 0.5,
+      gg: 0.55 + g * 0.5,
+      b: 0.55 + b * 0.5,
+      a: 0.1,
+    });
   }
   // The land changes, wherever the flight has got to
   swap() {
@@ -145,36 +196,47 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
   }
   // One frame of taking off
   rise(dt, cam, ground, tall) {
-    const { home, fx } = this;
+    const { home, fx, way } = this;
     this.drift += dt;
     this.t += dt;
     const D = this.drift,
-      up = Math.max(0, this.t - 1.1),
-      p = clamp(up / (Flight.LEG[3] - 1.1)),
-      h = 62 * p ** 2.4,
+      p = clamp((this.t - 1.1) / (Flight.LEG[3] - 1.1)),
+      h = 54 * p ** 2.1,
+      out = 105 * p ** 3,
       sway = Math.min(1, h / 20),
       fold = clamp(this.t / 0.8);
     home.camp.visible = home.flag.visible = fold < 1;
     home.camp.scale.setScalar(Math.max(0.01, 1 - fold ** 2));
-    home.position.set(Math.sin(D * 0.9) * 0.4 * sway, this.floor + h, Math.cos(D * 0.7) * 0.3 * sway);
+    home.position.set(
+      way[0] * out + Math.sin(D * 0.9) * 0.4 * sway,
+      this.floor + h,
+      way[1] * out + Math.cos(D * 0.7) * 0.3 * sway,
+    );
     home.rotation.set(Math.sin(D * 0.8) * 0.035 * sway, 0, Math.cos(D * 0.9) * 0.04 * sway);
+    this.lean(0.46 * smooth(0.2, 0.75, p));
     this.burn(smooth(0.5, 1.6, this.t) * 0.95);
     if (this.t > 0.7 && h < 8 && Math.random() < dt * 34) this.blast(ground, fx, h);
-    const w = 0.92 - p * 0.2,
+    this.shreds(dt, smooth(0.45, 0.8, p));
+    const w = this.side + 0.3 - p * 0.3,
       r = tall ? 15 : 11,
       x = Math.sin(w) * r,
       z = Math.cos(w) * r;
-    cam.position.set(x, Math.max(ground.at(x, z) + 1.3, this.floor + 1.5), z);
-    cam.lookAt(home.position.x * 0.5, home.position.y + 1.7, 0);
-    this.veil.style.opacity = smooth(0.8, 0.99, p);
+    this.follow(
+      cam,
+      ground,
+      smooth(0.12, 0.7, p),
+      this.b1.set(x, Math.max(ground.at(x, z) + 1.3, this.floor + 1.5), z),
+      this.b2.set(home.position.x * 0.5, home.position.y + 1.7, home.position.z * 0.5),
+    );
+    this.veil.style.opacity = smooth(0.76, 0.97, p);
     if (p < 1) return;
+    // Inside the haze the land changes, and it comes out over the other place
+    this.haze(this.hazes[1]);
     this.swap();
-    // Only the last part of the crossing: the planet is already near
-    this.scene.add(home, this.sky.sun, this.sky.sun.target);
+    this.stage = 'down';
+    this.t = 0;
     home.camp.visible = home.flag.visible = false;
-    this.stage = 'space';
-    this.leaving = this.near = true;
-    this.t = Flight.LEG[0] * 0.36;
+    this.floor = home.position.y;
   }
   // The ship and the sun come back from space to their places on the planet
   bringHome() {
@@ -195,9 +257,10 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
     this.flame.visible = false;
     this.veil.style.opacity = 0;
     this.stage = '';
-    this.near = false;
     this.power = 0;
     this.swap();
+    this.way = null;
+    this.haze('');
   }
   blast(ground, fx, h) {
     const a = Math.random() * 6.28,
@@ -261,7 +324,7 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
     this.planet.scale.setScalar(1);
     this.air.scale.setScalar(1);
     this.neighbour.visible = true;
-    this.planet.rotation.set(0.25, (this.near ? 2.6 : 1.1) + D * 0.006, 0.12);
+    this.planet.rotation.set(0.25, 1.1 + D * 0.006, 0.12);
     this.planet.updateMatrixWorld();
     this.turn.setFromMatrix4(this.planet.matrixWorld);
     b.copy(to).multiplyScalar(Math.cos(over * Math.PI));
@@ -283,7 +346,7 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
     cam.lookAt(b);
     cam.updateMatrixWorld();
     this.stars.position.copy(cam.position);
-    this.veil.style.opacity = Math.max(smooth(0.84, 0.99, p), this.near ? 1 - smooth(0.37, 0.5, p) : 0);
+    this.veil.style.opacity = smooth(0.84, 0.99, p);
     if (p < 1) return;
     // Into the air
     this.stage = 'down';
@@ -291,9 +354,9 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
     this.bringHome();
     this.floor = home.position.y;
   }
-  // One frame of the landing, in the real world. True when it is over.
+  // One frame of the landing, in the real world. After a hop it comes in from the side, over the rim. True when it is over.
   fall(dt, cam, ground, tall) {
-    const { home, fx } = this,
+    const { home, fx, way } = this,
       [, down, unpack] = Flight.LEG;
     this.drift += dt;
     this.t += dt;
@@ -301,13 +364,15 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
       p = clamp(this.t / down),
       h = 58 * (1 - p) ** 2.3,
       sway = Math.min(1, h / 20),
-      after = this.t - down;
+      after = this.t - down,
+      far = way ? -78 * (1 - p) ** 2.6 : 0;
     home.position.set(
-      Math.sin(D * 0.9) * 0.5 * sway,
+      Math.sin(D * 0.9) * 0.5 * sway + (way ? way[0] * far : 0),
       this.floor + h - (after > 0 ? Math.sin(clamp(after / 0.5) * Math.PI) * 0.09 : 0),
-      Math.cos(D * 0.7) * 0.4 * sway,
+      Math.cos(D * 0.7) * 0.4 * sway + (way ? way[1] * far : 0),
     );
     home.rotation.set(Math.sin(D * 0.8) * 0.035 * sway, 0, Math.cos(D * 0.9) * 0.04 * sway);
+    if (way) this.lean(0.4 * (1 - smooth(0.1, 0.36, p)) - 0.2 * smooth(0.25, 0.5, p) * (1 - smooth(0.6, 0.85, p)));
     this.burn(after > 0 ? Math.max(0, 0.5 - after * 1.6) : 0.55 + 0.35 * smooth(0.5, 0.9, p));
     // Dust runs outwards along the ground as it comes close
     if (h < 9 && after < 0.25 && Math.random() < dt * 34) this.blast(ground, fx, h);
@@ -315,13 +380,20 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
     const u = clamp((after - 0.8) / 1.1);
     home.camp.visible = home.flag.visible = u > 0;
     home.camp.scale.setScalar(Math.max(0.01, 1 - (1 - u) ** 3 * Math.cos(u * 5)));
-    const w = 0.62 + p * 0.3,
+    const w = way ? this.side : 0.62 + p * 0.3,
       r = (tall ? 19 : 15) - p * (tall ? 5 : 4.5),
       x = Math.sin(w) * r,
       z = Math.cos(w) * r;
-    cam.position.set(x, Math.max(ground.at(x, z) + 1.3, this.floor + 1.5), z);
-    cam.lookAt(home.position.x * 0.5, home.position.y + mix(0.6, 1.9, p), 0);
-    this.veil.style.opacity = 1 - smooth(0, 1.5, this.t);
+    this.b1.set(x, Math.max(ground.at(x, z) + 1.3, this.floor + 1.5), z);
+    this.b2.set(home.position.x * 0.5, home.position.y + mix(0.6, 1.9, p), home.position.z * 0.5);
+    if (way) {
+      this.shreds(dt, 1 - smooth(0.15, 0.35, p));
+      this.follow(cam, ground, 1 - smooth(0.3, 0.82, p), this.b1, this.b2);
+    } else {
+      cam.position.copy(this.b1);
+      cam.lookAt(this.b2);
+    }
+    this.veil.style.opacity = 1 - (way ? smooth(0.5, 1.9, this.t) : smooth(0, 1.5, this.t));
     return after > unpack;
   }
 }

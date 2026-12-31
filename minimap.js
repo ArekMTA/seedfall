@@ -1,6 +1,7 @@
 /* The round map: the land around you, painted from what it is, turning as you turn. */
 const SAND = [226, 168, 120],
   STONE = [246, 228, 204],
+  SALT = [226, 214, 176],
   POND = [70, 150, 165],
   // What lies on the sand: rock, soil, low plants, trees. Each covers the last
   LIE = [
@@ -32,7 +33,15 @@ class MiniMap {
         let c = SAND[n];
         for (let j = 0; j < deep.length; j++) c = mix(c, LIE[j][n], deep[j]);
         c *= 1 + slope;
-        d[o + n] = wall ? STONE[n] : !land ? ground.pixels[o + n] : world.pool[i] > 7 ? mix(c, POND[n], 0.85) : c;
+        d[o + n] = wall
+          ? STONE[n]
+          : world.hot[i]
+            ? SALT[n]
+            : !land
+              ? ground.pixels[o + n]
+              : world.pool[i] > 7
+                ? mix(c, POND[n], 0.85)
+                : c;
       }
       d[o + 3] = 255;
     }

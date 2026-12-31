@@ -167,6 +167,10 @@ class Life {
       this.thunder = null;
     }
   }
+  // A gale is over in a few steps of the planet's time, but you feel it for as long as you can see it. The extra wind, m/s
+  gale(world) {
+    return this.mood.gale * 8 * !world.air?.blow;
+  }
   clear() {
     this.hold = this.last = this.thunder = null;
     this.flash = 0;
@@ -213,7 +217,7 @@ class Life {
     U.uDamp.value = clamp(U.uDamp.value + (this.here > 0.15 ? dt * 0.16 * this.here : -dt * 0.022));
     const tx = clamp(toTX(eye.x) | 0, 0, W - 1),
       ty = clamp(toTY(eye.z) | 0, 0, H - 1),
-      v = (this.wind = world.wind[ty * W + tx]),
+      v = (this.wind = world.wind[ty * W + tx] + this.gale(world)),
       bl = Math.max(clamp((v - 3) / 7), m.dust * 1.5) * (1 - this.here) * (still ? 0 : 1);
     const D = this.dust.material.uniforms;
     D.uK.value += (bl - D.uK.value) * Math.min(1, dt * 2);

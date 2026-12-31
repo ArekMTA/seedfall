@@ -3,7 +3,7 @@ const madeMaterial = (more = {}) =>
   litMaterial({
     vertexColors: true,
     side: THREE.DoubleSide,
-    head: 'attribute vec3 aK;varying vec3 vK,vC;',
+    head: 'attribute vec3 aK;varying vec3 vK,vC;' + (more.head || ''),
     vert: 'vK=aK;vC=color;' + (more.vert || ''),
     fhead: 'varying vec3 vK,vC;',
     frag: `float kind=floor(vK.x+.5);alb=vC;ao=vK.z;vec4 a=nz(vL.xy*.5+vL.z*.3),b=nz(vec2(vL.x+vL.z,vL.y)*2.1);
@@ -451,7 +451,11 @@ function buildHome(scene, ground) {
   for (let i = 0; i < 14; i++) F.i.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
   const flag = new THREE.Mesh(
     F.done(),
-    madeMaterial({ vert: 'float t=aK.y;w.z+=sin(uTime*5.-t*7.)*.16*t;w.y+=sin(uTime*3.7-t*5.)*.09*t-t*t*.16;' }),
+    madeMaterial({
+      head: 'uniform float uBreeze;',
+      // It flies in the wind, and hangs down the pole where there is none
+      vert: 'float t=aK.y,k=smoothstep(.5,7.,uBreeze);w.x-=position.x*(1.-k)*.86;w.z+=sin(uTime*(1.+4.*k)-t*7.)*mix(.03,.16,k)*t;w.y+=sin(uTime*3.7-t*5.)*.09*t*k-t*t*.16*k-position.x*(1.-k)*.95;',
+    }),
   );
   flag.position.set(-0.62, 4.5, -0.6);
   home.add(flag);

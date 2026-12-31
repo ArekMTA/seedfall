@@ -126,7 +126,7 @@ const SKETCH = {
   ),
   crater: sketch(
     ['#6f979c', '#dfe0c8'],
-    '<path fill="#66777c" d="M0 74l40-8 22-22 38 6 26 22 70 2 30-26 44-4 26 24 24 4v108H0z"/><path fill="#454a50" d="M0 98l30-34 34 8 12 34 60 12h70l20-36 40-14 54 20v92H0z"/><path fill="#2c2b30" d="M0 140q80-24 160-8t160-10v58H0z"/><path d="M70 180q40-26 84-26t60-18" fill="none" stroke="#a9d0cd" stroke-width="5"/><g fill="url(#m)"><ellipse cx="96" cy="104" rx="30" ry="46"/><ellipse cx="226" cy="92" rx="36" ry="54"/><ellipse cx="164" cy="112" rx="22" ry="34"/></g>',
+    '<path fill="#66777c" d="M0 74l40-8 22-22 38 6 26 22 70 2 30-26 44-4 26 24 24 4v108H0z"/><path fill="#454a50" d="M0 98l30-34 34 8 12 34 60 12h70l20-36 40-14 54 20v92H0z"/><path fill="#2c2b30" d="M0 140q80-24 160-8t160-10v58H0z"/><g fill="url(#m)"><ellipse cx="96" cy="104" rx="30" ry="46"/><ellipse cx="226" cy="92" rx="36" ry="54"/><ellipse cx="164" cy="112" rx="22" ry="34"/></g>',
   ),
 };
 // How a goal is put once you have met it

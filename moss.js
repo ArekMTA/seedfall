@@ -282,6 +282,8 @@ class Creepers {
   use(world, ground) {
     this.ledges = [];
     this.wait = 0;
+    // Nothing from the place before may linger while the new one comes into view
+    for (const K of this.kinds) for (const m of K.lod) showCrowd(m, 0);
     if (world.flat) return;
     const r = rng(world.seed ^ 0x77),
       B = world.base;

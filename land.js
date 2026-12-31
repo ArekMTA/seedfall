@@ -866,6 +866,7 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
     const w = this.world,
       d = this.pixels,
       L = LAYERS.find((l) => l.id === layer),
+      [low, high] = L ? spanOf(L, w.bio) : [],
       M = this.mix,
       C1 = this.cov;
     for (let i = 0; i < N; i++) {
@@ -896,7 +897,7 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
       if (layer === 'mix') d.set(mixRGB(w, i), o);
       else if (layer === 'texture') d.set(textureRGB(w, i), o);
       else {
-        const t = L ? (w[layer][i] - L.min) / (L.max - L.min) : w.fit(seed, i),
+        const t = L ? (w[layer][i] - low) / (high - low) : w.fit(seed, i),
           n = ((clamp(t) * 255) | 0) * 3,
           u = LUT[layer];
         d[o] = u[n];

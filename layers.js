@@ -10,6 +10,8 @@ const rampLUT = (cols) => {
   }
   return out;
 };
+// The lowest and highest values a layer is drawn for. Some places have their own
+const spanOf = (L, bio) => bio.span?.[L.id] || [L.min, L.max];
 const FIT_RAMP = ['#7c2350', '#c4697a', '#ecc794', '#a5c65b', '#2c7d3a'];
 const LAYERS = [MIX, ...FACTORS, TEXTURE, BREW, MOSS, BANK, GROUNDWATER, HEIGHT, GRIP];
 const LUT = Object.fromEntries([...LAYERS.map((l) => [l.id, rampLUT(l.ramp)]), ['fit', rampLUT(FIT_RAMP)]]);

@@ -78,6 +78,7 @@ class Sound {
       this.earth = voice('lowpass', 420, 0.6);
       this.tool = voice('bandpass', 700, 1.2);
       this.water = voice('bandpass', 900, 1.6);
+      this.steam = voice('highpass', 2300, 0.4);
       this.next = x.currentTime + 1.2;
       this.volume();
     } catch (e) {
@@ -307,7 +308,7 @@ class Sound {
     else if (name === 'memory') [57, 64, 69, 73, 76].forEach((m, i) => P(m, 0.2 + i * 0.55, 0.05, 5));
     else if (name === 'goal') [62, 66, 69, 74, 78, 81].forEach((m, i) => P(m, i * 0.16, 0.085, 3.6));
   }
-  // s: wind, rain, leaves, slip (earth sliding), tool (0-1), pool, life, night, clock
+  // s: wind, rain, leaves, slip (earth sliding), tool (0-1), pool, steam, life, night, clock
   update(dt, s) {
     const x = this.x;
     if (!x || x.state !== 'running') return;
@@ -329,6 +330,7 @@ class Sound {
     set(this.patter, s.rain * 0.07);
     set(this.earth, Math.min(0.35, s.slip * 0.35));
     set(this.tool, s.tool * 0.1, s.tone);
+    set(this.steam, (s.steam || 0) * 0.085 * (0.85 + 0.15 * Math.sin(c * 3.1)));
     set(this.water, s.pool * 0.02 * (0.7 + 0.3 * Math.sin(c * 1.7)), 800 + Math.sin(c * 2.3) * 220);
   }
 }

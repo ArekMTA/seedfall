@@ -120,6 +120,10 @@ class Windfall {
     });
     this.week = -1;
   }
+  clear() {
+    this.week = -1;
+    for (const h of this.heaps) if (h) showCrowd(h, 0);
+  }
   // Laid out again when a week has passed, something was gathered (week = -1), or you have walked a way
   lay(world, ground, me) {
     if (this.week === world.week && Math.hypot(me.x - this.x, me.z - this.z) < 8) return;
