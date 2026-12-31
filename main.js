@@ -401,7 +401,10 @@
         if (m.length > most) chips.push(['', `${m.length - most} more`]);
       };
       let t;
-      if (world.wall[i]) t = tool === 'plant' ? 'Stone wall. Nothing grows on it' : 'Stone wall';
+      if (got && (tool === 'gather' || tool === 'clear') && performance.now() - got.at < 2600) {
+        t = got.text;
+        chips.push(['ok', got.note]);
+      } else if (world.wall[i]) t = tool === 'plant' ? 'Stone wall. Nothing grows on it' : 'Stone wall';
       else if (tool === 'plant' && world.cliff[i] > 0.5) t = 'Bare rock. Nothing can root here';
       else if (tool === 'plant') {
         const l = placesFor(seed).find((l) => world.sp[l][i]) ?? placesFor(seed)[0],
@@ -428,10 +431,7 @@
       } else if (tool === 'gather') {
         const p = sower.nearest(world, aim.x, aim.z),
           within = aim.ripe.filter((e) => e.on);
-        if (got && performance.now() - got.at < 2600) {
-          t = got.text;
-          chips.push(['ok', got.note]);
-        } else if (within.length > 1) t = `${within.length} plants with ripe seeds`;
+        if (within.length > 1) t = `${within.length} plants with ripe seeds`;
         else if (within.length || (p.i >= 0 && p.d < 1.6)) {
           const { l, i: j } = within[0] || p,
             k = world.sp[l][j] - 1,
@@ -482,6 +482,13 @@
       const html = `<b>${t}</b>${bar}${chips.length ? `<span class="row">${chips.map(([c, w]) => `<i class="${c}">${w}</i>`).join('')}</span>` : ''}`;
       if (html !== readout.was) e.innerHTML = readout.was = html;
     }
+    // How big a kind gets, and how tall yours are so far
+    function sizes(k, n) {
+      const { size, layer } = SPECIES[k];
+      let sum = 0;
+      for (const l of placesFor(k)) world.sp[l].forEach((v, i) => v === k + 1 && (sum += Plants.grown(layer, world.size[l][i])));
+      return `Average size: <b>${metres(size.tall)}</b> tall, <b>${metres(size.wide)}</b> wide.${n ? ` Yours average ${metres((size.tall * sum) / n)} tall now.` : ''}`;
+    }
     function vaultCard() {
       const s = SPECIES[seed],
         i = target();
@@ -493,7 +500,7 @@
       const n = living()[seed],
         planted = notes.planted[s.id] || 0,
         cell = (a, b) => `<div><b>${a}</b><span>${b}</span></div>`,
-        top = `<h2>${s.name}</h2><p class="fine">${STAGES[s.stage]}</p><div class="facts">${cell(world.seeds[seed], 'seeds left')}${cell(share(seed), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div>`,
+        top = `<h2>${s.name}</h2><p class="fine">${STAGES[s.stage]}</p><div class="facts">${cell(world.seeds[seed], 'seeds left')}${cell(share(seed).replace('under ', '&lt;'), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div><p class="how">${sizes(seed, n)}</p>`,
         best = `<div class="chips">${effects(s)
           .slice()
           .sort((a, b) => b.level - a.level)
@@ -1937,6 +1944,7 @@ void main(){
       if (aim.i === cleared) return;
       cleared = aim.i;
       let n = 0;
+      const had = world.seeds.slice();
       // Walls are no longer built, but planets that have some keep them until they are taken down
       const walls = aim.tiles.filter((i) => world.wall[i]);
       if (world.build(walls, false)) {
@@ -1955,6 +1963,9 @@ void main(){
         if (world.clear(i, aim.only) && n++ < 8) fx.dust(toX(x), ground.height(x, y) + 0.2, toZ(y), 1, col('#8f9a58'), 0.3, 0.2);
       }
       if (n) sound.note(tool);
+      const by = {};
+      world.seeds.forEach((v, k) => v > had[k] && (by[k] = v - had[k]));
+      if (Object.keys(by).length) gained(by);
       if (n || walls.length) {
         hand.kick = 1;
         stock();
@@ -1963,8 +1974,25 @@ void main(){
         aim.week = -1;
       }
     }
+    // Seeds you have just been given, by kind. The label says so for a moment
+    let got = null;
+    function gained(by) {
+      const ks = Object.keys(by);
+      got = {
+        at: performance.now(),
+        text: ks
+          .slice(0, 3)
+          .map((k) => `${by[k]} ${SPECIES[k].name}`)
+          .join(', '),
+        note:
+          ks.length > 1
+            ? 'Into the vault'
+            : world.seeds[ks[0]] >= SPECIES[ks[0]].seed.most
+              ? 'That pouch is full now'
+              : `${world.seeds[ks[0]]} in the vault`,
+      };
+    }
     // Ripe seeds hop from the plants into your hand
-    let got = null; // what the label says for a moment afterwards
     function reap(now, list = aim.ripe.filter((e) => e.on)) {
       const by = {};
       let hops = 0,
@@ -1993,19 +2021,7 @@ void main(){
       }
       const ks = Object.keys(by);
       if (ks.length) {
-        got = {
-          at: now,
-          text: ks
-            .slice(0, 3)
-            .map((k) => `${by[k]} ${SPECIES[k].name}`)
-            .join(', '),
-          note:
-            ks.length > 1
-              ? 'Into the vault'
-              : world.seeds[ks[0]] >= SPECIES[ks[0]].seed.most
-                ? 'That pouch is full now'
-                : `${world.seeds[ks[0]]} in the vault`,
-        };
+        gained(by);
         hand.kick = 0.3;
         sound.pops(picked);
         if (aim) aim.week = -1;

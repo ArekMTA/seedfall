@@ -531,6 +531,21 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     p.clear(i + 6);
     p.clear(i + 8);
     assert.equal(p.seeds[0], had + 1);
+    // Any grown plant gives seeds, whoever planted it. Seedlings that came by themselves don't
+    const wild = (size, ripe, take) => {
+      p.place(0, i + 8);
+      const l = PLACES.findIndex((_, l) => p.sp[l][i + 8] === 1);
+      p.size[l][i + 8] = size;
+      p.ripe[l][i + 8] = ripe;
+      p.age[l][i + 8] = 3;
+      p.seeds[0] = 20;
+      take === 'gather' ? p.gather(l, i + 8) : p.clear(i + 8);
+      if (p.sp[l][i + 8]) p.kill(l, i + 8);
+      return p.seeds[0] - 20;
+    };
+    assert(wild(0.9, 1, 'gather') > 0 && wild(0.9, 1, 'clear') > 0, 'wild plants give their crop');
+    assert.equal(wild(0.9, 0.2, 'clear'), 1);
+    assert.equal(wild(0.2, 0, 'clear'), 0);
     // Paths fade once nobody walks them
     p.tread.fill(9);
     for (let n = 0; n < 40; n++) p.tick();

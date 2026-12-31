@@ -294,6 +294,8 @@ function waiting(world, k) {
   }
   return { tiles, met: list.filter((n) => n.met), short: list.filter((n) => !n.met).sort((a, b) => a.tiles - b.tiles) };
 }
+const metres = (v) =>
+  v < 0.95 ? `${Math.max(1, Math.round(v * 20) * 5 || Math.round(v * 100))} cm` : `${v < 9.5 ? +v.toFixed(1) : Math.round(v)} m`;
 // How a plant multiplies, in a sentence or two
 function spreading(s) {
   const { way, far, keep, guard, bold } = s.seed,
@@ -319,9 +321,10 @@ const GATHER = {
   name: 'Gather seeds',
   note: 'Seeds float over every ripe plant, a different one for each kind. Tap or click one to gather it, however far off it is. Once your pouch of a kind is full, its seeds no longer show.',
   does: [
-    'Only full-size plants set seed. Stunted ones never do',
+    'Any full-size plant sets seed, wild or planted by you. Stunted ones never do',
     'Ripe seeds hang for a few months, then the plant spreads them itself',
     'What you gather is not spread, so leave some if you want a patch to grow',
+    'Removing a full-size plant saves its seeds too',
   ],
   care: 'If you run out and none are grown enough to gather from, the ship slowly grows you a few more.',
 };

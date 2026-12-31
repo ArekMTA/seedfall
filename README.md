@@ -69,6 +69,8 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - In `sim.js`, `grow` ripens crops, `scatter` and `settle` send seeds out, `sprout` wakes the ones in the soil and `gather` puts a crop in your vault.
 - `seeds.js` draws the 19 seed icons. `Sower.ripe` lists what floats over plants: ripe, and of a kind whose pouch has room.
 - `reserve` stops you running out for good.
+- Who planted a plant never matters for gathering, only whether it is grown. `World.clear` also saves the seeds of any grown plant it removes: its ripe crop, or one. A seed you have only just sown comes back too.
+- `SPECIES[k].size` (average metres, full grown) is measured from the models in `Plants.takePictures`.
 
 ## Graphs
 - `records.js` takes a reading every four weeks (`world.records`): each kind's number and biomass (`MASS`), and the `READINGS` of the land. It is saved with the planet, and thins itself out past 360 readings.

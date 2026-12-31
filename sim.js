@@ -1677,7 +1677,12 @@ class World {
       if (this.sp[l][i] && (only < 0 || l === only)) {
         if (this.age[l][i] < 8 && this.sown.has(l * N + i))
           this.seeds[this.sp[l][i] - 1]++; // you have only just sown it: take the seed back
-        else this.shed(l, i);
+        else {
+          // Any grown plant, wild or sown, leaves you its ripe seeds, or a single one between crops
+          const k = this.sp[l][i] - 1;
+          if (this.mature(l, i) && !this.gather(l, i) && this.seeds[k] < SPECIES[k].seed.most) this.seeds[k]++;
+          this.shed(l, i);
+        }
         this.kill(l, i);
         any = true;
       }

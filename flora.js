@@ -1877,10 +1877,15 @@ class Plants {
     gl.setClearColor(0, 0);
     for (const { s, lod } of this.kinds) {
       // All forms are photographed at one scale, side by side in one picture
-      const b = new THREE.Box3();
+      const b = new THREE.Box3(),
+        mean = Plants.MEAN[s.layer] / SHAPES;
+      s.size = { tall: 0, wide: 0 }; // metres, on average, for a full-grown one
       for (let v = 0; v < SHAPES; v++) {
         lod[v * 3].geometry.computeBoundingBox();
-        b.union(lod[v * 3].geometry.boundingBox);
+        const f = lod[v * 3].geometry.boundingBox;
+        b.union(f);
+        s.size.tall += f.max.y * mean;
+        s.size.wide += ((f.max.x - f.min.x + f.max.z - f.min.z) / 2) * mean;
       }
       const R = Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z) * 1.04,
         lo = Math.max(b.min.y, -0.1) * Math.cos(up) - R * Math.sin(up),
@@ -2005,8 +2010,8 @@ class Plants {
         z =
           up *
           (l === 2
-            ? (0.03 + 0.97 * Math.pow(grown, 0.85)) * (0.64 + 0.8 * hash(id, 3) ** 1.7)
-            : (0.08 + 0.92 * Math.pow(grown, 0.72)) * (1 - range / 2 + hash(id, 3) * range)),
+            ? Plants.grown(l, grown) * (0.64 + 0.8 * hash(id, 3) ** 1.7)
+            : Plants.grown(l, grown) * (1 - range / 2 + hash(id, 3) * range)),
         wide = (1 + (hash(id, 4) - 0.5) * 0.34) * (l === 2 ? 0.7 + 0.3 * Math.min(1, grown * 1.6) : 1),
         tall = z * (0.84 + hash(id, 5) * 0.34),
         c = Math.cos(a) * z,
@@ -2064,3 +2069,6 @@ class Plants {
     }
   }
 }
+// How much of its full size a plant shows, from how far it has grown (0 to 1)
+Plants.grown = (l, k) => (l === 2 ? 0.03 + 0.97 * k ** 0.85 : 0.08 + 0.92 * k ** 0.72);
+Plants.MEAN = [1, 1, 0.64 + 0.8 / 2.7]; // the average of the size differences drawn in `refresh`, by layer
