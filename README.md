@@ -25,7 +25,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `Ground.sortRocks` gives far boulders a simple shape. Portraits are collected later through a pixel buffer (`Studio.collect`). `MiniMap.paint` runs only when the land has changed.
 
 ## Vines, tools and the map
-- `World.climb`: two years of moss on a tree may become vines (`World.vine`: up to 40 is moss ageing, above it vines growing), mostly on trees 12 m and taller. `Creepers.drape` draws them.
+- `World.climb`: four years of moss on a tree may become vines (`World.vine`: up to 40 is moss ageing, above it vines growing), mostly on giants (the chance goes with height squared), hardly ever on short trees. `Creepers.drape` hangs ropes between points on the limbs (`hold`), with a few leafy strands.
 - Choosing the tool in hand closes its panel, then puts it away. `tool` is then `''`.
 - Walls can't be built any more. Planets that have some keep them, and Remove takes them down.
 
@@ -62,7 +62,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 ## Seeds
 - `SEEDING` in `species.js` says how each kind multiplies: seeds at the start, crop, how it travels, how long it sleeps in the soil and whether it holds others back.
 - In `sim.js`, `grow` ripens crops, `scatter` and `settle` send seeds out, `sprout` wakes the ones in the soil and `gather` puts a crop in your vault.
-- `seeds.js` draws the 19 seed icons. `Sower.ripe` lists what floats over plants: ripe, within `NEAR`, and of a kind whose pouch has room.
+- `seeds.js` draws the 19 seed icons. `Sower.ripe` lists what floats over plants: ripe, and of a kind whose pouch has room.
 - `reserve` stops you running out for good.
 
 ## Graphs

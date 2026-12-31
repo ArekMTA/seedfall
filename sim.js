@@ -319,18 +319,20 @@ class World {
       this.climb(i);
     }
   }
-  // Moss that has sat on a tree for two years may turn to vines: likely on the giants, now and then on the others
+  // Moss that has sat on a tree for four years may turn to vines. Slowly on giants, hardly ever on short trees, never on palms and cacti.
   climb(i) {
     const { vine, moss } = this,
       k = this.sp[2][i] - 1;
-    if (k < 0 || SPECIES[k].id === 'saguaro' || this.size[2][i] < 0.45) return;
+    if (k < 0 || SPECIES[k].id === 'fanpalm' || SPECIES[k].id === 'saguaro') return;
+    const high = SPECIES[k].tall * this.size[2][i];
+    if (high < 4) return;
     if (vine[i] > 40) {
       // They need a while to reach the crown, and wither slowly if the air dries out
-      if (moss[i] > 30) vine[i] = Math.min(100, vine[i] + 0.8);
+      if (moss[i] > 30) vine[i] = Math.min(100, vine[i] + 0.4);
       else vine[i] = Math.max(0, vine[i] - 0.4);
     } else if (moss[i] < 45) vine[i] = Math.max(0, vine[i] - 0.4);
-    else if (vine[i] < 40) vine[i] = Math.min(40, vine[i] + 40 / (2 * YEAR));
-    else if (this.dice() < (SPECIES[k].tall >= 12 ? 0.016 : 0.0016)) vine[i] = 41;
+    else if (vine[i] < 40) vine[i] = Math.min(40, vine[i] + 40 / (4 * YEAR));
+    else if (this.dice() < 0.007 * ((high - 3) / 18) ** 2) vine[i] = 41;
   }
   tileOf(c) {
     return ((((c / FW) | 0) / FINE) | 0) * W + (((c % FW) / FINE) | 0);

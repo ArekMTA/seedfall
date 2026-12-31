@@ -319,7 +319,7 @@ function spreading(s) {
 const T_ = 2; // metres to a tile
 const GATHER = {
   name: 'Gather seeds',
-  note: 'Seeds float over ripe plants close to you, a different one for each kind. Tap or click one to gather it. Once your pouch of a kind is full, its seeds no longer show.',
+  note: 'Seeds float over every ripe plant, a different one for each kind. Tap or click one to gather it, however far off it is. Once your pouch of a kind is full, its seeds no longer show.',
   does: [
     'Only full-size plants set seed. Stunted ones never do',
     'Ripe seeds hang for a few months, then the plant spreads them itself',

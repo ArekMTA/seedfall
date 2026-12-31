@@ -119,24 +119,14 @@ class Sower {
     return o;
   }
   // Ripe plants close to you (`by`), but none whose pouch is already full: { l, i, x, z, on: within reach of the ring }
-  ripe(world, size, x, z, by) {
-    const o = [],
-      R = SPAN[size],
-      tx = toTX(by.x) | 0,
-      ty = toTY(by.z) | 0,
-      r = Math.ceil(NEAR / T) + 1;
-    for (let b = Math.max(0, ty - r); b <= Math.min(H - 1, ty + r); b++)
-      for (let a = Math.max(0, tx - r); a <= Math.min(W - 1, tx + r); a++) {
-        const i = b * W + a;
-        for (let l = 0; l < PLACES.length; l++) {
-          if (world.ripe[l][i] < 1) continue;
-          const k = world.sp[l][i] - 1;
-          if (k < 0 || world.seeds[k] >= SPECIES[k].seed.most) continue;
-          const px = toX(world.px(l, i)),
-            pz = toZ(world.py(l, i));
-          if (Math.hypot(px - by.x, pz - by.z) > NEAR) continue;
-          o.push({ l, i, x: px, z: pz, on: Math.hypot(px - x, pz - z) < R });
-        }
+  ripe(world) {
+    const o = [];
+    for (let l = 0; l < PLACES.length; l++)
+      for (let i = 0; i < N; i++) {
+        if (world.ripe[l][i] < 1) continue;
+        const k = world.sp[l][i] - 1;
+        if (k >= 0 && world.seeds[k] < SPECIES[k].seed.most)
+          o.push({ l, i, x: toX(world.px(l, i)), z: toZ(world.py(l, i)), on: false });
       }
     return o;
   }

@@ -338,7 +338,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     for (let t = 0; t < YEAR; t++) p.grow();
     assert(p.sp[2][i] === k + 1, 'a grown tree outlasts one bad year');
   }
-  // Vines: only on trees that have been mossy for years, sooner on giants, and gone with the tree
+  // Vines: only on trees that have been mossy for years, mostly on the tallest, and gone with the tree
   {
     const p = new World(seed, true),
       at = (n) => 10 * W + 5 + n * 3,
@@ -355,11 +355,11 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       for (const id in vines) vines[id] = 0;
       for (let i = 0; i < N; i++) if (p.vine[i] > 40) vines[SPECIES[p.sp[2][i] - 1].id]++;
     };
-    run(1.9);
+    run(3.9);
     assert(!vines.kapok && !vines.mesquite, 'moss has to be old first');
-    run(5);
-    console.log(`   vines after seven mossy years: on ${vines.kapok} of 25 kapoks, ${vines.mesquite} of 25 mesquites`);
-    assert(vines.kapok > 18 && vines.mesquite < vines.kapok / 1.5 && !vines.saguaro, 'mostly on the giants');
+    run(8);
+    console.log(`   vines after twelve mossy years: on ${vines.kapok} of 25 kapoks, ${vines.mesquite} of 25 mesquites`);
+    assert(vines.kapok > 14 && vines.mesquite < 6 && !vines.saguaro, 'mostly on the tallest');
     const q = World.load(JSON.parse(JSON.stringify(p.save())));
     assert(
       q.vine.every((v, i) => Math.abs(v - p.vine[i]) < 0.5),

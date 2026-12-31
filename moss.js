@@ -212,9 +212,54 @@ const CREEPERS = [
       }
     },
   },
+  // Woody ropes. A swag and a hoop hang between x = 0 and x = 1, one shallow and one deep. The last hangs straight, 1 long.
+  ...[0.42, 1.5].map((deep, k) => ({
+    id: k ? 'hoop' : 'swag',
+    make(g) {
+      twine(g, 18, k ? 0.05 : 0.021, (t) => [t, -deep * (1 - (2 * t - 1) ** 2) ** (k ? 0.75 : 1), Math.sin(t * 7) * 0.02]);
+    },
+  })),
+  {
+    id: 'rope',
+    make(g) {
+      // Its end curls up into a hook. Width is in metres here, length is not.
+      twine(g, 24, 0.062, (t) =>
+        t < 0.8
+          ? [Math.sin(t * 6) * 0.16, -t * 1.2, Math.cos(t * 5) * 0.12 - 0.12]
+          : [-0.16 + (1 - Math.cos((t - 0.8) * 15)) * 0.24, -0.96 - Math.sin((t - 0.8) * 15) * 0.045, -0.2],
+      );
+    },
+  },
 ];
+// Two strands wound round each other, so it reads as rope and not as pipe
+function twine(g, n, r, at) {
+  const near = g.q === 1,
+    m = near ? n : 8,
+    bark = C('#3f5a2a', '#56783a');
+  for (let s = 0; s < (near ? 2 : 1); s++) {
+    const P = [];
+    for (let i = 0; i <= m; i++) {
+      const t = i / m,
+        p = at(t),
+        a = t * 24 + s * Math.PI,
+        thin = r > 0.06 ? 1 - 0.6 * clamp((t - 0.7) / 0.3) : 1, // a loose end tapers
+        o = near ? r * 0.62 * thin : 0;
+      P.push([
+        p[0] + Math.cos(a) * o * 0.5,
+        p[1] + Math.cos(a) * o * 0.5 * (r > 0.06 ? 0.2 : 1),
+        p[2] + Math.sin(a) * o,
+        r * thin * (near ? (s ? 0.62 : 0.85) : 1.15),
+      ]);
+    }
+    g.tube(P, near ? 6 : 3, bark[s], { kind: 1, sway: 0.12, ao: [0.85, 0.85] });
+  }
+}
 const VINE = 5,
-  CLIMBER = 6;
+  CLIMBER = 6,
+  SWAG = 7,
+  HOOP = 8,
+  ROPE = 9,
+  HANGS = 3; // metres of wood a tree needs before a rope hangs from it
 
 class Creepers {
   static MAX = 2600;
@@ -299,7 +344,7 @@ class Creepers {
     return out;
   }
   // Where vines hold on: up the trunk from the ground, then along the limbs
-  hold(mesh) {
+  hold(mesh, others = []) {
     let out = this.holds.get(mesh);
     if (out) return out;
     const { position: p, normal: n, aK: k } = mesh.geometry.attributes,
@@ -311,48 +356,122 @@ class Creepers {
         top = Math.max(top, p.getY(i));
         if (p.getY(i) > 0.3) all.push(i);
       }
-    out = { trunk: [], limbs: [] };
+    // A limb bends one way up close and another far off. Ropes only hold where the wood is in the same place in every model.
+    const woods = others.map(({ geometry: { attributes: A } }) => {
+        const o = [];
+        for (let i = 0; i < A.position.count; i++)
+          if (A.aK.getX(i) === 1) o.push([A.position.getX(i), A.position.getY(i), A.position.getZ(i)]);
+        return o;
+      }),
+      steady = (q, by) =>
+        woods.every((W1) => W1.some((v) => (v[0] - q[0]) ** 2 + (v[1] - q[1]) ** 2 + (v[2] - q[2]) ** 2 < by * by));
+    out = { trunk: [], limbs: [], pairs: [], top };
     for (let t = 0; t < 500 && all.length; t++) {
       const i = all[(r() * all.length) | 0],
         q = [p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getZ(i)],
         off = Math.hypot(q[0], q[2]),
         limb = q[1] > Math.max(2, top * 0.42) && off > top * 0.05,
         list = limb ? out.limbs : out.trunk;
-      if (list.length >= (limb ? 16 : 18) || (!limb && Math.abs(n.getY(i)) > 0.75)) continue;
-      if (list.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]) < (limb ? 0.7 : 0.45))) continue;
+      if (limb && !steady(q, t < 400 ? 0.2 : 0.35)) continue;
+      if (list.length >= (limb ? 60 : 18) || (!limb && Math.abs(n.getY(i)) > 0.75)) continue;
+      if (list.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]) < (limb ? 0.5 : 0.45))) continue;
       list.push(q);
     }
     out.trunk.sort((a, b) => a[1] - b[1]);
+    // The first `most` of a list, farthest from each other first, so that even a few reach all round the crown
+    const spread = (list, most, at) => {
+      const P = list.map(at),
+        near = P.map((p) => p[0] ** 2 + p[2] ** 2),
+        o = [];
+      while (o.length < most && o.length < list.length) {
+        const n = near.indexOf(Math.max(...near));
+        o.push(list[n]);
+        P.forEach((p, m) => {
+          const d = (p[0] - P[n][0]) ** 2 + (p[1] - P[n][1]) ** 2 + (p[2] - P[n][2]) ** 2;
+          near[m] = m === n || near[m] < 0 ? -1 : o.length > 1 ? Math.min(near[m], d) : d;
+        });
+      }
+      return o;
+    };
+    out.limbs = spread(out.limbs, 30, (q) => q);
+    // Which points a rope could hang between. Not through the trunk, and not much steeper than a stair.
+    const slings = [];
+    out.limbs.forEach((a, i) => {
+      for (let j = i + 1; j < out.limbs.length; j++) {
+        const b = out.limbs[j],
+          x = b[0] - a[0],
+          z = b[2] - a[2],
+          d = Math.hypot(x, z);
+        if (d < 0.7 || d > 6 || Math.abs(b[1] - a[1]) > d * 0.8) continue;
+        const t = clamp(-(a[0] * x + a[2] * z) / (d * d));
+        if (Math.hypot(a[0] + x * t, a[2] + z * t) < top * 0.035) continue;
+        slings.push([a, b, d]);
+      }
+    });
+    out.pairs = spread(slings, 12, ([a, b]) => [0, 1, 2].map((c) => (a[c] + b[c]) / 2));
     this.holds.set(mesh, out);
     return out;
   }
-  // The vines of one tree. grown: 0 to 1, from the first leaves at the foot to curtains from the crown
-  drape(mesh, M, i, d2, grown) {
-    const { trunk, limbs } = this.hold(mesh),
-      thin = d2 > 24 * 24, // far off, half as many, each a little larger
-      give = (k, q, size, n) =>
-        this.put(
-          k,
-          d2,
-          M[0] * q[0] + M[4] * q[1] + M[8] * q[2] + M[12],
-          M[1] * q[0] + M[5] * q[1] + M[9] * q[2] + M[13],
-          M[2] * q[0] + M[6] * q[1] + M[10] * q[2] + M[14],
-          M[0] * q[3] + M[8] * q[4],
-          0,
-          M[2] * q[3] + M[10] * q[4],
-          thin ? size * 1.2 : size,
-          hash(i, n + 60),
-        );
-    trunk.forEach((q, n) => {
-      if (thin && n % 2) return;
-      const a = clamp((grown * 1.9 - n / trunk.length) * 5);
-      if (a) give(CLIMBER, q, (0.8 + hash(i, n + 90) * 0.5) * (0.3 + 0.7 * a), n);
+  // The vines of one tree. grown: 0 to 1, from the first strands to a crown full of ropes
+  drape(lods, M, i, d2, grown, floor) {
+    const { trunk, limbs, pairs, top } = this.hold(lods[2], lods.slice(0, 2));
+    const tall = clamp((top * M[5] - HANGS) / 11), // a short tree gets a rope or two, a giant a crown full of long ones
+      slung = Math.round(1 + tall * 11),
+      loose = Math.round(tall * 8);
+    if (top * M[5] < HANGS) return;
+    const at = (q) => [0, 1, 2].map((c) => M[c] * q[0] + M[4 + c] * q[1] + M[8 + c] * q[2] + M[12 + c]),
+      leafy = (k, q, size, n) =>
+        this.put(k, d2, ...at(q), M[0] * q[3] + M[8] * q[4], 0, M[2] * q[3] + M[10] * q[4], size, hash(i, n + 60));
+    // Ropes slung from limb to limb. They start short of slack and sink as they grow.
+    pairs.slice(0, slung).forEach(([a, b], n) => {
+      const old = clamp((grown - (n / slung) * 0.7) / 0.3);
+      if (!old) return;
+      const A = at(a),
+        B = at(b),
+        x = B[0] - A[0],
+        z = B[2] - A[2],
+        d = Math.hypot(x, z),
+        hoop = d < 2.6,
+        room = Math.min(A[1], B[1]) - floor - 1.4,
+        sag = Math.min(d * (0.7 + hash(i, n + 11) * 0.7), room / (hoop ? 1.5 : 0.42)) * (0.3 + 0.7 * old) * (0.55 + 0.45 * tall),
+        s = (hoop ? 1.7 : 4) * (0.7 + hash(i, n + 31) * 0.8); // thickness stays the same whatever the span
+      if (sag > 0.3)
+        this.lay(hoop ? HOOP : SWAG, d2, [x, B[1] - A[1], z], sag, [(-z / d) * s, 0, (x / d) * s], A, hash(i, n + 51));
     });
+    // Ropes that hang free, some nearly to the ground, and now and then a leafy one
     limbs.forEach((q, n) => {
-      if (thin && n % 2) return;
-      const a = clamp((grown - 0.35 - (n / limbs.length) * 0.5) / 0.2);
-      if (a) give(VINE, q, Math.min(0.7 + hash(i, n + 120) * 0.95, (M[5] * q[1] - 0.5) / 2.5) * (0.2 + 0.8 * a), n + 20);
+      if (n % 3 || n / 3 >= loose) return;
+      const old = clamp((grown - 0.2 - (n / 3 / loose) * 0.6) / 0.2);
+      if (!old) return;
+      const A = at(q),
+        e = hash(i, n + 120),
+        w = 0.7 + hash(i, n + 71) * 0.8,
+        t = e * 6.28;
+      if (n % 9 === 6) leafy(VINE, q, (0.8 + e * 0.8) * (0.2 + 0.8 * old), n + 20);
+      else
+        this.lay(
+          ROPE,
+          d2,
+          [Math.cos(t) * w, 0, Math.sin(t) * w],
+          (A[1] - floor - 0.8) * (0.2 + 0.25 * tall + e * 0.5) * old,
+          [-Math.sin(t) * w, 0, Math.cos(t) * w],
+          A,
+          e,
+        );
     });
+    trunk.forEach((q, n) => {
+      if (n % 5 === 2 && tall > 0.3 && grown * 1.9 > n / trunk.length) leafy(CLIMBER, q, 0.8 + hash(i, n + 90) * 0.4, n);
+    });
+  }
+  // A rope from its three axes, so it can be stretched between two points and still hang straight down
+  lay(k, d2, X, down, Z, at, tone) {
+    const K = this.kinds[k],
+      m = K.lod[d2 < 750 && K.lod[0].count < 500 ? 0 : 1];
+    if (m.count >= m.instanceMatrix.count) return;
+    m.instanceMatrix.array.set([...X, 0, 0, down, 0, 0, ...Z, 0, ...at, 1], m.count * 16);
+    const t = 0.75 + tone * 0.45;
+    m.instanceColor.array.set([t, t * (0.96 + tone * 0.08), t * 0.94], m.count * 3);
+    m.count++;
   }
   put(k, d2, x, y, z, nx, ny, nz, size, tone) {
     const K = this.kinds[k],
@@ -409,18 +528,20 @@ class Creepers {
     for (const { s, lod } of plants.kinds) {
       if (s.layer !== 2 || s.id === 'saguaro') continue;
       for (let o = 0; o < SHAPES * 3; o++) {
-        if (o % 3 === 2) continue; // too far off for ferns to show
+        const afar = o % 3 === 2; // too far off for ferns to show, but not for ropes
+        const roped = s.id !== 'fanpalm';
+        if (afar && !(roped && s.tall >= 12)) continue;
         const mesh = lod[o],
           A = mesh.instanceMatrix.array;
         for (let j = 0; j < mesh.count; j++) {
           const M = A.subarray(j * 16, j * 16 + 16),
             i = clamp(toTY(M[14]) | 0, 0, H - 1) * W + clamp(toTX(M[12]) | 0, 0, W - 1),
             wet = moss[i] / 100;
-          const vines = (world.vine[i] - 40) / 60;
+          const vines = roped ? (world.vine[i] - 40) / 60 : 0;
           if ((wet < 0.5 && vines <= 0) || M[5] < 0.3) continue;
           const d2 = (M[12] - eye.x) ** 2 + (M[14] - eye.z) ** 2;
-          if (vines > 0 && d2 < 70 * 70) this.drape(mesh, M, i, d2, vines);
-          if (wet < 0.5 || M[5] < 0.45) continue;
+          if (vines > 0 && d2 < 70 * 70) this.drape(lod.slice(o - (o % 3), o - (o % 3) + 3), M, i, d2, vines, M[13]);
+          if (afar || wet < 0.5 || M[5] < 0.45) continue;
           if (d2 > 60 * 60) continue;
           const spots = this.bark(mesh),
             first = (hash(i, 77) * 14) | 0;

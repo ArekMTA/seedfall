@@ -4,7 +4,7 @@ const KEY = 'seedfall-remastered-1',
 const TICKS = 1.6; // weeks per second at normal speed
 const NAMES = ['Winter', 'Spring', 'Summer', 'Autumn'],
   REACH = 26, // how far the tools reach, in metres
-  NEAR = 13, // how close ripe seeds show and can be gathered, in metres
+  NEAR = 13, // up to here ripe seeds show through leaves, in metres. Farther ones can be hidden by what stands in front
   EYE = 1.64,
   DAYLEN = 720; // a day lasts twelve minutes
 const I = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;

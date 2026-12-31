@@ -283,7 +283,7 @@
       hand.load(
         t === 'plant' ? { geometry: plants.kinds[seed].lod[1].geometry, material: plants.kinds[seed].lod[0].material } : null,
       );
-      aim = null;
+      unaim();
       if (!quietly) {
         if (!t) sound.note('close');
         else if (!same || t === 'plant')
@@ -425,7 +425,7 @@
           else if (world.mature(l, j)) chips.push(['', `Seeds ripen in about ${g.weeks} week${g.weeks > 1 ? 's' : ''}`]);
           else chips.push(['', `${g.word}, too small to set seed`]);
           chips.push(['', `${world.seeds[k]} in the vault`]);
-        } else t = aim.ripe.length ? `${touch ? 'Tap' : 'Click'} a seed to gather it` : 'Nothing ripe near here';
+        } else t = aim.ripe.length ? `${touch ? 'Tap' : 'Click'} a seed to gather it` : 'No seeds are ripe right now';
       } else if (tool === 'clear') {
         t = here.length ? here.join(', ') : 'Nothing growing here';
         if (here.length) {
@@ -701,7 +701,7 @@
           'vine',
           world.vine.some((v) => v > 55),
           'Vines are climbing a tree',
-          'Where moss has sat for years, mostly on the biggest',
+          'Moss has sat on it for years. The taller the tree, the longer they grow',
         ],
         ['moss', s.walls > 0.03, 'Moss is climbing the cliffs', 'Ferns and hanging plants follow it'],
         ['blue', g > 0.4, 'The dust is clearing from the sky', ''],
@@ -839,7 +839,7 @@
       }
       // The first ripe seeds nearby
       if (!notes.seen.ripe && !notes.seen.gather && tool !== 'gather') {
-        const e = sower.ripe(world, 0, me.x, me.z, me)[0];
+        const e = sower.ripe(world).find((e) => Math.hypot(e.x - me.x, e.z - me.z) < NEAR);
         if (e) {
           notes.seen.ripe = 1;
           toast(
@@ -879,7 +879,7 @@
       sky.life = green();
       sky.brew = world.rained ? 1 : 0;
       owed = 0;
-      aim = null;
+      unaim();
       said.length = Math.min(said.length, 1);
       fx.clear();
       life.clear();
@@ -1332,8 +1332,7 @@
     const widths = () => (tool in TERRA ? DIGS : SIZES).length;
     function resizeTool(n) {
       size = n;
-      aim = null;
-      ring0();
+      unaim();
       label();
       sound.note('pick', size * 2);
     }
@@ -1610,38 +1609,55 @@
     sheet.flipY = false; // rows count from the top, as they are drawn
     sheet.premultiplyAlpha = true;
     sheet.anisotropy = 4;
-    const marks = new THREE.Points(
-      new THREE.BufferGeometry(),
+    // Close ones show through leaves. Past NEAR the land and the trees in between hide them.
+    const badges = (far) =>
       new THREE.ShaderMaterial({
         transparent: true,
         premultipliedAlpha: true,
-        depthTest: false,
+        depthTest: far,
         depthWrite: false,
         uniforms: { uPx: Life.px, uTime: U.uTime, uSheet: { value: sheet } },
-        vertexShader: `attribute vec2 on;varying float v,vTurn,vIn;varying vec2 vCell;uniform float uPx,uTime;
+        vertexShader: `attribute vec2 on;varying float v,vTurn;varying vec2 vCell;uniform float uPx,uTime;
 void main(){
   v=on.x;vCell=vec2(mod(on.y,${SEED_COLS}.),floor(on.y/${SEED_COLS}.));vTurn=sin(uTime*.9+position.x*2.)*.13;
   vec4 m=modelViewMatrix*vec4(position+vec3(0.,sin(uTime*1.3+position.x)*.05,0.),1.);
-  vIn=smoothstep(${NEAR}.,${NEAR - 2}.,length(m.xyz));
-  gl_Position=projectionMatrix*m;gl_PointSize=clamp(uPx/-m.z*(.42+v*.12),22.+v*6.,100.)*(.4+.6*vIn);
+  float d=length(m.xyz);
+  gl_Position=projectionMatrix*m;
+  gl_PointSize=clamp(uPx/-m.z*.52,mix(26.,9.,smoothstep(${NEAR}.,80.,d)),110.)*(1.+v*.16);
+  vec4 c=projectionMatrix*vec4(m.xy,min(-.1,m.z+4.),1.);
+  gl_Position.z=c.z/c.w*gl_Position.w; // its own plant never hides it
+  if(${far ? 'd<' : 'd>='}${NEAR}.)gl_Position=vec4(2.,2.,2.,1.);
 }`,
-        fragmentShader: `varying float v,vTurn,vIn;varying vec2 vCell;uniform sampler2D uSheet;
+        // A round badge, and nothing at all outside the circle
+        fragmentShader: `varying float v,vTurn;varying vec2 vCell;uniform sampler2D uSheet;
 void main(){
-  vec2 q=gl_PointCoord*2.-1.;float c0=cos(vTurn),s0=sin(vTurn);
-  vec2 p=mat2(c0,-s0,s0,c0)*q*1.12;
-  float glow=v*.5*smoothstep(1.,.35,length(q));
-  vec4 t=vec4(0.);
-  if(max(abs(p.x),abs(p.y))<.98)t=texture2D(uSheet,(vCell+vec2(p.x*.5+.5,p.y*.5+.5))/vec2(${SEED_COLS}.,${SEED_ROWS}.));
-  vec3 c=t.rgb/max(t.a,.001);c*=c*(1.+v*.15);
-  float a=t.a+glow*(1.-t.a);
-  if(a<.02)discard;
-  gl_FragColor=vec4(c*t.a+vec3(1.,.82,.42)*glow*(1.-t.a),a)*vIn;
+  vec2 q=gl_PointCoord*2.-1.;float r=length(q),w=max(fwidth(r),.01),c0=cos(vTurn),s0=sin(vTurn);
+  vec2 p=mat2(c0,-s0,s0,c0)*q*1.42;
+  vec4 t=texture2D(uSheet,(vCell+clamp(p,-.96,.96)*.5+.5)/vec2(${SEED_COLS}.,${SEED_ROWS}.))*step(max(abs(p.x),abs(p.y)),.96);
+  float disc=1.-smoothstep(1.-w*1.5,1.,r),rim=smoothstep(.86-w,.86,r);
+  if(disc<.01)discard;
+  vec3 back=mix(mix(vec3(.018,.05,.058),vec3(.03,.11,.035),v),mix(vec3(.20,.47,.13),vec3(.52,1.,.16),v),rim);
+  vec3 c=t.rgb/max(t.a,.001);
+  gl_FragColor=vec4(mix(back,c*c*(1.+v*.12),t.a),1.)*mix(.84,1.,max(max(rim,t.a),v))*disc;
 }`,
-      }),
-    );
-    marks.frustumCulled = marks.visible = false;
-    marks.renderOrder = 7;
+      });
+    const marks = new THREE.Points(new THREE.BufferGeometry(), badges(false)),
+      farMarks = new THREE.Points(marks.geometry, badges(true));
+    farMarks.frustumCulled = marks.frustumCulled = marks.visible = false;
+    farMarks.renderOrder = marks.renderOrder = 7;
+    marks.add(farMarks);
     marks.list = [];
+    // Is there land between you and a far marker?
+    const behind = (e) => {
+      const c = cam.position,
+        d = Math.hypot(e.x - c.x, e.z - c.z);
+      if (d < NEAR) return false;
+      for (let a = 2; a < d - 3; a += 1.5) {
+        const t = a / d;
+        if (c.y + (e.y - c.y) * t < ground.at(c.x + (e.x - c.x) * t, c.z + (e.z - c.z) * t)) return true;
+      }
+      return false;
+    };
     // The marker under a point on the screen (-1 to 1 each way), with some room around it for a fingertip
     marks.at = (x, y, room) => {
       let best = null,
@@ -1649,11 +1665,11 @@ void main(){
       for (const e of marks.list) {
         rp.set(e.x, e.y, e.z).applyMatrix4(cam.matrixWorldInverse);
         if (rp.z > -0.1) continue;
-        const r =
-          clamp((Life.px.value / -rp.z / canvas.height) * 0.42, 22 / canvas.height, 100 / canvas.height) + room / innerHeight;
+        const small = mix(26, 9, smooth(NEAR, 80, rp.length()));
+        const r = clamp((Life.px.value / -rp.z) * 0.52, small, 110) / canvas.height + room / innerHeight;
         rp.applyMatrix4(cam.projectionMatrix);
         const d = Math.hypot((rp.x - x) * cam.aspect, rp.y - y) / r;
-        if (d < least) {
+        if (d < least && !behind(e)) {
           least = d;
           best = e;
         }
@@ -1670,10 +1686,14 @@ void main(){
       }
       return !!m;
     };
-    marks.show = (list) => {
-      marks.list = list;
-      const g = marks.geometry,
-        at = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), s));
+    // Every ripe seed on the map. The list is made again when a week has passed or some are gathered.
+    marks.load = () => {
+      if (marks.week === world.week) return;
+      marks.week = world.week;
+      const list = (marks.list = sower.ripe(world)),
+        at = (n, a, s) => marks.geometry.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), s));
+      for (const e of list) e.y = ground.at(e.x, e.z) + [0.55, 1.35, 2.3][PLACES[e.l]];
+      marks.geometry.dispose();
       at(
         'position',
         list.flatMap((e) => [e.x, e.y, e.z]),
@@ -1681,9 +1701,17 @@ void main(){
       );
       at(
         'on',
-        list.flatMap((e) => [+e.on, world.sp[e.l][e.i] - 1]),
+        list.flatMap((e) => [0, world.sp[e.l][e.i] - 1]),
         2,
       );
+    };
+    // Light up the ones that would be gathered
+    marks.light = () => {
+      const a = marks.geometry.attributes.on;
+      marks.list.forEach((e, n) => {
+        a.array[n * 2] = +e.on;
+      });
+      a.needsUpdate = true;
     };
     out.add(marks);
     function encircle(list) {
@@ -1712,6 +1740,15 @@ void main(){
       },
       dirV = new THREE.Vector3(),
       tipV = new THREE.Vector3();
+    // Stop aiming, and take every mark off the ground. Never clear `aim` by itself, or its circle stays behind.
+    function unaim() {
+      aim = null;
+      marks.week = -1;
+      ring0();
+      ground.uni.uDisc.value = 0;
+      encircle([]);
+      ground.highlight([], null);
+    }
     const stone = (x, z) => {
         const a = Math.floor(toTX(x)),
           b = Math.floor(toTY(z));
@@ -1753,12 +1790,7 @@ void main(){
       const tx = Math.floor(toTX(x)),
         ty = Math.floor(toTY(z));
       if (!hit || quiet || (!tool && layer === 'land') || tx < 0 || ty < 0 || tx >= W || ty >= H) {
-        if (aim) {
-          aim = null;
-          ground.highlight([], null);
-          encircle([]);
-          ring.z = 0;
-        }
+        if (aim) unaim();
         marks.visible = tool === 'gather' && !quiet;
         return;
       }
@@ -1784,28 +1816,26 @@ void main(){
             ground.uni.uRingCol.value.setRGB((c[0] / 255) ** 2, (c[1] / 255) ** 2, (c[2] / 255) ** 2);
           }
         } else if (tool === 'gather') {
-          aim.ripe = sower.ripe(world, size, x, z, me);
+          marks.load();
+          aim.ripe = marks.list;
           ground.uni.uRingCol.value.setRGB(1, 0.7, 0.25);
           encircle([]);
-          // One at a time: the plant whose marker is nearest to where you look
-          for (const e of aim.ripe) e.y = ground.at(e.x, e.z) + [0.55, 1.35, 2.3][PLACES[e.l]];
-          if (!size) {
-            let best = null,
-              most = 0.985;
-            cam.getWorldDirection(dirV);
-            for (const e of aim.ripe) {
-              const d = rp.set(e.x, e.y, e.z).sub(cam.position).normalize().dot(dirV);
-              if (d > most) {
-                most = d;
-                best = e;
-              }
+          // One at a time: the marker you look right at, however far, or else the nearest plant to where you look
+          let best = null,
+            most = 0.985;
+          cam.getWorldDirection(dirV);
+          for (const e of aim.ripe) {
+            e.on = Math.hypot(e.x - x, e.z - z) < SPAN[size];
+            if (size || Math.hypot(e.x - me.x, e.z - me.z) > NEAR) continue;
+            const d = rp.set(e.x, e.y, e.z).sub(cam.position).normalize().dot(dirV);
+            if (d > most) {
+              most = d;
+              best = e;
             }
-            if (best) best.on = true;
           }
-          marks.list = aim.ripe;
-          const under = marks.at(0, 0, 0); // looking right at a marker always counts
-          if (under) under.on = true;
-          marks.show(aim.ripe);
+          best = marks.at(0, 0, 0) || best;
+          if (best) best.on = true;
+          marks.light();
         } else if (tool === 'clear') {
           aim.tiles = sower.pickings(world, size, x, z, i0);
           if (!size && aim.tiles.length) aim.i = aim.tiles[0];
@@ -2073,6 +2103,7 @@ void main(){
         hand.kick = 0.3;
         sound.pops(picked);
         if (aim) aim.week = -1;
+        marks.week = -1;
         stock();
         notes.seen.gather = 1;
       } else if (full) tell(`Your ${full} pouch is full`, now);
@@ -2746,12 +2777,7 @@ void main(){
           look();
           work(now, dt);
         } else {
-          if (aim) {
-            aim = null;
-            ground.highlight([], null);
-            encircle([]);
-            ring.z = 0;
-          }
+          if (aim) unaim();
         }
       } else if (screen === 'flight') {
         hand.root.visible = false;
