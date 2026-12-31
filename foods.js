@@ -1,32 +1,30 @@
-/* What you grow, and what the ship can make of it. No drawing in here, so the simulation can use it (see galley.js for the shapes).
-   To add a food: an entry in FOODS and a picture in FOOD_ART, and a shape for the ground in FOOD_SHAPES. To add a dish: an entry in DISHES and a picture in DISH_ART. */
-// from: the plants that drop it, and how many come from one ripe plant
+/* What you grow, and what the ship can make of it. No drawing in here, so the simulation can use it (see pictures.js).
+   To add a food: an entry in FOODS and a picture in FOOD_ART. If it drops by itself, also a shape for the ground in FOOD_SHAPES (galley.js).
+   To add a dish: an entry in DISHES and a picture in DISH_ART. */
+// Only plants people really eat from, and the part of them they eat. from: the plant, and how many you get each time it is ripe
 const FOODS = [
   { id: 'grain', name: 'Wheat grain', from: { wheat: 2 } },
   { id: 'salt', name: 'Salty leaves', from: { saltbush: 2 } },
-  { id: 'seed', name: 'Grass seed', from: { galleta: 2, deergrass: 2 } },
-  { id: 'bean', name: 'Lupini beans', from: { lupine: 2 } },
-  { id: 'heart', name: 'Agave hearts', from: { agave: 2 } },
-  { id: 'blossom', name: 'Ocotillo blossom', from: { ocotillo: 3 } },
-  { id: 'pea', name: 'Palo verde peas', from: { paloverde: 4 } },
+  { id: 'syrup', name: 'Agave syrup', from: { agave: 3 } },
+  { id: 'blossom', name: 'Ocotillo flowers', from: { ocotillo: 3 } },
+  { id: 'bean', name: 'Palo verde beans', from: { paloverde: 4 } },
   { id: 'pod', name: 'Mesquite pods', from: { mesquite: 4 } },
-  { id: 'shoot', name: 'Cattail shoots', from: { cattail: 2 } },
   { id: 'pear', name: 'Saguaro fruit', from: { saguaro: 4 } },
   { id: 'date', name: 'Palm dates', from: { fanpalm: 5 } },
   { id: 'fig', name: 'Figs', from: { fig: 5 } },
-  { id: 'nut', name: 'Kapok nuts', from: { kapok: 5 } },
-  { id: 'fern', name: 'Fern leaves', from: { fern: 2 } },
   // From the crater
   { id: 'cane', name: 'Sugar cane', from: { cane: 3 } },
   { id: 'pineapple', name: 'Pineapple', from: { pineapple: 1 } },
   { id: 'peanut', name: 'Peanuts', from: { peanut: 2 } },
   { id: 'banana', name: 'Bananas', from: { banana: 4 } },
   { id: 'ginger', name: 'Ginger root', from: { ginger: 2 } },
-  { id: 'coffee', name: 'Coffee cherries', from: { coffee: 4 } },
+  { id: 'coffee', name: 'Coffee beans', from: { coffee: 4 } },
   { id: 'breadfruit', name: 'Breadfruit', from: { breadfruit: 3 } },
-  { id: 'cocoa', name: 'Cocoa pods', from: { cocoa: 3 } },
+  { id: 'cocoa', name: 'Cocoa beans', from: { cocoa: 3 } },
   { id: 'vanilla', name: 'Vanilla pods', from: { vanilla: 2 } },
 ];
+// What older pantries held, and what it counts as now
+const SWAPS = { heart: 'syrup', pea: 'bean', seed: 'grain', nut: 'peanut', shoot: 'salt', fern: 'salt', lupini: 'beans' };
 const PANTRY = 40; // the most of one food the ship can keep
 // Roughly in the order you can reach them. memory: what comes back to you with the first bite
 const DISHES = [
@@ -39,113 +37,107 @@ const DISHES = [
   {
     id: 'crackers',
     name: 'Salted crackers',
-    need: { grain: 2, seed: 3, salt: 2 },
+    need: { grain: 3, salt: 3 },
     memory: 'We ate these out of the box on long drives. There were always crumbs in the map.',
-  },
-  {
-    id: 'lupini',
-    name: 'Salted lupini',
-    need: { bean: 4, salt: 2 },
-    memory: 'A paper cone of them, on a harbour wall. You flick the skins into the sea.',
   },
   {
     id: 'pancakes',
     name: 'Pancakes and syrup',
-    need: { grain: 3, heart: 2 },
+    need: { grain: 3, syrup: 2 },
     memory: 'Sunday. Somebody else is up first, and the whole house smells of it.',
   },
   {
-    id: 'falafel',
-    name: 'Falafel wrap',
-    need: { bean: 4, grain: 2, seed: 1, salt: 1 },
-    memory: 'Half past one in the morning, outside the station, too hot to hold.',
+    id: 'popcorn',
+    name: 'Popcorn, more or less',
+    need: { grain: 4, syrup: 1, salt: 1 },
+    memory: 'The lights go down, and everybody stops talking.',
   },
   {
     id: 'lemonade',
     name: 'Blossom lemonade',
-    need: { blossom: 3, heart: 1 },
+    need: { blossom: 3, syrup: 1 },
     memory: 'A folding table at the end of the drive, and a jar of coins.',
   },
   {
+    id: 'beans',
+    name: 'Salted beans',
+    need: { bean: 4, salt: 2 },
+    memory: 'A paper cone of them, on a harbour wall. You flick the skins into the sea.',
+  },
+  {
+    id: 'falafel',
+    name: 'Falafel wrap',
+    need: { bean: 4, grain: 2, salt: 1 },
+    memory: 'Half past one in the morning, outside the station, too hot to hold.',
+  },
+  {
     id: 'soup',
-    name: 'Pea soup',
-    need: { pea: 5, salt: 1 },
+    name: 'Green soup',
+    need: { bean: 5, salt: 1 },
     memory: 'Rain on the kitchen window. I used to complain about this soup.',
+  },
+  {
+    id: 'noodles',
+    name: 'Noodle soup',
+    need: { grain: 3, bean: 2, salt: 1 },
+    memory: 'The corner place with six stools, and glasses that steamed up.',
   },
   {
     id: 'caramel',
     name: 'Caramel ice cream',
-    need: { pod: 4, heart: 2, salt: 1 },
+    need: { pod: 4, syrup: 2, salt: 1 },
     memory: 'It ran down my wrist faster than I could eat it. I was five. I am five.',
   },
   {
     id: 'cocoa',
     name: 'Almost hot chocolate',
-    need: { pod: 4, heart: 1, seed: 1 },
+    need: { pod: 5, syrup: 1 },
     memory: 'Gloves drying on the radiator. It was never really about the chocolate.',
   },
-  {
-    id: 'gingerbread',
-    name: 'Gingerbread',
-    need: { pod: 3, grain: 3, heart: 1 },
-    memory: 'We always ate the chimney before the glue had set.',
-  },
-  {
-    id: 'noodles',
-    name: 'Noodle soup',
-    need: { grain: 3, shoot: 3, salt: 1 },
-    memory: 'The corner place with six stools, and glasses that steamed up.',
-  },
-  { id: 'jam', name: 'Jam on toast', need: { pear: 3, heart: 1, grain: 2 }, memory: 'Red jam, burnt toast, late for school.' },
+  { id: 'jam', name: 'Jam on toast', need: { pear: 3, syrup: 1, grain: 2 }, memory: 'Red jam, burnt toast, late for school.' },
   {
     id: 'sorbet',
     name: 'Cactus fruit sorbet',
-    need: { pear: 3, blossom: 2, heart: 1 },
+    need: { pear: 3, blossom: 2, syrup: 1 },
     memory: 'The cold goes straight to my forehead. Nothing on the ship was ever cold on purpose.',
-  },
-  {
-    id: 'cordial',
-    name: 'Fern cordial',
-    need: { fern: 3, heart: 1, blossom: 1 },
-    memory: 'My grandmother kept a green bottle on the highest shelf. So this is what was in it.',
   },
   {
     id: 'pudding',
     name: 'Sticky date pudding',
-    need: { date: 4, grain: 2, heart: 2 },
+    need: { date: 4, grain: 2, syrup: 2 },
     memory: 'Two spoons, one bowl, and an argument about the last bit.',
   },
   {
     id: 'tart',
     name: 'Fig tart',
-    need: { fig: 4, grain: 2, heart: 1 },
+    need: { fig: 4, grain: 2, syrup: 1 },
     memory: 'A bakery window in a town I was only passing through.',
-  },
-  {
-    id: 'curry',
-    name: 'Nut curry',
-    need: { nut: 3, bean: 2, pea: 2, salt: 1 },
-    memory: 'It has been years since anything was too hot for me. My eyes are watering. I am so happy.',
-  },
-  {
-    id: 'popcorn',
-    name: 'Popcorn, more or less',
-    need: { seed: 4, nut: 1, salt: 1 },
-    memory: 'The lights go down, and everybody stops talking.',
-  },
-  {
-    id: 'sundae',
-    name: 'Fig and nut sundae',
-    need: { nut: 3, fig: 2, heart: 2, pod: 1 },
-    memory: 'Tall glass, long spoon. You have to start at the side or it falls over.',
   },
   {
     id: 'cake',
     name: 'Birthday cake',
-    need: { grain: 4, heart: 3, pear: 2, fig: 2, nut: 2, date: 2 },
+    need: { grain: 4, syrup: 3, pear: 2, fig: 2, date: 2 },
     memory: 'I missed eleven birthdays on the way here. This one is for all of them.',
   },
   // Things that need the crater, some of them together with the desert
+  {
+    id: 'gingerbread',
+    name: 'Gingerbread',
+    need: { grain: 3, ginger: 2, syrup: 2 },
+    memory: 'We always ate the chimney before the glue had set.',
+  },
+  {
+    id: 'curry',
+    name: 'Peanut curry',
+    need: { peanut: 3, bean: 3, ginger: 1, salt: 1 },
+    memory: 'It has been years since anything was too hot for me. My eyes are watering. I am so happy.',
+  },
+  {
+    id: 'sundae',
+    name: 'Fig and peanut sundae',
+    need: { fig: 3, peanut: 2, syrup: 2, pod: 1 },
+    memory: 'Tall glass, long spoon. You have to start at the side or it falls over.',
+  },
   {
     id: 'juice',
     name: 'Pineapple juice',
@@ -191,7 +183,7 @@ const DISHES = [
   {
     id: 'loaf',
     name: 'Banana bread',
-    need: { banana: 3, grain: 3, nut: 1 },
+    need: { banana: 3, grain: 3, peanut: 1 },
     memory: 'There was a month when everyone on Earth seemed to be baking this. The whole street smelled of it.',
   },
   {
@@ -219,9 +211,9 @@ const DISHES = [
     memory: 'All the way across the dark, this is the one I thought about.',
   },
 ];
-// What a species drops when it is ripe: [its place in FOODS, how many], or null
+// What a species gives when it is ripe: [its place in FOODS, how many], or null
 const foodOf = (s) => {
   const f = FOODS.findIndex((d) => d.from[s.id]);
   return f < 0 ? null : [f, FOODS[f].from[s.id]];
 };
-if (typeof module !== 'undefined') module.exports = { FOODS, PANTRY, DISHES, foodOf };
+if (typeof module !== 'undefined') module.exports = { FOODS, SWAPS, PANTRY, DISHES, foodOf };

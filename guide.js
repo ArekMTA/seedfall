@@ -67,9 +67,9 @@ const LESSONS = [
   },
   {
     title: 'The rest is up to you',
-    keys: 'Plants calm the wind, build soil and dampen the air. As the land gets kinder, more seeds wake up, and one day it will rain. Your seeds are limited, but grown plants ripen more, along with real food. Bring it to the ship, and it can make what you have missed all these years. Your first goal comes next. Press <kbd>E</kbd> to read about any tool.',
+    keys: 'Plants calm the wind, build soil and dampen the air. As the land gets kinder, more seeds wake up, and one day it will rain. Your seeds are limited, but grown plants ripen more, and some give real food too. The ship can turn it into what you have missed all these years. Your first goal comes next. Press <kbd>E</kbd> to read about any tool.',
     touch:
-      'Plants calm the wind, build soil and dampen the air. As the land gets kinder, more seeds wake up, and one day it will rain. Your seeds are limited, but grown plants ripen more, along with real food. Bring it to the ship, and it can make what you have missed all these years. Your first goal comes next.',
+      'Plants calm the wind, build soil and dampen the air. As the land gets kinder, more seeds wake up, and one day it will rain. Your seeds are limited, but grown plants ripen more, and some give real food too. The ship can turn it into what you have missed all these years. Your first goal comes next.',
     last: true,
     done: () => false,
   },

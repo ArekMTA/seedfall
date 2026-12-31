@@ -236,7 +236,7 @@
       .join('');
     $('#sorts').innerHTML =
       `<button data-sort="stage">All</button><button data-only="ready">Ready here</button><button data-only="none">Not planted</button>` +
-      `<select aria-label="Best plants for a job"><option value="">Best for\u2026</option>${EFFECTS.map((e) => `<option value="${e.id}">${e.name}</option>`).join('')}</select>`;
+      `<select aria-label="Best plants for a job"><option value="">Best for\u2026</option>${EFFECTS.map((e) => `<option value="${e.id}">${e.name}</option>`).join('')}<option value="food">Gives food</option></select>`;
     $('#sorts select').addEventListener('change', (e) => sortBy(e.target.value || 'stage', only));
     const packets = SPECIES.map((s, k) => {
       const b = el('button', 'seed', photo(k));
@@ -492,7 +492,7 @@
           const f = foodOf(SPECIES[k]),
             room = world.seeds[k] < SPECIES[k].seed.most;
           if (!room && !world.hasRoom(k)) chips.push(['', 'Your pouch is full']);
-          else if (g.ripe) chips.push(['ok', f ? `${FOODS[f[0]].name}${room ? ' and seeds' : ''}, ripe` : 'Seeds are ripe']);
+          else if (g.ripe) chips.push(['ok', f ? `${FOODS[f[0]].name}${room ? ' and seeds' : ''}, ready` : 'Seeds are ripe']);
           else if (world.mature(l, j)) chips.push(['', `Seeds ripen in about ${g.weeks} week${g.weeks > 1 ? 's' : ''}`]);
           else chips.push(['', `${g.word}, too small to set seed`]);
           chips.push(['', `${world.seeds[k]} in the vault`]);
@@ -600,14 +600,16 @@
     function trays() {
       const i = target(),
         all = world.kinds.slice(),
-        eff = EFFECTS.find((e) => e.id === sort),
+        meal = (k) => foodOf(SPECIES[k]),
+        eats = sort === 'food', // the plants that feed you, with what each gives in place of a bar
+        eff = eats ? { name: 'Gives food' } : EFFECTS.find((e) => e.id === sort),
         C1 = SPECIES.map((s, k) => all.includes(k) && checkup(world, k, i)),
         alive = living();
       let groups,
         pool = all;
       if (only.none) pool = pool.filter((k) => !notes.planted[SPECIES[k].id] && !alive[k]);
-      const does = (k) => effects(SPECIES[k]).some((e) => e.id === sort);
-      if (eff) pool.sort((a, b) => SPECIES[b].gives[sort] - SPECIES[a].gives[sort]);
+      const does = (k) => (eats ? meal(k) : effects(SPECIES[k]).some((e) => e.id === sort));
+      if (eff && !eats) pool.sort((a, b) => SPECIES[b].gives[sort] - SPECIES[a].gives[sort]);
       if (only.ready) {
         // By how they would do here. With a job chosen as well, only plants that do it, strongest first
         if (eff) pool = pool.filter(does);
@@ -624,8 +626,8 @@
         if (!groups[0][1].length) groups.unshift(['None of these are ready for this spot', null]);
       } else if (eff)
         groups = [
-          [`${eff.name}, strongest first`, pool.filter(does)],
-          ['Little or no effect', pool.filter((k) => !does(k))],
+          [eats ? eff.name : `${eff.name}, strongest first`, pool.filter(does)],
+          [eats ? 'No food' : 'Little or no effect', pool.filter((k) => !does(k))],
         ];
       else groups = world.bio.stages.map((t, n) => [t, pool.filter((k) => SPECIES[k].stage === n)]);
       if (!pool.length) groups = [['You have tried every plant like this', null]];
@@ -653,13 +655,17 @@
                   const b = packets[k],
                     c = C1[k],
                     u = b.querySelector('u');
-                  u.hidden = !eff;
-                  u.firstChild.style.width = (eff ? clamp(SPECIES[k].gives[sort] / eff.max) : 0) * 100 + '%';
+                  u.hidden = !eff || eats;
+                  u.firstChild.style.width = (eff && !eats ? clamp(SPECIES[k].gives[sort] / eff.max) : 0) * 100 + '%';
                   const id = SPECIES[k].id,
                     awake = world.awake[k],
                     had = notes.planted[id] || alive[k];
                   b.dataset.state = !awake ? 'asleep' : notes.fresh[id] ? 'new' : c.state;
-                  b.querySelector('em').textContent = !awake ? 'Asleep' : (notes.fresh[id] ? 'New, ' : '') + `${share(k)} of map`;
+                  b.querySelector('em').textContent = !awake
+                    ? 'Asleep'
+                    : eats && meal(k)
+                      ? FOODS[meal(k)[0]].name
+                      : (notes.fresh[id] ? 'New, ' : '') + `${share(k)} of map`;
                   const n = b.querySelector('b');
                   n.hidden = !had;
                   n.textContent = alive[k];
@@ -979,7 +985,7 @@
           once(
             'ripe',
             `Your ${SPECIES[world.sp[e.l][e.i] - 1].name} is ripe`,
-            `${touch ? 'Choose Gather' : 'Press 7 to gather'}, then ${touch ? 'tap' : 'click'} the picture over it. You get seeds, and often something to eat`,
+            `${touch ? 'Choose Gather' : 'Press 7 to gather'}, then ${touch ? 'tap' : 'click'} the picture over it. You get seeds, and some plants give food too`,
             8000,
           );
           return;
@@ -2256,7 +2262,7 @@ void main(){
         crop = listed(
           FOODS.map((f, k) => [world.food[k] - had[k], f.name.toLowerCase()])
             .filter(([n]) => n > 0)
-            .map(([n, name]) => `${n} ${name}`),
+            .map(([n, name]) => `${n} × ${name}`),
         );
       got = {
         at: performance.now(),

@@ -197,83 +197,39 @@ const { FOOD_ART, DISH_ART } = (() => {
         c.fill(put(tile(5, 5, 1), x, y, i));
       });
     },
-    // A handful of little seeds
-    seed: (c) => {
-      const at = [
-        [-30, 30],
-        [-10, 34],
-        [12, 34],
-        [33, 29],
-        [-20, 14],
-        [1, 17],
-        [23, 13],
-        [-9, -2],
-        [13, -4],
-        [2, -20],
-      ];
-      paint(
-        c,
-        at.map(([x, y], i) =>
-          part(
-            put(leafy(38, 13), x + Math.sin(i * 1.9) * 9, y + 17 - Math.abs(Math.sin(i * 1.9)) * 7, Math.sin(i * 1.9) * -1.1),
-            ['#ffe3a0', '#f3c67a', '#e8cf8f'][i % 3],
-            ['#b8792e', '#a3622a', '#9a7a3a'][i % 3],
-            null,
-            x - 6,
-            y - 6,
-            34,
-          ),
-        ),
-      );
-      for (const [x, y] of at) shine(c, x - 4, y - 5, 1.8, 5, 0.3);
-    },
-    // An open pod with its flat yellow beans
-    bean: (c) => {
-      const bean = (x, y, r) =>
+    // A jar of it, in front of the leaves it was drawn from
+    syrup: (c) => {
+      const lf = (x, y, a, l) =>
         part(
-          oval(r, r * 0.92, x, y),
-          '#fff0a0',
-          '#dba53a',
-          (c) => {
-            dot(c, x, y + 1, r * 0.3, 'rgba(160,104,28,.5)');
-            shine(c, x - r * 0.4, y - r * 0.4, 2, 4, 0.6);
-          },
-          x - 4,
-          y - 5,
-          r * 1.7,
+          put(leafy(l, 13), x, y, a),
+          '#bfe0c4',
+          '#3f7f7c',
+          (c) => line(c, `M${x} ${y}L${x + Math.sin(a) * l} ${y - Math.cos(a) * l}`, 'rgba(255,255,230,.45)', 3),
+          x,
+          y - 30,
+          70,
         );
       paint(
         c,
-        part('M-56 10C-50-16-22-32 6-34C30-36 48-32 56-24C52 2 26 26-8 32C-32 36-50 28-56 10Z', '#cfe08a', '#6f8f3c', (c) =>
-          line(c, 'M-46 12C-34-10-6-24 44-22', 'rgba(255,255,220,.5)', 4),
-        ),
-        bean(-32, 9, 13),
-        bean(-7, 0, 14.5),
-        bean(20, -11, 13),
-        bean(-24, 45, 12),
-        bean(8, 44, 13),
-        bean(37, 30, 12),
-      );
-    },
-    // The heart of the plant with its leaves cut away
-    heart: (c) => {
-      paint(
-        c,
-        [-1.35, 1.35, -0.8, 0.8, -0.28, 0.28].map((a) =>
-          part(put(leafy(46, 10), Math.sin(a) * 22, 8 - Math.cos(a) * 18, a), '#bfe0c4', '#3f7f7c', null, 0, -20, 60),
-        ),
-        part('M0-18C27-18 41-2 40 18C39 40 20 54 0 54C-20 54-39 40-40 18C-41-2-27-18 0-18Z', '#fffbe4', '#cdbb80', (c) => {
-          // where the other leaves were cut away
-          for (let j = 0; j < 5; j++)
-            for (let i = -2; i < 3; i++) {
-              const x = i * 19 + (j % 2 ? 9.5 : 0),
-                y = -10 + j * 15;
-              dot(c, x, y + 1.5, 8.5, 'rgba(110,120,60,.55)', 6.5);
-              dot(c, x, y, 7.5, '#dfeab8', 5.2);
-            }
+        lf(-18, 14, -0.9, 52),
+        lf(18, 14, 0.9, 52),
+        lf(-12, 6, -0.45, 64),
+        lf(12, 6, 0.45, 64),
+        part('M-23-20H23V-12C35-8 40 1 40 13V42Q40 56 26 56H-26Q-40 56-40 42V13C-40 1-35-8-23-12Z', '#fffdf0', '#d9cfae', (c) => {
+          fill(c, P('M-40 6Q-20 0 0 5T40 5V60H-40Z'), '#ffc94e', '#b55c16', -14, 12, 62);
+          line(c, 'M-40 6Q-20 0 0 5T40 5', '#ffe49a', 3.5);
+          for (const [x, y, r] of [
+            [14, 24, 3],
+            [22, 36, 2.2],
+            [6, 40, 2.4],
+          ])
+            dot(c, x, y, r, 'rgba(255,240,180,.75)');
         }),
+        part(put(tile(56, 15, 5), 0, -25), '#e6bb84', '#93592f', (c) =>
+          line(c, 'M-14-33V-18M4-33V-18M18-33V-18', 'rgba(90,50,24,.35)', 2.5),
+        ),
       );
-      shine(c, -27, 6, 3, 9, 0.4);
+      shine(c, -29, 22, 3.4, 12, 0);
     },
     // A spray of red trumpets
     blossom: (c) => {
@@ -304,8 +260,8 @@ const { FOOD_ART, DISH_ART } = (() => {
         bell(0, -18, 0),
       );
     },
-    // Peas in their pod
-    pea: (c) => {
+    // Green beans in their pod
+    bean: (c) => {
       const pea = (x, y, r) =>
         part(
           oval(r, r, x, y),
@@ -356,43 +312,6 @@ const { FOOD_ART, DISH_ART } = (() => {
         cord('M46-42L54-50M50-22L58-30', 4, '#8a6a3a'),
       );
       shine(c, -4, -42, 2, 9, 1.2);
-    },
-    // Pale tender shoots, tied together
-    shoot: (c) => {
-      const s = (x, a, h) =>
-        part(
-          put(
-            `M-8 54C-9 20-8-10-7-20L-9-${h}Q-1-${h - 8} 0-${h - 14}Q4-${h - 4} 10-${h + 2}L7-18C8-8 9 20 8 54Q0 58-8 54Z`,
-            x,
-            0,
-            a,
-          ),
-          '#fbfbe0',
-          '#c9d68c',
-          (c) => {
-            c.save();
-            c.translate(x, 0);
-            c.rotate(a);
-            const g = c.createLinearGradient(0, -8, 0, -46);
-            g.addColorStop(0, 'rgba(110,165,70,0)');
-            g.addColorStop(1, 'rgba(84,145,58,.95)');
-            c.fillStyle = g;
-            c.fillRect(-14, -66, 28, 60);
-            line(c, 'M-2 50Q-3 0-2-30', 'rgba(120,140,70,.45)', 2.5);
-            c.restore();
-          },
-          x,
-          20,
-          90,
-        );
-      paint(
-        c,
-        s(-24, -0.16, 52),
-        s(24, 0.16, 50),
-        s(-9, -0.05, 56),
-        s(9, 0.06, 54),
-        part('M-34 12Q0 24 34 12L33 24Q0 36-33 24Z', '#e8b878', '#a8662f'),
-      );
     },
     // The red fruit, split open
     pear: (c) => {
@@ -459,59 +378,6 @@ const { FOOD_ART, DISH_ART } = (() => {
         ),
       );
       shine(c, -40, 6, 4, 11, 0.2);
-    },
-    // Round nuts, one cracked open
-    nut: (c) => {
-      const n = (x, y, r) =>
-        part(
-          oval(r, r * 0.96, x, y),
-          '#d9a066',
-          '#6b3a1c',
-          (c) => {
-            line(c, `M${x - r} ${y + r * 0.3}Q${x} ${y + r * 0.9} ${x + r} ${y + r * 0.3}`, 'rgba(60,28,10,.4)', 3);
-            shine(c, x - r * 0.4, y - r * 0.4, 3, 7, 0.6);
-          },
-          x - 6,
-          y - 8,
-          r * 1.8,
-        );
-      paint(
-        c,
-        n(-22, -26, 20),
-        n(18, -30, 18),
-        n(36, 0, 20),
-        part(oval(30, 28, -14, 22), '#c98a50', '#5f3218'),
-        part(oval(22, 20, -12, 21), '#fff6da', '#e3c284', (c) => line(c, 'M-12 4C-20 14-4 26-12 38', 'rgba(150,100,48,.6)', 3)),
-      );
-      shine(c, -22, 14, 3, 7, 0.6);
-    },
-    // Two fresh fronds
-    fern: (c) => {
-      const f = (x, y, a, s) =>
-        [
-          cord(put('M0 56Q4 10 0-44', x, y, a, s), 4, '#5f8f3c'),
-          each(6, (i) =>
-            [-1, 1].map((k) =>
-              part(
-                put(
-                  leafy(30 - i * 3.4, 7.5 - i * 0.6),
-                  x + Math.sin(a) * (i * 14 - 30) * s,
-                  y - Math.cos(a) * (i * 14 - 30) * s,
-                  a + k * (1.25 - i * 0.07),
-                  s,
-                ),
-                '#b4e07a',
-                '#3f8a44',
-                null,
-                x,
-                y - 20,
-                70,
-              ),
-            ),
-          ),
-          part(put(leafy(18, 5), x + Math.sin(a) * 42 * s, y - Math.cos(a) * 42 * s, a, s), '#b4e07a', '#3f8a44'),
-        ].flat(2);
-      paint(c, f(-17, 0, -0.3, 0.92), f(14, 2, 0.24, 1));
     },
     // Lengths of cane, freshly cut
     cane: (c) => {
@@ -629,36 +495,36 @@ const { FOOD_ART, DISH_ART } = (() => {
       );
       shine(c, -44, -8, 2.6, 6, 0.8);
     },
-    // Ripe cherries on the twig
+    // Out of the cherry, and roasted
     coffee: (c) => {
-      const lf = (x, y, a, l = 54) =>
+      const bean = (x, y, a, s = 1) =>
         part(
-          put(leafy(l, 17), x, y, a),
+          put(oval(18, 25), x, y, a, s),
+          '#c98a56',
+          '#4a2412',
+          (c) => {
+            c.save();
+            c.translate(x, y);
+            c.rotate(a);
+            line(c, `M2 ${-25 * s}C${-9 * s} ${-8 * s} ${9 * s} ${8 * s}-2 ${25 * s}`, '#2c1409', 5);
+            c.restore();
+            shine(c, x - 9 * s, y - 9 * s, 2.4, 6, a);
+          },
+          x - 6,
+          y - 9,
+          36,
+        );
+      const lf = (a) =>
+        part(
+          put(leafy(56, 17), 0, -14, a),
           '#9ad070',
           '#2f7440',
-          (c) => line(c, `M${x} ${y}L${x + Math.sin(a) * l} ${y - Math.cos(a) * l}`, '#d6efa8', 2.5),
-          x,
-          y - 20,
+          (c) => line(c, `M0-14L${Math.sin(a) * 56} ${-14 - Math.cos(a) * 56}`, '#d6efa8', 2.5),
+          0,
+          -34,
           70,
         );
-      paint(
-        c,
-        lf(-4, -14, -1.1),
-        lf(4, -14, 1.1),
-        cord('M0-56V2', 5, '#8a6236'),
-        berry(-21, 6, 15),
-        berry(22, 5, 15, '#ffa552', '#c4462a'),
-        berry(0, -4, 14.5, '#ff7a5a', '#b02a2a'),
-        berry(-12, 32, 16, '#ff6a58', '#9a1c2c'),
-        berry(17, 32, 16),
-      );
-      for (const [x, y] of [
-        [-21, 17],
-        [22, 16],
-        [-12, 44],
-        [17, 44],
-      ])
-        dot(c, x, y, 2.5, '#5a1a16');
+      paint(c, lf(-0.85), lf(0.85), bean(1, -18, 0.15), bean(-28, 16, -0.6), bean(29, 15, 0.55), bean(1, 32, 1.35));
     },
     breadfruit: (c) => {
       paint(
@@ -691,36 +557,42 @@ const { FOOD_ART, DISH_ART } = (() => {
       );
       shine(c, -34, -16, 4, 9, 0.5);
     },
-    // One whole, one opened on its white beans
+    // An opened pod, with its beans dried in front
     cocoa: (c) => {
       const b = 'M0-54C22-40 30-14 28 8C26 32 14 48 0 54C-14 48-26 32-28 8C-30-14-22-40 0-54Z';
+      const bean = (x, y, a) =>
+        part(
+          put(oval(12, 17.5), x, y, a),
+          '#c8794a',
+          '#5e2612',
+          (c) => {
+            c.save();
+            c.translate(x, y);
+            c.rotate(a);
+            line(c, 'M-4.500-15Q-8 0-4.500 15M4.500-15Q8 0 4.500 15', 'rgba(50,18,8,.45)', 2.2);
+            c.restore();
+            shine(c, x - 5, y - 6, 2, 4.5, a);
+          },
+          x - 4,
+          y - 6,
+          26,
+        );
       paint(
         c,
-        part(put(b, -20, -4, -0.42, 0.96), '#ffb04c', '#b0431c', (c) => {
-          c.save();
-          c.translate(-20, -4);
-          c.rotate(-0.42);
-          line(c, 'M-12-36Q-20 4-10 42M0-46V46M12-36Q20 4 10 42', 'rgba(120,40,12,.55)', 3);
-          c.restore();
-          shine(c, -44, -14, 3, 10, -0.3);
-        }),
-        part(put(b, 21, 8, 0.4, 0.92), '#d98a3a', '#8a3a18'),
-        part(put(b, 21, 8, 0.4, 0.7), '#fff3dc', '#dcb884'),
+        part(put(b, -8, -7, 0.75, 1.02), '#ffa548', '#a83f1a'),
+        part(put(b, -8, -7, 0.75, 0.76), '#fff3dc', '#dcb884'),
         each(5, (i) =>
           [-1, 1].map((k) => {
-            const t = i * 12.5 - 25,
-              q = k * (i % 4 ? 6.5 : 4);
-            return part(
-              put(oval(5.6, 7), 21 + q * 0.92 - t * 0.39, 8 + t * 0.92 + q * 0.39, 0.4),
-              '#fffdf4',
-              '#d3b59a',
-              null,
-              21 + q,
-              6 + t,
-              16,
-            );
+            const t = i * 13.5 - 27,
+              q = k * (i % 4 ? 7.5 : 4.5),
+              x = -8 + q * 0.73 - t * 0.68,
+              y = -7 + t * 0.73 + q * 0.68;
+            return part(put(oval(6.2, 7.6), x, y, 0.75), '#fffdf4', '#d3b59a', null, x, y - 2, 16);
           }),
         ).flat(),
+        bean(43, 14, 0.5),
+        bean(6, 42, 1.2),
+        bean(29, 38, -0.35),
       );
     },
     // A tied bundle of black pods and their flower
@@ -783,14 +655,14 @@ const { FOOD_ART, DISH_ART } = (() => {
       paint(c, k(-23, -18, -0.28), k(26, -14, 0.34), k(0, 20, 0.05));
     },
     // A paper cone of beans
-    lupini: (c) => {
+    beans: (c) => {
       const b = (x, y) =>
         part(
           oval(11.5, 10.5, x, y),
-          '#fff0a0',
-          '#dba53a',
+          '#dcf29a',
+          '#6fae3c',
           (c) => {
-            dot(c, x + 1, y + 1, 3, 'rgba(160,104,28,.45)');
+            dot(c, x + 1, y + 1, 3, 'rgba(60,110,30,.4)');
             shine(c, x - 5, y - 4, 1.8, 3.6, 0.6);
           },
           x - 3,
@@ -1047,41 +919,6 @@ const { FOOD_ART, DISH_ART } = (() => {
           line(c, 'M-43-8Q0 6 43-8', 'rgba(120,96,66,.25)', 5);
         }),
         part(put(leafy(18, 7), 2, -44, -0.7), '#b9e07a', '#3f8a44'),
-      );
-    },
-    // The green bottle from the highest shelf
-    cordial: (c) => {
-      paint(
-        c,
-        part(put(tile(15, 14, 3), -12, -52), '#e8b878', '#96602c'),
-        part(
-          'M-20-44H-4V-28C-4-18 14-16 14 0V46Q14 55 5 55H-29Q-38 55-38 46V0C-38-16-20-18-20-28Z',
-          '#b4e08a',
-          '#2f7a44',
-          (c) => {
-            line(c, 'M-22-44H-2', 'rgba(255,255,255,.35)', 5);
-            shine(c, -30, 6, 2.6, 13, 0);
-          },
-          -20,
-          -20,
-          90,
-        ),
-        part(put(tile(38, 28, 4), -12, 24), '#fffaf0', '#e0cda4', (c) => {
-          line(c, 'M-12 34V15M-12 28L-20 22M-12 28L-4 22M-12 22L-18 16M-12 22L-6 16', '#4f8a3c', 3);
-        }),
-        part(
-          'M20 12H54L48 50Q37 56 26 50Z',
-          '#e9f8c0',
-          '#8fc85a',
-          (c) => {
-            c.fillStyle = 'rgba(255,255,255,.6)';
-            c.fillRect(16, 8, 44, 13);
-            shine(c, 28, 34, 2, 8, -0.1);
-          },
-          32,
-          20,
-          50,
-        ),
       );
     },
     // Dark sponge under a lot of sauce

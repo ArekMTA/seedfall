@@ -86,7 +86,9 @@ A slow first-person game about bringing a dead desert planet back to life with s
 
 ## Food
 - The story: years in space on printed rations. The ship's printer can make real food from what you grow.
-- `foods.js`: `FOODS` (which plants drop them) and `DISHES` (what they need, and the memory each brings back). `pictures.js` draws every one of them flat, in the style of the seed icons (`FOOD_ART`, `DISH_ART`). `galley.js` has the small shapes for ripe food lying under plants (`FOOD_SHAPES`, `Windfall`). To add a food, add an entry, a picture and a shape; for a dish, an entry and a picture.
+- `foods.js`: `FOODS` (which plants give them) and `DISHES` (what they need, and the memory each brings back). Only plants people really eat from have an entry, and it is the part they eat: seeds, leaves, sap, flowers, pods, roots or fruit.
+- `pictures.js` draws every one of them flat, in the style of the seed icons (`FOOD_ART`, `DISH_ART`). `galley.js` has a small shape for the few that fall by themselves (`FOOD_SHAPES`); `Windfall` lays those under ripe plants.
+- When a food or dish goes or changes its name, say in `SWAPS` what it counts as now, so older pantries keep their worth.
 - `World.gather` gives seeds and food together. With the seed pouch full it still gives food, and the marker shows the food instead of the seed. `World.food` is the pantry (up to `PANTRY` of each), `World.made` the dishes made so far.
 
 ## Other places

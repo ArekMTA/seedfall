@@ -558,6 +558,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
         FOODS.every((f) => Object.keys(f.from).every((id) => kindOf(id) >= 0) && DISHES.some((d) => d.need[f.id])),
         'every food is used',
       );
+      assert(SPECIES.filter((s) => !foodOf(s)).length > 12, 'only the plants people eat from give food');
       assert(DISHES.every((d) => Object.entries(d.need).every(([id, n]) => n <= PANTRY && FOODS.some((f) => f.id === id))));
       const ripen = () => {
         q.place(bush, i);
@@ -584,6 +585,15 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       old.cg = { wood: 5 };
       old.cp = ['fire'];
       assert(World.load(old).food.every((n) => n === 0));
+      // A pantry from before the list was cut down
+      const past = World.load({
+        ...old,
+        fd: { heart: 3, pea: 30, bean: 20, nut: 2, fern: 1, salt: 4, gone: 5 },
+        ds: { lupini: 7, cordial: 8, bread: 9 },
+      });
+      const has = (id) => past.food[FOODS.findIndex((f) => f.id === id)];
+      assert.deepEqual([has('syrup'), has('bean'), has('peanut'), has('salt')], [3, PANTRY, 2, 5]);
+      assert.deepEqual(past.made, { beans: 7, bread: 9 });
     }
     // Paths fade once nobody walks them
     p.tread.fill(9);

@@ -2013,8 +2013,14 @@ class World {
     SPECIES.forEach((s, k) => up.has(s.id) && (w.awake[k] = 1));
     if (!d.a) w.rouse(w.kinds.length);
     w.woke.length = 0;
-    w.food = FOODS.map((f) => clamp(d.fd?.[f.id] | 0, 0, PANTRY));
-    for (const { id } of DISHES) if (d.ds?.[id] >= 0) w.made[id] = d.ds[id];
+    for (const [id, n] of Object.entries(d.fd || {})) {
+      const f = FOODS.findIndex((f) => f.id === (SWAPS[id] || id));
+      if (f >= 0) w.food[f] = clamp(w.food[f] + (n | 0), 0, PANTRY);
+    }
+    for (const [id, week] of Object.entries(d.ds || {})) {
+      const now = SWAPS[id] || id;
+      if (week >= 0 && DISHES.some((d) => d.id === now)) w.made[now] = week;
+    }
     return w;
   }
 }
