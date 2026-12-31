@@ -1,7 +1,14 @@
 /* The ecosystem model. No drawing or DOM in here, so it can run headless (see test.js).
    One tick is one week. A year is 48 weeks. */
 if (typeof module !== 'undefined')
-  Object.assign(globalThis, require('./species.js'), require('./terrain.js'), require('./records.js'), require('./weather.js'));
+  Object.assign(
+    globalThis,
+    require('./species.js'),
+    require('./projects.js'),
+    require('./terrain.js'),
+    require('./records.js'),
+    require('./weather.js'),
+  );
 
 const W = 96,
   H = 64,
@@ -231,6 +238,9 @@ class World {
     this.dorm = [0, 1, 2].map(() => new Uint8Array(N));
     this.left = [0, 1, 2].map(() => new Uint8Array(N));
     this.seeds = SPECIES.map((s) => s.seed.start); // in your vault
+    this.goods = Object.fromEntries(Object.keys(STUFF).map((k) => [k, 0])); // what you have for the camp
+    this.camp = []; // the PROJECTS you have built, by id
+    this.kept = new Uint8Array(N); // ground the camp keeps free of plants
     this.aloft = []; // plants that have just let seeds go on the wind, for the picture: [place, tile]
     this.sown = new Set(); // plants you put in yourself, by place * N + tile
     this.lost = []; // plants that just came out of the ground with the earth
@@ -1526,11 +1536,39 @@ class World {
   gather(l, i) {
     const k = this.sp[l][i] - 1;
     if (k < 0 || this.ripe[l][i] < 1) return 0;
-    const n = Math.min(SPECIES[k].seed.most - this.seeds[k], SPECIES[k].seed.crop + ((this.dice() * 3) | 0) - 1);
+    const more = this.camp.includes('rack') ? 0 : 1, // a drying rack saves one more
+      n = Math.min(SPECIES[k].seed.most - this.seeds[k], SPECIES[k].seed.crop + ((this.dice() * 3) | 0) - more);
     if (n <= 0) return 0; // the drawer is full
     this.ripe[l][i] = 0;
     this.seeds[k] += n;
+    this.stockUp(k);
     return n;
+  }
+  // What a grown plant gives for the camp
+  stockUp(k) {
+    const [what, n] = YIELD[SPECIES[k].id] || [];
+    if (what) this.goods[what] += n;
+  }
+  canMake(p) {
+    return !this.camp.includes(p.id) && Object.entries(p.cost).every(([k, n]) => this.goods[k] >= n);
+  }
+  // Builds one of the PROJECTS, if you have what it takes. Plants in its place come out, and give what grown plants give.
+  make(p) {
+    if (!this.canMake(p)) return false;
+    for (const k in p.cost) this.goods[k] -= p.cost[k];
+    this.camp.push(p.id);
+    for (const i of this.keep(p)) this.clear(i);
+    return true;
+  }
+  keep(p) {
+    const x = p.at[0] / 2 + W / 2, // a tile is 2 m
+      y = p.at[1] / 2 + H / 2,
+      list = [];
+    nearby(x, y, Math.ceil(p.r / 2) + 1, (i, a, b) => {
+      if (Math.hypot(a + 0.5 - x, b + 0.5 - y) * 2 < p.r + 0.6) list.push(i);
+    });
+    for (const i of list) this.kept[i] = 1;
+    return list;
   }
   // The size a plant is heading for, from how it has been doing
   cap(l, i) {
@@ -1588,7 +1626,7 @@ class World {
   // Which place in the tile a plant could take, or -1. Free ones first. In a full tile, later-stage plants may take over from earlier ones:
   // that is succession. Wild seedlings don't come up beside their own kind in the same tile, so mixtures form by themselves.
   placeIn(k, i, wild) {
-    if (this.wall[i] || this.cliff[i] > 0.5) return -1;
+    if (this.wall[i] || this.kept[i] || this.cliff[i] > 0.5) return -1;
     const list = placesFor(k);
     let to = -1,
       free = -1;
@@ -1680,7 +1718,10 @@ class World {
         else {
           // Any grown plant, wild or sown, leaves you its ripe seeds, or a single one between crops
           const k = this.sp[l][i] - 1;
-          if (this.mature(l, i) && !this.gather(l, i) && this.seeds[k] < SPECIES[k].seed.most) this.seeds[k]++;
+          if (this.mature(l, i) && !this.gather(l, i)) {
+            if (this.seeds[k] < SPECIES[k].seed.most) this.seeds[k]++;
+            this.stockUp(k);
+          }
           this.shed(l, i);
         }
         this.kill(l, i);
@@ -1811,6 +1852,8 @@ class World {
       bl: [this.births, this.deaths],
       wx: [this.spell, Math.round(this.calm), this.lastSpell, 1], // the 1: calm is in seconds
       sd: this.seeds,
+      cg: this.goods,
+      cp: this.camp,
       rp: this.ripe.map((a) => pack(a, 180)),
       dm: [0, 1, 2].map((l) => [bytes(this.dorm[l]), bytes(this.left[l])]),
       f: World.F.map(([k, m]) => pack(this[k], m)),
@@ -1914,6 +1957,9 @@ class World {
     SPECIES.forEach((s, k) => up.has(s.id) && (w.awake[k] = 1));
     if (!d.a) w.rouse(SPECIES.length);
     w.woke.length = 0;
+    for (const k in w.goods) w.goods[k] = Math.max(0, d.cg?.[k] | 0);
+    w.camp = PROJECTS.map((p) => p.id).filter((id) => d.cp?.includes(id));
+    for (const p of PROJECTS) if (w.camp.includes(p.id)) w.keep(p);
     return w;
   }
 }

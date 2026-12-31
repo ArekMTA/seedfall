@@ -1,5 +1,6 @@
 /* Shared ground rules for everything that is drawn: scale, noise, light, air, and one lit material that all things use,
    so that every leaf, stone and wall sits in the same light. */
+const TAU = Math.PI * 2;
 const T = 2; // one simulation tile is 2 m across
 const toX = (tx) => (tx - W / 2) * T,
   toZ = (ty) => (ty - H / 2) * T,

@@ -60,12 +60,17 @@
 </div>
 
 <div id="notes" class="sheet" hidden role="dialog" aria-label="Field notes">
-  <div class="page"><h1>Field notes</h1><button class="turn" data-do="graphs">See the graphs</button><p id="story"></p><h3>The work</h3><ol id="goals"></ol><h3>What has taken hold</h3><div id="found" class="shelf"></div><h3>Dug from the ground</h3><div id="finds" class="shelf"></div></div>
+  <div class="page"><h1>Field notes</h1><button class="turn" data-do="graphs">See the graphs</button><button class="turn" data-do="camp">Camp</button><p id="story"></p><figure id="lapse" hidden></figure><h3>The work</h3><ol id="goals"></ol><h3>What has taken hold</h3><div id="found" class="shelf"></div><h3>Dug from the ground</h3><div id="finds" class="shelf"></div></div>
   <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 
 <div id="graphs" class="sheet" hidden role="dialog" aria-label="Graphs">
   <div class="page"><h1>Graphs</h1><button class="turn" data-do="notes">Field notes</button><div id="plots"></div></div>
+  <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+
+<div id="camp" class="sheet" hidden role="dialog" aria-label="Camp">
+  <div class="page"><h1>Camp</h1><p id="campword">Gathering from a grown plant, or removing it, also gives you something to build with.</p><div id="goods" class="facts"></div><h3>What you could build</h3><ul id="plans"></ul><h3>Where it comes from</h3><ul id="sources"></ul></div>
   <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 
@@ -95,6 +100,7 @@
 <script src="three.min.js"></script>
 <script src="species.js"></script>
 <script src="describe.js"></script>
+<script src="projects.js"></script>
 <script src="config.js"></script>
 <script src="terrain.js"></script>
 <script src="weather.js"></script>
@@ -107,11 +113,13 @@
 <script src="flora.js"></script>
 <script src="land.js"></script>
 <script src="home.js"></script>
+<script src="camp.js"></script>
 <script src="moss.js"></script>
 <script src="life.js"></script>
 <script src="finds.js"></script>
 <script src="effects.js"></script>
 <script src="studio.js"></script>
+<script src="album.js"></script>
 <script src="sowing.js"></script>
 <script src="seeds.js"></script>
 <script src="minimap.js"></script>

@@ -4,6 +4,8 @@
 const Store = {
   LAST: KEY + '-last', // the planet before this one
   BROKEN: KEY + '-unread', // a save this version could not open
+  ALBUM: KEY + '-album', // its pictures, one a year
+  ALBUM_LAST: KEY + '-last-album',
   read(key) {
     try {
       return JSON.parse(localStorage.getItem(key));
@@ -17,6 +19,13 @@ const Store = {
       return true;
     } catch {
       return false;
+    }
+  },
+  drop(key) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      /* no storage at all */
     }
   },
   // The planet in a save, or null

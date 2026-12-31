@@ -1,0 +1,116 @@
+/* What plants are good for at the camp. No drawing in here, so the simulation can use it (see camp.js for the shapes). */
+const STUFF = { wood: 'wood', fibre: 'fibre', reed: 'reeds', flower: 'flowers', frond: 'palm fronds', fruit: 'fruit' };
+// What a grown plant gives when you gather from it or take it out, and how much
+const YIELD = {
+  wheat: ['fibre', 1],
+  galleta: ['fibre', 1],
+  deergrass: ['fibre', 1],
+  agave: ['fibre', 2],
+  saltbush: ['wood', 1],
+  ocotillo: ['wood', 1],
+  willow: ['wood', 2],
+  paloverde: ['wood', 2],
+  mesquite: ['wood', 2],
+  cottonwood: ['wood', 3],
+  kapok: ['fibre', 3],
+  lupine: ['flower', 1],
+  brittle: ['flower', 1],
+  fern: ['flower', 1],
+  cattail: ['reed', 1],
+  fanpalm: ['frond', 3],
+  saguaro: ['fruit', 2],
+  fig: ['fruit', 3],
+};
+// at: where it stands, in metres from the lander (x east, z south). r: how much ground it keeps free of plants.
+// solid: circles you can't walk through [x, z, radius], from its middle.
+const PROJECTS = [
+  {
+    id: 'fire',
+    name: 'Fire ring',
+    note: 'Log seats round a small fire that is lit at dusk.',
+    cost: { wood: 8 },
+    at: [4.4, 5.2],
+    r: 2,
+    solid: [[0, 0, 0.7]],
+  },
+  {
+    id: 'mats',
+    name: 'Mats and cushions',
+    note: 'Woven from grass, for sitting out in the evening.',
+    cost: { fibre: 12 },
+    at: [6, -0.6],
+    r: 1.6,
+    solid: [],
+  },
+  {
+    id: 'barrel',
+    name: 'Rain barrel',
+    note: 'Water for longer trips: your watering can lasts twice as long.',
+    cost: { wood: 12, fibre: 6 },
+    at: [-3.2, -0.9],
+    r: 1,
+    solid: [[0, 0, 0.6]],
+  },
+  {
+    id: 'tubs',
+    name: 'Flower tubs',
+    note: 'Flowers on both sides of the steps, to come home to.',
+    cost: { flower: 10, wood: 4 },
+    at: [0, 3.3],
+    r: 1.4,
+    solid: [
+      [-1.5, 0, 0.5],
+      [1.5, 0, 0.5],
+    ],
+  },
+  {
+    id: 'lamps',
+    name: 'Lantern path',
+    note: 'Lanterns that show the way in after dark.',
+    cost: { wood: 10, fibre: 8 },
+    at: [0, 9],
+    r: 1.6,
+    solid: [],
+  },
+  {
+    id: 'rack',
+    name: 'Drying rack',
+    note: 'Seeds keep better when they are dried: every plant you gather from gives one more.',
+    cost: { reed: 10, wood: 10 },
+    at: [-5.2, 2.2],
+    r: 1.5,
+    solid: [
+      [-0.8, 0, 0.35],
+      [0, 0, 0.35],
+      [0.8, 0, 0.35],
+    ],
+  },
+  {
+    id: 'pergola',
+    name: 'Palm pergola',
+    note: 'A palm roof on four posts: deep shade behind the ship.',
+    cost: { frond: 12, wood: 16 },
+    at: [0.4, -6],
+    r: 2.6,
+    solid: [
+      [-1.8, -1.4, 0.25],
+      [1.8, -1.4, 0.25],
+      [-1.8, 1.4, 0.25],
+      [1.8, 1.4, 0.25],
+    ],
+  },
+  {
+    id: 'table',
+    name: 'Long table',
+    note: 'Set with fruit you grew on a planet that had none.',
+    cost: { fruit: 10, wood: 14 },
+    at: [-4.6, 6.2],
+    r: 1.9,
+    solid: [
+      [-0.8, 0, 0.55],
+      [0, 0, 0.55],
+      [0.8, 0, 0.55],
+    ],
+  },
+];
+if (typeof module !== 'undefined') module.exports = { STUFF, YIELD, PROJECTS };

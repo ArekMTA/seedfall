@@ -314,6 +314,8 @@ function spreading(s) {
   if (keep) out.push(`They can sleep in the soil for ${Math.round(keep / 48)} years, until conditions suit them.`);
   if (guard) out.push(`Holds back most other seedlings within ${guard[1] * T_} m.`);
   if (bold) out.push('Its seedlings also come up beside plants that hold others back.');
+  const [what] = YIELD[s.id] || [];
+  if (what) out.push(`Grown ones give ${STUFF[what]} for the camp.`);
   return out.join(' ');
 }
 const T_ = 2; // metres to a tile

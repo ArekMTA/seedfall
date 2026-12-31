@@ -546,6 +546,36 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     assert(wild(0.9, 1, 'gather') > 0 && wild(0.9, 1, 'clear') > 0, 'wild plants give their crop');
     assert.equal(wild(0.9, 0.2, 'clear'), 1);
     assert.equal(wild(0.2, 0, 'clear'), 0);
+    // The camp: grown plants give what it is built from, what is built keeps its ground clear, and all of it is saved
+    {
+      const q = new World(4),
+        fire = PROJECTS[0],
+        [f] = q.keep(fire);
+      q.kept.fill(0);
+      assert(
+        PROJECTS.every((p) => Object.keys(p.cost).every((k) => k in STUFF)) && Object.keys(YIELD).every((id) => kindOf(id) >= 0),
+      );
+      assert(!q.make(fire), 'nothing comes from nothing');
+      const bush = kindOf('saltbush');
+      for (let n = 0; n < 8; n++) {
+        q.place(bush, f);
+        q.size[q.put][f] = 0.9;
+        q.ripe[q.put][f] = 1;
+        n % 2 ? q.gather(q.put, f) : q.clear(f);
+        q.clear(f);
+      }
+      assert(q.goods.wood >= 8);
+      const had = q.goods.wood;
+      q.place(bush, f);
+      assert(q.make(fire) && q.goods.wood === had - 8 && !q.make(fire));
+      assert(!q.room(bush, f) && !q.sp.some((a) => a[f]), 'no plants in the fire');
+      const again = World.load(JSON.parse(JSON.stringify(q.save())));
+      assert(again.camp.includes('fire') && again.kept[f] && again.goods.wood === q.goods.wood);
+      const old = q.save();
+      delete old.cp;
+      delete old.cg;
+      assert(World.load(old).camp.length === 0);
+    }
     // Paths fade once nobody walks them
     p.tread.fill(9);
     for (let n = 0; n < 40; n++) p.tick();

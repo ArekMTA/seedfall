@@ -93,59 +93,25 @@ class Studio {
     const k = this.taken,
       P = Studio.SIZE,
       { gl } = this;
-    if (this.done || this.fence) return;
-    if (!this.post) {
-      this.post = new Post(gl);
-      this.post.size(P, P, 4);
-      this.post.rayOn = false;
-      this.target = new THREE.WebGLRenderTarget(P, P, { depthBuffer: false });
-    }
+    if (this.done || this.snap?.fence) return;
+    this.snap ||= new Snap(gl, P, P);
     this.show(true, k);
     const reach = Math.max(k < SPECIES.length ? 1.6 : 0.5, this.frame(k, this.camera, 0.62) * 1.3);
     this.shadowBox(reach);
     this.light(16.4, Math.max(1.6, reach));
     gl.shadowMap.needsUpdate = true;
     U.uScan.value = 0;
-    this.post.render(this.scene, this.camera, U.uSunDir.value, 0, this.target);
-    // Ask for the picture now and collect it a few frames later, so the graphics card never has to stop and wait
-    const c = gl.getContext();
-    this.buffer ||= c.createBuffer();
-    gl.setRenderTarget(this.target);
-    c.bindBuffer(c.PIXEL_PACK_BUFFER, this.buffer);
-    c.bufferData(c.PIXEL_PACK_BUFFER, P * P * 4, c.STREAM_READ);
-    c.readPixels(0, 0, P, P, c.RGBA, c.UNSIGNED_BYTE, 0);
-    c.bindBuffer(c.PIXEL_PACK_BUFFER, null);
-    gl.setRenderTarget(null);
-    this.fence = c.fenceSync(c.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    c.flush();
+    this.snap.take(this.scene, this.camera);
   }
   // Collects the portrait that was asked for, if it is ready. Returns false while there is still one to wait for.
   collect() {
-    if (!this.fence) return true;
-    const c = this.gl.getContext(),
-      state = c.clientWaitSync(this.fence, 0, 0);
-    if (state === c.TIMEOUT_EXPIRED) return false;
-    c.deleteSync(this.fence);
-    this.fence = null;
-    const k = this.taken,
-      P = Studio.SIZE,
-      px = new Uint8Array(P * P * 4),
-      ctx = this.photos[k].getContext('2d'),
-      im = ctx.createImageData(P, P);
-    c.bindBuffer(c.PIXEL_PACK_BUFFER, this.buffer);
-    c.getBufferSubData(c.PIXEL_PACK_BUFFER, 0, px);
-    c.bindBuffer(c.PIXEL_PACK_BUFFER, null);
-    for (let y = 0; y < P; y++) im.data.set(px.subarray((P - 1 - y) * P * 4, (P - y) * P * 4), y * P * 4);
-    ctx.putImageData(im, 0, 0);
+    if (!this.snap?.fence) return true;
+    const k = this.taken;
+    if (!this.snap.collect(this.photos[k])) return false;
     this.taken++;
     for (const d of this.copies[k]) d.getContext('2d').drawImage(this.photos[k], 0, 0);
     this.copies[k] = null;
-    if (this.done) {
-      c.deleteBuffer(this.buffer);
-      this.post.size(1, 1, 0);
-      this.target.dispose();
-      this.post = null;
-    }
+    if (this.done) this.snap = this.snap.dispose();
     return true;
   }
   // A copy of a portrait for the page. It fills itself in if the picture has not been taken yet.
@@ -154,5 +120,50 @@ class Studio {
     if (this.copies[k]) this.copies[k].push(c);
     else c.getContext('2d').drawImage(this.photos[k], 0, 0);
     return c;
+  }
+}
+/* Takes a picture without ever making the graphics card stop and wait: ask for it now, collect it some frames later. */
+class Snap {
+  constructor(gl, w, h) {
+    Object.assign(this, { gl, w, h, fence: null, post: new Post(gl), buffer: gl.getContext().createBuffer() });
+    this.post.size(w, h, 4);
+    this.post.rayOn = false;
+    this.target = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
+  }
+  take(scene, camera) {
+    const { gl, w, h } = this,
+      c = gl.getContext();
+    this.post.render(scene, camera, U.uSunDir.value, 0, this.target);
+    gl.setRenderTarget(this.target);
+    c.bindBuffer(c.PIXEL_PACK_BUFFER, this.buffer);
+    c.bufferData(c.PIXEL_PACK_BUFFER, w * h * 4, c.STREAM_READ);
+    c.readPixels(0, 0, w, h, c.RGBA, c.UNSIGNED_BYTE, 0);
+    c.bindBuffer(c.PIXEL_PACK_BUFFER, null);
+    gl.setRenderTarget(null);
+    this.fence = c.fenceSync(c.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    c.flush();
+  }
+  // Draws the picture onto a canvas of the same size. False while it isn't ready.
+  collect(canvas) {
+    const { w, h } = this,
+      c = this.gl.getContext();
+    if (c.clientWaitSync(this.fence, 0, 0) === c.TIMEOUT_EXPIRED) return false;
+    c.deleteSync(this.fence);
+    this.fence = null;
+    const px = new Uint8Array(w * h * 4),
+      ctx = canvas.getContext('2d'),
+      im = ctx.createImageData(w, h);
+    c.bindBuffer(c.PIXEL_PACK_BUFFER, this.buffer);
+    c.getBufferSubData(c.PIXEL_PACK_BUFFER, 0, px);
+    c.bindBuffer(c.PIXEL_PACK_BUFFER, null);
+    for (let y = 0; y < h; y++) im.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+    ctx.putImageData(im, 0, 0);
+    return true;
+  }
+  dispose() {
+    this.gl.getContext().deleteBuffer(this.buffer);
+    this.post.size(1, 1, 0);
+    this.target.dispose();
+    return null;
   }
 }

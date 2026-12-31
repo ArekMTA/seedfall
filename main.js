@@ -48,6 +48,7 @@
       plants = new Plants(out),
       stones = new Walls(out, ground),
       home = buildHome(out, ground),
+      camp = new Camp(out, ground, home),
       creepers = new Creepers(out),
       life = new Life(out),
       hand = new Hand(cam),
@@ -109,6 +110,7 @@
       ground.use(world);
       stones.build(world, ground);
       home.place();
+      camp.use(world);
       plants.settle(world);
       creepers.use(world, ground);
       dirty = true;
@@ -160,6 +162,45 @@
       studio.show(on, k);
     };
     const photo = (k) => studio.photo(k);
+    // A picture a year from the same place, in the same afternoon light
+    const album = new Album(studio, ground),
+      lapse = new Lapse($('#lapse'), () => still);
+    album.open(world, Store.read(Store.ALBUM));
+    function yearbook(now) {
+      if (album.collect()) {
+        if (!Store.write(Store.ALBUM, album.save())) Store.drop(Store.ALBUM_LAST);
+        if (album.pics.length === 4)
+          once(
+            'album',
+            'Your planet has an album',
+            'A picture every year from the same place. Watch them in your field notes',
+            7000,
+          );
+      }
+      if (screen !== 'play' || glide || !studio.done || tool === 'dig' || !album.due(world.week, now)) return;
+      const eye = album.camera.position,
+        hide = [ground.grass, hand.root, rings, marks, farMarks, beam].map((o) => [o, o.visible]),
+        was = [U.uScan.value, U.uAutumn.value, sky.life];
+      hide.forEach(([o]) => (o.visible = false));
+      plants.view = null;
+      plants.all(world, ground, eye, quality);
+      ground.rockWait = 0;
+      ground.sortRocks(0, eye);
+      U.uScan.value = U.uAutumn.value = 0;
+      ground.uni.uDisc.value = 0;
+      shadowBox(70);
+      sky.life = green();
+      sky.update(0, Post.v.set(0, ground.at(0, 0), 0).clone(), 15.6, green(), 0, 140);
+      gl.shadowMap.needsUpdate = true;
+      album.shoot(world.week, now);
+      [U.uScan.value, U.uAutumn.value, sky.life] = was;
+      hide.forEach(([o, v]) => (o.visible = v));
+      ground.rockWait = 0;
+      shadowBox(quality.reach);
+      gl.shadowMap.needsUpdate = true;
+      replant();
+      view.yaw = 99;
+    }
     // One portrait per frame, soon after landing
     function takePhoto() {
       const was = out.visible,
@@ -402,8 +443,9 @@
       };
       let t;
       if (got && (tool === 'gather' || tool === 'clear') && performance.now() - got.at < 2600) {
-        t = got.text;
-        chips.push(['ok', got.note]);
+        t = got.text || got.stuff;
+        if (got.text) chips.push(['ok', got.note]);
+        if (got.stuff) chips.push(['ok', `${got.stuff} for the camp`]);
       } else if (world.wall[i]) t = tool === 'plant' ? 'Stone wall. Nothing grows on it' : 'Stone wall';
       else if (tool === 'plant' && world.cliff[i] > 0.5) t = 'Bare rock. Nothing can root here';
       else if (tool === 'plant') {
@@ -629,8 +671,7 @@
       $('#trays').scrollTop = 0;
       if (narrow()) $('#shelf').scrollIntoView({ block: 'start' });
     }
-    const season = () => NAMES[Math.floor(((world.week % YEAR) / YEAR + 0.125) * 4) % 4],
-      year = (w) => ((w / YEAR) | 0) + 1;
+    const season = () => NAMES[Math.floor(((world.week % YEAR) / YEAR + 0.125) * 4) % 4];
     // The weather where you stand, and across the whole planet
     const whole = { week: -1, world: null, v: [0, 0, 0] };
     function climate() {
@@ -730,13 +771,64 @@
         },
         photo,
       }),
-      reading = () => screen === 'notes' || screen === 'graphs'; // time waits, and the land rests behind the page
+      reading = () => screen === 'notes' || screen === 'graphs' || screen === 'camp'; // time waits, and the land rests behind the page
     let refit = 0;
     addEventListener('resize', () => {
       clearTimeout(refit);
       if (screen === 'graphs') refit = setTimeout(() => screen === 'graphs' && graphs.draw(), 150);
     });
+    // What the camp could have, what each thing takes, and what you have for it
+    function plans() {
+      const { goods } = world,
+        cost = ([k, n]) => `<span class="${goods[k] >= n ? 'ok' : ''}">${Math.min(goods[k], n)} of ${n} ${STUFF[k]}</span>`,
+        from = (k) =>
+          listed(
+            Object.keys(YIELD)
+              .filter((id) => YIELD[id][0] === k)
+              .map((id) => SPECIES[kindOf(id)])
+              .sort((a, b) => a.stage - b.stage)
+              .map((s) => s.name.toLowerCase()),
+          );
+      $('#goods').innerHTML = Object.keys(STUFF)
+        .map((k) => `<div><b>${goods[k]}</b><span>${STUFF[k]}</span></div>`)
+        .join('');
+      $('#plans').previousElementSibling.dataset.count = `${world.camp.length} of ${PROJECTS.length}`;
+      $('#plans').innerHTML = PROJECTS.map((p, k) => {
+        const built = world.camp.includes(p.id);
+        return `<li class="${built ? 'built' : ''}"><h4>${p.name}</h4><p>${p.note}</p>${
+          built
+            ? '<em>Built</em>'
+            : `<div class="chips">${Object.entries(p.cost).map(cost).join('')}</div>` +
+              (world.canMake(p) ? `<button class="big" data-make="${k}">Build</button>` : '')
+        }</li>`;
+      }).join('');
+      $('#sources').innerHTML = Object.keys(STUFF)
+        .map((k) => `<li><b>${STUFF[k]}</b> ${from(k)}</li>`)
+        .join('');
+    }
+    // It rises out of the ground in front of you, if you are near enough to see
+    function make(p) {
+      if (!world.make(p)) return;
+      camp.use(world, p.id);
+      notes.seen.camp = 1;
+      stock();
+      replant();
+      dirty = true;
+      show('play');
+      const [x, z] = p.at,
+        d = Math.hypot(x - me.x, z - me.z);
+      if (d < 30) {
+        me.yaw = yaw + Math.atan2(Math.sin(Math.atan2(me.x - x, me.z - z) - yaw), Math.cos(Math.atan2(me.x - x, me.z - z) - yaw));
+        me.pitch = Math.atan2(ground.at(x, z) + 0.6 - me.y - EYE, d);
+        fx.dust(x, ground.at(x, z), z, 10, EARTH.sand, p.r * 0.7, 0.35);
+      }
+      sound.note('stone');
+      setTimeout(() => sound.note('found'), 500);
+      toast(p.name, d < 30 ? p.note : 'It stands by the lander now', 5000);
+      save();
+    }
     function journal() {
+      lapse.open(album.pics);
       const n = Object.keys(notes.found).length,
         y = year(world.week);
       $('#story').textContent = !n
@@ -857,8 +949,10 @@
     // Screens
     let wantLock = false;
     // Puts another planet under your feet
-    function land(w, d) {
+    function land(w, d, pics) {
       world = w;
+      album.open(world, pics);
+      Store.write(Store.ALBUM, album.save());
       goalSeen = world.goal;
       rainSeen = world.showers > 0;
       begun = false;
@@ -907,7 +1001,7 @@
         else if (from === 'play' && name !== 'rest') sound.note('open');
       }
       screen = name;
-      for (const n of ['vault', 'map', 'menu', 'notes', 'graphs', 'rest', 'flight']) $('#' + n).hidden = n !== name;
+      for (const n of ['vault', 'map', 'menu', 'notes', 'graphs', 'camp', 'rest', 'flight']) $('#' + n).hidden = n !== name;
       document.body.classList.toggle('still', name !== 'play');
       document.body.classList.toggle('onmap', name === 'map');
       document.body.classList.toggle('title', !begun);
@@ -955,6 +1049,11 @@
         journal();
         $('#notes').scrollTop = 0;
       }
+      if (name === 'camp') {
+        plans();
+        $('#camp').scrollTop = 0;
+      }
+      if (from === 'notes') lapse.stop();
       if (name === 'graphs') {
         graphs.draw();
         $('#graphs').scrollTop = 0;
@@ -1312,7 +1411,7 @@
     const narrow = () => innerWidth <= 860 && innerHeight > 480,
       act = {
         more: () => $('#seed').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }),
-        ...Object.fromEntries(['vault', 'map', 'menu', 'notes', 'graphs', 'rest'].map((n) => [n, () => show(n)])),
+        ...Object.fromEntries(['vault', 'map', 'menu', 'notes', 'graphs', 'camp', 'rest'].map((n) => [n, () => show(n)])),
         sleep,
         wake,
         close: () => show('play'),
@@ -1406,6 +1505,7 @@
         sortBy(d.sort, { ready: d.sort !== 'stage' }); // plants that help, the ones ready for this spot first
       else if (d.do) act[d.do]();
       else if (d.t) pickTool(d.t);
+      else if (d.make) make(PROJECTS[d.make]);
       else if (d.v)
         +d.v || speed ? setSpeed(+d.v) : act.pause(); // pause again to go on as before
       else if (d.l) setLayer(d.l);
@@ -1459,7 +1559,9 @@
           w = Store.open(d);
         if (w) {
           Store.write(Store.LAST, here);
-          land(w, d);
+          const pics = Store.read(Store.ALBUM_LAST);
+          Store.write(Store.ALBUM_LAST, album.save());
+          land(w, d, pics);
         } else toast("That planet can't be opened");
       } else if (b.id === 'new') {
         const sure = b.classList.contains('sure'),
@@ -1473,6 +1575,7 @@
         else {
           save();
           Store.write(Store.LAST, Store.read(KEY));
+          Store.write(Store.ALBUM_LAST, album.save());
           land(new World());
         }
       }
@@ -1504,7 +1607,9 @@
         notes,
       }),
       save = () => {
-        if (Store.write(KEY, snapshot())) save.failed = false;
+        // The planet comes first: if room runs out, old pictures go
+        const kept = () => Store.write(KEY, snapshot());
+        if (kept() || (Store.drop(Store.ALBUM_LAST), kept()) || (Store.drop(Store.ALBUM), kept())) save.failed = false;
         else if (!save.failed) {
           save.failed = true;
           toast("Your planet can't be saved here", 'Browser storage is full or turned off', 8000);
@@ -1838,7 +1943,7 @@ void main(){
           return;
         }
         world.sprinkle(toTX(aim.x), toTY(aim.z), m / T, dt * [26, 17, 9][size]);
-        can = Math.max(0, can - dt / 24);
+        can = Math.max(0, can - dt / (world.camp.includes('barrel') ? 48 : 24));
         dugAt = now;
         work.tone = 2400;
         dirty = true;
@@ -1944,7 +2049,8 @@ void main(){
       if (aim.i === cleared) return;
       cleared = aim.i;
       let n = 0;
-      const had = world.seeds.slice();
+      const had = world.seeds.slice(),
+        goods = { ...world.goods };
       // Walls are no longer built, but planets that have some keep them until they are taken down
       const walls = aim.tiles.filter((i) => world.wall[i]);
       if (world.build(walls, false)) {
@@ -1965,7 +2071,7 @@ void main(){
       if (n) sound.note(tool);
       const by = {};
       world.seeds.forEach((v, k) => v > had[k] && (by[k] = v - had[k]));
-      if (Object.keys(by).length) gained(by);
+      if (Object.keys(by).length || Object.keys(goods).some((k) => world.goods[k] > goods[k])) gained(by, goods);
       if (n || walls.length) {
         hand.kick = 1;
         stock();
@@ -1976,8 +2082,9 @@ void main(){
     }
     // Seeds you have just been given, by kind. The label says so for a moment
     let got = null;
-    function gained(by) {
-      const ks = Object.keys(by);
+    function gained(by, had) {
+      const ks = Object.keys(by),
+        stuff = Object.keys(STUFF).filter((k) => world.goods[k] > had[k]);
       got = {
         at: performance.now(),
         text: ks
@@ -1990,11 +2097,20 @@ void main(){
             : world.seeds[ks[0]] >= SPECIES[ks[0]].seed.most
               ? 'That pouch is full now'
               : `${world.seeds[ks[0]]} in the vault`,
+        stuff: listed(stuff.map((k) => `${world.goods[k] - had[k]} ${STUFF[k]}`)),
       };
+      if (stuff.length && !guide.on)
+        once(
+          'goods',
+          'Something to build with',
+          `Grown plants also give wood, fibre and more for your camp. ${touch ? 'Tap Camp' : 'Press B'} to see what you could make`,
+          8000,
+        );
     }
     // Ripe seeds hop from the plants into your hand
     function reap(now, list = aim.ripe.filter((e) => e.on)) {
-      const by = {};
+      const by = {},
+        goods = { ...world.goods };
       let hops = 0,
         picked = 0,
         full = '';
@@ -2021,7 +2137,7 @@ void main(){
       }
       const ks = Object.keys(by);
       if (ks.length) {
-        gained(by);
+        gained(by, goods);
         hand.kick = 0.3;
         sound.pops(picked);
         if (aim) aim.week = -1;
@@ -2159,6 +2275,7 @@ void main(){
       push(2.35, 0.35, 0.55);
       push(2.35, -0.42, 0.5);
       push(-1.9, 1.1, 0.75);
+      for (const c of camp.solid) push(...c);
       nearby(toTX(X1), toTY(Z1), 1, (n, u, w) => {
         const z = world.size[2][n];
         if (world.sp[2][n] && z >= 0.3)
@@ -2494,6 +2611,7 @@ void main(){
       ground.pools();
       if (stones.count) stones.build(world, ground);
       home.place();
+      camp.place();
       dirty = true;
     }
     // Earth on the move, and everything on it
@@ -2746,6 +2864,16 @@ void main(){
         life.boom = 0;
       }
       home.lamp(U.uLampA.value);
+      camp.step(dt);
+      if (camp.has('fire') && U.uNight.value > 0) {
+        const [x, z] = PROJECTS[0].at;
+        U.uLampA.value.set(
+          x * 0.8,
+          camp.flame.position.y + 1.3,
+          z * 0.8,
+          U.uNight.value * (3.4 + Math.sin(clock * 9) * 0.18 + Math.sin(clock * 5.3) * 0.2),
+        );
+      }
       hand.muzzle(tipV);
       U.uLampB.value.set(tipV.x, tipV.y + 0.1, tipV.z, screen === 'play' || screen === 'rest' ? U.uNight.value * 0.55 : 0);
       if (screen === 'vault') {
@@ -2774,7 +2902,11 @@ void main(){
         });
       }
       if (screen === 'play' || screen === 'vault') guide.update(dt);
+      yearbook(now);
       if (every('ui', 180, now)) {
+        const plan = $('#acts [data-do=camp]');
+        plan.hidden = guide.on || !(notes.seen.goods || world.camp.length); // once you have something to build with
+        plan.toggleAttribute('data-new', !plan.hidden && PROJECTS.some((p) => world.canMake(p)));
         status();
         nudges();
         if (screen === 'play') {
@@ -2823,6 +2955,9 @@ void main(){
     // For tests and the curious
     window.game = {
       marks,
+      camp,
+      album,
+      make,
       guide,
       get world() {
         return world;

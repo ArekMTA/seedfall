@@ -79,3 +79,10 @@ A slow first-person game about bringing a dead desert planet back to life with s
 ## Weather and arrival
 - `weather.js` lists the spells (`SPELLS`): how likely, how long, what they do to heat, damp and wind. `World.wait` brings one every five minutes of play on average (`CALM`), after the first rain; `World.forecast` runs it week by week; `Life.weather` and `Sky.update` show them.
 - `flight.js` is the opening: `cross` is space, `fall` is the landing. It plays for a planet nobody has landed on, never with reduced motion.
+
+## The album and the camp
+- `album.js`: one small picture a year, from a fixed point above the treetops and always in afternoon light (`yearbook` in `main.js`). Past `Album.MOST` every other picture goes and they are taken half as often. It is stored under its own key (`Store.ALBUM`), so it can't put the planet's save at risk; if room runs out, old pictures go first. `Lapse` plays it in the field notes.
+- `Snap` in `studio.js` takes a picture without making the graphics card wait. Portraits and the album share it.
+- `projects.js`: what grown plants give (`YIELD`), and what the camp can have (`PROJECTS`: cost, place, ground kept clear). `camp.js` holds the shapes (`CAMP_ART`). To add one, add an entry to both.
+- `World.goods` is what you have, `World.camp` what you have built, `World.kept` the tiles where nothing may grow. Materials come from `gather`, and from `clear` on a grown plant.
+- Two things are useful as well as nice: the rain barrel (the can lasts twice as long) and the drying rack (one more seed from each plant).
