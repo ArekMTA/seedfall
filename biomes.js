@@ -326,6 +326,7 @@ const CRATER_GOALS = [
   },
   {
     id: 'sweet',
+    gift: 'brittle',
     text: 'Bring builders to 8% of the land',
     hint: 'Creeping peanut feeds the ground, and sugar cane then piles up leaves faster than anything else.',
     test: (s) => [s.cover[1] * 100, 8],
@@ -333,6 +334,7 @@ const CRATER_GOALS = [
   },
   {
     id: 'black',
+    gift: 'loaf',
     text: 'Turn 8% of the land into rich soil',
     hint: 'Cane and banana build it fastest, as long as peanut keeps the nitrogen up.',
     test: (s) => [s.rich * 100, 8],
@@ -340,6 +342,7 @@ const CRATER_GOALS = [
   },
   {
     id: 'crowns',
+    gift: 'chips',
     text: 'Shade 14% of the land',
     hint: 'Bananas are quick, tree ferns wet the air, and breadfruit closes the roof. The forest below needs all three.',
     test: (s) => [s.roofed * 100, 14],
@@ -347,6 +350,7 @@ const CRATER_GOALS = [
   },
   {
     id: 'cocoa',
+    gift: 'tiramisu',
     text: 'Raise 25 established cocoa trees',
     hint: 'Deep shade, deep soil, and air so humid it drips. Plant them under breadfruit, near a steam vent if you can.',
     test: (s) => [s.grown.cocoa, 25],
@@ -354,6 +358,7 @@ const CRATER_GOALS = [
   },
   {
     id: 'vanilla',
+    gift: 'chocolate',
     text: 'Grow 40 tiles of vanilla',
     hint: 'It wants the same deep forest as cocoa, in the darkest and dampest parts of it.',
     test: (s) => [s.grown.vanilla, 40],

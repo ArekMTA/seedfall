@@ -695,6 +695,7 @@ const RAIN = { share: 5, hum: 16, temp: 35 };
 const GOALS = [
   {
     id: 'pioneers',
+    gift: 'pancakes',
     text: 'Establish pioneers on 3% of the land',
     hint: 'It never rains here yet, but living crust, Indian wheat and saltbush can live on dew. Plant them close together.',
     test: (s) => [s.cover[0] * 100, 3],
@@ -709,6 +710,7 @@ const GOALS = [
   },
   {
     id: 'rain',
+    gift: 'lemonade',
     text: 'Bring the first rain',
     hint: `Clouds need cool, humid air. Get ${RAIN.share}% of the land above ${RAIN.hum}% humidity and below ${RAIN.temp} °C. Leafy plants growing close together do both. The Rain clouds layer shows where it is close.`,
     test: (s) => [s.rained ? RAIN.share : s.cloud, RAIN.share],
@@ -730,6 +732,7 @@ const GOALS = [
   },
   {
     id: 'builders',
+    gift: 'falafel',
     text: 'Bring builders to 8% of the land',
     hint: 'Wait for pioneers to make a little soil, then follow them with grass, lupine and brittlebush.',
     test: (s) => [s.cover[1] * 100, 8],
@@ -744,6 +747,7 @@ const GOALS = [
   },
   {
     id: 'trees',
+    gift: 'pudding',
     text: 'Raise 25 established trees',
     hint: 'Palo verde first. Mesquite does best where the groundwater layer is dark.',
     test: (s) => [s.trees, 25],
@@ -751,6 +755,7 @@ const GOALS = [
   },
   {
     id: 'saguaro',
+    gift: 'sorbet',
     text: 'Raise 5 established saguaros',
     hint: 'Plant them on tiles shaded by brittlebush or trees.',
     test: (s) => [s.grown.saguaro, 5],
@@ -779,6 +784,7 @@ const GOALS = [
   },
   {
     id: 'walls',
+    gift: 'cake',
     text: 'Let moss cover 20% of the cliffs',
     hint: 'Moss comes by itself where the air stays above about 25% humidity. Grow leafy woodland along the foot of the mesas, on the west side. The Moss layer shows how far it has spread.',
     test: (s) => [s.walls * 100, 20],

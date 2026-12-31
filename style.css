@@ -2128,6 +2128,169 @@ body.free #acts [data-do='size'] {
   margin-top: 10px;
   max-width: 56ch;
 }
+/* The tray of the printer, where you try things together */
+#tray {
+  position: sticky;
+  top: calc(var(--t) + 8px);
+  z-index: 2;
+  margin: 20px 0 6px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: linear-gradient(#263e3e, #162c2e);
+  box-shadow: 0 10px 30px rgba(4, 14, 16, 0.4);
+  max-width: 560px;
+}
+#slots {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+#slots > * {
+  flex: 0 1 76px;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(8, 24, 26, 0.55);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.35);
+  transition:
+    transform 1s cubic-bezier(0.6, 0, 0.7, 0.4),
+    opacity 0.3s 0.85s;
+}
+#slots canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#slots .in canvas {
+  animation: drop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes drop {
+  from {
+    transform: translateY(-34px) scale(0.7);
+    opacity: 0;
+  }
+}
+/* What the printer makes when it has no idea */
+#slots::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 58px;
+  height: 46px;
+  margin: -23px 0 0 -29px;
+  border-radius: 11px;
+  background: linear-gradient(#e2d2b4 0 34%, #c9b592 34%);
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transform: scale(0.3);
+  pointer-events: none;
+}
+.going #slots {
+  animation: hum 0.12s linear infinite;
+}
+.going #slots > * {
+  opacity: 0;
+}
+.going #slots > :nth-child(1) {
+  transform: translateX(224%);
+}
+.going #slots > :nth-child(2) {
+  transform: translateX(112%);
+}
+.going #slots > :nth-child(4) {
+  transform: translateX(-112%);
+}
+.going #slots > :nth-child(5) {
+  transform: translateX(-224%);
+}
+.beige #slots > * {
+  opacity: 0.25;
+  transition: none;
+}
+.beige #slots::after {
+  animation: beige 1.5s;
+}
+@keyframes hum {
+  50% {
+    transform: translateY(1.5px);
+  }
+}
+@keyframes beige {
+  12% {
+    opacity: 1;
+    transform: scale(1.15, 0.9);
+  }
+  22%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+#verdict {
+  min-height: 2.6em;
+  margin: 12px 0 8px;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 17px;
+}
+#mixing {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 20px;
+}
+#mixing .turn {
+  margin: 0;
+}
+#mixing .big:disabled {
+  opacity: 0.4;
+}
+#pantry button {
+  padding: 0;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.25;
+  border-radius: 14px;
+}
+#pantry button canvas {
+  border-radius: 14px;
+  transition: background 0.2s;
+}
+#pantry button[aria-pressed='true'] canvas {
+  background: rgba(255, 189, 110, 0.2);
+  box-shadow: inset 0 0 0 2px var(--sun);
+}
+#dishes .hunch canvas,
+#lost canvas {
+  filter: brightness(0) invert(0.85);
+  opacity: 0.2;
+}
+#lost-n {
+  margin: 26px 0 10px;
+  color: var(--dim);
+}
+#lost {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+#lost canvas {
+  width: 56px;
+  height: 56px;
+  opacity: 0.13;
+}
+#goals small {
+  display: block;
+  font-size: 14px;
+  color: var(--dim);
+}
 #dishes {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));

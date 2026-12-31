@@ -105,6 +105,9 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `foods.js`: `FOODS` (which plants give them) and `DISHES` (what they need, and the memory each brings back). Only plants people really eat from have an entry, and it is the part they eat: seeds, leaves, sap, flowers, pods, roots or fruit.
 - `pictures.js` draws every one of them flat, in the style of the seed icons (`FOOD_ART`, `DISH_ART`). `galley.js` has a small shape for the few that fall by themselves (`FOOD_SHAPES`); `Windfall` lays those under ripe plants.
 - When a food or dish goes or changes its name, say in `SWAPS` what it counts as now, so older pantries keep their worth.
+- Mixing: `World.mix` tries a tray of foods, one of each. `PARTS` is what each dish is made of, and no two dishes may share a set (`test.js` checks). `nearest` and `verdict` in `foods.js` pick the dish you were closest to and say what is missing or doesn't belong. `World.known`, `hunch` and `tried` are what you have worked out, and they travel with the ship.
+- A goal with a `gift` brings back that recipe, or another one from the same place if you had found it already (`World.reward`).
+- Each dish has a `wish`, which is what you catch yourself thinking about before you know it, and a `memory`, for the first bite. Neither names the dish or says it is a memory.
 - `World.gather` gives seeds and food together. With the seed pouch full it still gives food, and the marker shows the food instead of the seed. `World.food` is the pantry (up to `PANTRY` of each), `World.made` the dishes made so far.
 
 ## Other places

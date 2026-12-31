@@ -257,6 +257,10 @@ class World {
     this.seeds = SPECIES.map((s) => s.seed.start); // in your vault
     this.food = FOODS.map(() => 0); // in the ship's pantry
     this.made = {}; // DISHES the ship has made: the week of the first one, by id
+    this.known = { [FIRST]: 1 }; // the recipes you have found or been given
+    this.hunch = {}; // recipes you are on to: the foods you have worked out so far, as places in FOODS. ~k is a food only hinted at
+    this.tried = new Set(); // every mix that came to nothing
+    this.gift = null; // the recipe the last goal brought back, until the game has shown it
     this.breeze = this.bio.wind; // the wind over the whole place, m/s
     this.vents = []; // steam vents, [x, y] in tiles, and the tiles they take up, where nothing can root
     this.hot = new Uint8Array(N);
@@ -1685,12 +1689,52 @@ class World {
     this.seeds = from.seeds.slice();
     this.food = from.food.slice();
     this.made = { ...from.made };
+    this.known = { ...from.known };
+    this.hunch = JSON.parse(JSON.stringify(from.hunch));
+    this.tried = new Set(from.tried);
+    this.recall();
+  }
+  // Recipes that came with the goals already met here
+  recall() {
+    for (const g of this.bio.goals.slice(0, this.goal)) if (g.gift) this.learn(g.gift);
+  }
+  learn(id) {
+    this.known[id] = 1;
+    delete this.hunch[id];
+  }
+  // Some goals bring a recipe back. If you had found it yourself, you get another that this place can grow
+  reward({ gift }) {
+    if (!gift) return;
+    const local = (n) => PARTS[n].every((k) => Object.keys(FOODS[k].from).some((id) => this.kinds.includes(kindOf(id)))),
+      id = !this.known[gift] ? gift : DISHES.find((d, n) => !this.known[d.id] && local(n))?.id;
+    if (!id) return;
+    this.learn(id);
+    this.gift = id;
+  }
+  /* Puts one of each of these foods (places in FOODS) in the printer. can(k): whether you have been where that food grows.
+     Returns { dish, fresh } if they make a dish, and otherwise { say, near }: what the printer thinks of it, and the dish that is about */
+  mix(ks, can = () => true) {
+    const n = dishOf(ks);
+    if (n >= 0) {
+      const dish = DISHES[n],
+        fresh = !this.known[dish.id];
+      this.learn(dish.id);
+      return { dish, fresh };
+    }
+    const near = nearest(ks, (m) => !this.known[DISHES[m].id] && PARTS[m].every((k) => ks.includes(k) || can(k))),
+      id = near && DISHES[near[0]].id,
+      knew = this.hunch[id] || [],
+      { say, sure } = verdict(near, knew);
+    if (sure.length) this.hunch[id] = [...new Set([...knew, ...sure])].filter((k) => k >= 0 || !sure.includes(~k));
+    this.tried.add(maskOf(ks));
+    for (const k of ks) this.food[k]--;
+    return { say, near: sure.length ? id : null };
   }
   canMake(d) {
     return FOODS.every((f, n) => this.food[n] >= (d.need[f.id] || 0));
   }
   make(d) {
-    if (!this.canMake(d)) return false;
+    if (!this.known[d.id] || !this.canMake(d)) return false;
     FOODS.forEach((f, n) => (this.food[n] -= d.need[f.id] || 0));
     this.made[d.id] ??= this.week;
     return true;
@@ -1918,8 +1962,10 @@ class World {
     // Goals count the best you have ever done, so nothing is lost if woodland later grows over your saguaros
     const { goals } = this.bio;
     for (const g of goals) this.best[g.id] = Math.max(this.best[g.id] || 0, g.test(s)[0]);
-    while (this.goal < goals.length && this.progress()[0] >= this.progress()[1])
-      this.records.note(this.week, goals[this.goal++].text);
+    while (this.goal < goals.length && this.progress()[0] >= this.progress()[1]) {
+      this.records.note(this.week, goals[this.goal].text);
+      this.reward(goals[this.goal++]);
+    }
     this.records.take(this);
   }
   // [best so far, target] for the goal in hand
@@ -1987,6 +2033,7 @@ class World {
       sd: this.seeds,
       fd: Object.fromEntries(FOODS.map((f, n) => [f.id, this.food[n]])),
       ds: this.made,
+      kn: [Object.keys(this.known), this.hunch, [...this.tried]],
       cal: 1, // soil that settles, and long years
       rp: this.ripe.map((a) => pack(a, 180)),
       dm: [0, 1, 2].map((l) => [bytes(this.dorm[l]), bytes(this.left[l])]),
@@ -2100,8 +2147,15 @@ class World {
     }
     for (const [id, week] of Object.entries(d.ds || {})) {
       const now = SWAPS[id] || id;
-      if (week >= 0 && DISHES.some((d) => d.id === now)) w.made[now] = week;
+      if (week >= 0 && DISHES.some((d) => d.id === now)) w.made[now] = w.known[now] = week;
     }
+    // What you have worked out in the galley. Planets from before that keep what they had made, and what their goals would have brought
+    const real = (id) => DISHES.some((d) => d.id === id),
+      [known, hunch, tried] = d.kn || [[], {}, []];
+    known.filter(real).forEach((id) => (w.known[id] = 1));
+    for (const id in hunch) if (real(id) && !w.known[id]) w.hunch[id] = hunch[id].filter((k) => FOODS[k < 0 ? ~k : k]);
+    w.tried = new Set(tried);
+    w.recall();
     return w;
   }
 }

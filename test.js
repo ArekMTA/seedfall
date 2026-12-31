@@ -578,7 +578,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       ripen();
       q.gather(q.put, i);
       assert(q.ripe[q.put][i] === 1, 'no room for either, so it stays on the plant');
-      q.food[salt] = 5;
+      q.food[salt] = 4;
       assert(!q.make(bread));
       q.food[FOODS.findIndex((f) => f.id === 'grain')] = 4;
       assert(q.make(bread) && q.food[salt] === 4 && q.made.bread === q.week);
@@ -599,6 +599,51 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       const has = (id) => past.food[FOODS.findIndex((f) => f.id === id)];
       assert.deepEqual([has('syrup'), has('bean'), has('peanut'), has('salt')], [3, PANTRY, 2, 5]);
       assert.deepEqual(past.made, { beans: 7, bread: 9 });
+      assert(past.known.beans && past.known.bread && !past.known.soup, 'what you had made before, you know');
+      // Mixing: every dish is its own set of foods, and you can find every one of them by trying
+      assert.equal(new Set(PARTS.map(maskOf)).size, DISHES.length, 'no two dishes are made of the same foods');
+      assert(
+        PARTS.every((ks) => ks.length && ks.length <= TRAY) &&
+          DISHES.every((d) => d.wish && d.memory) &&
+          FOODS.every((f) => f.is),
+      );
+      const c = new World(4),
+        F = (...ids) => ids.map((id) => FOODS.findIndex((f) => f.id === id));
+      c.food.fill(9);
+      assert.deepEqual(Object.keys(c.known), [FIRST]);
+      assert(!c.make(DISHES.find((d) => d.id === 'tart')), 'you cannot make what you do not know');
+      const [first, second] = [c.mix(F('fig', 'grain')), c.mix(F('fig', 'syrup'))];
+      assert(/sweet and sticky/.test(first.say) && first.near === 'tart' && c.food[F('fig')[0]] === 7, first.say);
+      assert(/wheat grain/.test(second.say), 'the second hint names it: ' + second.say);
+      assert(/figs/.test(c.mix(F('fig', 'grain', 'salt')).say), 'and it says what to leave out');
+      assert.equal(c.mix(F('fig', 'grain', 'syrup')).fresh, true);
+      assert(c.known.tart && !c.hunch.tart && !c.mix(F('fig', 'grain', 'syrup')).fresh);
+      c.mix(F('pod', 'salt'));
+      const kept = World.load(JSON.parse(JSON.stringify(c.save())));
+      assert.deepEqual([kept.known, kept.hunch, [...kept.tried]], [c.known, c.hunch, [...c.tried]]);
+      // Following the hints always leads somewhere: a player who does only what the printer says finds everything
+      const b = new World(9);
+      let tries = 0;
+      const deep = () => DISHES.filter((d) => !b.known[d.id]).length;
+      while (deep() && tries < 900) {
+        b.food.fill(9);
+        const own = FOODS.map((f, k) => k).sort(() => b.rand() - 0.5);
+        const on = Object.keys(b.hunch)[0],
+          sure = on ? b.hunch[on].map((k) => (k < 0 ? ~k : k)) : [];
+        const ks = [...new Set([...sure, ...own.slice(0, on ? (sure.length < 2 ? 1 : (b.rand() * 2) | 0) : 2)])].slice(0, TRAY);
+        b.mix(ks);
+        tries++;
+      }
+      assert(!deep(), `${deep()} dishes not found in ${tries} tries`);
+      console.log(`   all ${DISHES.length} recipes found in ${tries} tries`);
+      // Goals bring some back, and another one if you had it already
+      const g = new World(4),
+        gifts = Object.values(BIOMES).flatMap((o) => o.goals.map((e) => e.gift).filter(Boolean));
+      assert(gifts.length > 8 && gifts.every((id) => DISHES.some((d) => d.id === id)) && new Set(gifts).size === gifts.length);
+      g.reward({ gift: 'cake' });
+      assert(g.known.cake && g.gift === 'cake');
+      g.reward({ gift: 'cake' });
+      assert(g.gift !== 'cake' && g.known[g.gift] && Object.keys(g.known).length === 3, 'another one instead');
     }
     // Paths fade once nobody walks them
     p.tread.fill(9);
@@ -1118,7 +1163,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
         }
         if (pick >= 0) w.plant(pick, i);
       }
-      w.make(DISHES.find((d) => d.id === 'chocolate'));
+      w.make(DISHES.find((d) => d.id === 'chocolate')); // the vanilla goal brings the recipe
     }
     w.wait(1 / 1.6);
     w.tick();
