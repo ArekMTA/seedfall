@@ -740,6 +740,7 @@ const GOALS = [
   },
   {
     id: 'rich',
+    gift: 'cookies',
     text: 'Turn 8% of the land into rich soil',
     hint: 'Galleta grass and brittlebush build soil fastest. Lupine keeps it fertile.',
     test: (s) => [s.rich * 100, 8],
@@ -770,6 +771,7 @@ const GOALS = [
   },
   {
     id: 'cottonwood',
+    gift: 'stew',
     text: 'Raise 10 established cottonwoods',
     hint: 'Check the seed fit layer. They start in the wettest, stillest pocket you have made.',
     test: (s) => [s.grown.cottonwood, 10],

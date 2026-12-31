@@ -301,12 +301,21 @@ class Sound {
     } else if (name === 'stone') {
       this.hit(260, 1.5, 0.16, 0.35);
       this.hit(1500, 2, 0.05, 0.12);
+    } else if (name === 'splat') {
+      this.hit(230, 1.1, 0.22, 0.2);
+      this.hit(760, 0.8, 0.12, 0.1);
+    } else if (name === 'hiss') {
+      this.hit(4200, 0.5, 0.09, 0.8);
+      this.hit(180, 1.2, 0.12, 0.2);
     } else if (name === 'clear') {
       this.hit(1900, 0.6, 0.22, 0.12);
       this.hit(300, 0.7, 0.14, 0.12);
     } else if (name === 'found') [66, 69, 74, 78].forEach((m, i) => P(m, i * 0.13, 0.07, 2.8));
     else if (name === 'memory') [57, 64, 69, 73, 76].forEach((m, i) => P(m, 0.2 + i * 0.55, 0.05, 5));
-    else if (name === 'goal') [62, 66, 69, 74, 78, 81].forEach((m, i) => P(m, i * 0.16, 0.085, 3.6));
+    else if (name === 'odd') {
+      [69, 76, 73, 81, 80].forEach((m, i) => P(m, i * 0.11, 0.06, 0.7));
+      this.hit(420, 6, 0.08, 0.12);
+    } else if (name === 'goal') [62, 66, 69, 74, 78, 81].forEach((m, i) => P(m, i * 0.16, 0.085, 3.6));
   }
   // s: wind, rain, leaves, slip (earth sliding), tool (0-1), pool, steam, life, night, clock
   update(dt, s) {

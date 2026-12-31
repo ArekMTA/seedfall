@@ -27,7 +27,8 @@ const FOODS = [
 const SWAPS = { heart: 'syrup', pea: 'bean', seed: 'grain', nut: 'peanut', shoot: 'salt', fern: 'salt', lupini: 'beans' };
 const PANTRY = 40; // the most of one food the ship can keep
 /* Roughly in the order you can reach them. need: what goes in, and how much. No two dishes use the same set of foods.
-   wish: what you catch yourself thinking about before you know the recipe. memory: what comes back to you with the first bite. */
+   wish: what you catch yourself thinking about before you know the recipe. memory: what comes back to you with the first bite.
+   secret: a silly one, to stumble on, and tell: what slips out when you are halfway there. eat: what the button says, if not Eat. */
 const DISHES = [
   {
     id: 'bread',
@@ -128,6 +129,48 @@ const DISHES = [
     need: { fig: 4, grain: 2, syrup: 1 },
     wish: 'that bakery window',
     memory: 'A bakery window, in a town I am only passing through. The train is not for an hour.',
+  },
+  {
+    id: 'dumplings',
+    name: 'Bean dumplings',
+    need: { bean: 3, grain: 3 },
+    wish: 'flour, on everybody',
+    memory: 'Flour to the elbows. Yours sit up like little purses. Mine look posted.',
+  },
+  {
+    id: 'cookies',
+    name: 'Cookies, still soft',
+    need: { grain: 3, pod: 3, syrup: 1 },
+    wish: 'the plate that was only for visitors',
+    memory: 'The good plate, out for visitors. There are no visitors. You slide it one inch closer.',
+  },
+  {
+    id: 'stew',
+    name: 'Campfire stew',
+    need: { bean: 4, pod: 2, salt: 1 },
+    wish: 'sparks going up in the dark',
+    memory: 'Sparks going up. One guitar, three chords. My boots are too close to the fire again.',
+  },
+  {
+    id: 'jelly',
+    name: 'Jelly',
+    need: { pear: 3, syrup: 2 },
+    wish: 'something that would not keep still',
+    memory: 'It is still moving. Nobody has touched the table. We are all watching it.',
+  },
+  {
+    id: 'trail',
+    name: 'Trail bar',
+    need: { date: 3, grain: 2 },
+    wish: 'something in a coat pocket, slightly bent',
+    memory: 'Halfway up, in the wind, slightly bent from the pocket. You said it was flat. You said there was a view.',
+  },
+  {
+    id: 'fruit',
+    name: 'Fruit salad',
+    need: { pear: 2, fig: 2, date: 2 },
+    wish: 'the bowl with the chip in it',
+    memory: 'The bowl with the chip in it. Somebody has been through already and had all the good bits.',
   },
   {
     id: 'cake',
@@ -248,11 +291,135 @@ const DISHES = [
     memory: 'A full table, everyone talking at once. You are telling me how it is made, and I am not writing it down.',
   },
   {
+    id: 'sandwich',
+    name: 'Peanut butter sandwich',
+    need: { peanut: 3, grain: 3 },
+    wish: 'triangles',
+    memory: 'Cut corner to corner. It has to be corner to corner.',
+  },
+  {
+    id: 'waffles',
+    name: 'Banana waffles',
+    need: { grain: 3, banana: 2, syrup: 2 },
+    wish: 'a grid, and filling every square of it',
+    memory: 'Every square gets filled, one at a time, before anyone may start. That is the rule.',
+  },
+  {
+    id: 'lolly',
+    name: 'Ice lolly',
+    need: { pineapple: 1, pear: 2 },
+    wish: 'a tune, two streets away',
+    memory: 'That tune, two streets away. Shoes, or no shoes? No shoes. Run.',
+  },
+  {
+    id: 'burger',
+    name: 'Burger and fries',
+    need: { breadfruit: 2, bean: 3, grain: 2, salt: 1 },
+    wish: 'the drive home, with the bag between us',
+    memory: 'One bag, two hands in it, every window down. Nobody is saving any for when we get in.',
+  },
+  {
+    id: 'milkshake',
+    name: 'Banana milkshake',
+    drink: true,
+    need: { banana: 3, cane: 1, vanilla: 1 },
+    wish: 'the noise a straw makes at the end',
+    memory: 'The noise the straw makes at the end. You do it again, because of my face.',
+  },
+  {
+    id: 'doughnuts',
+    name: 'Doughnuts',
+    need: { grain: 4, cane: 3, vanilla: 1 },
+    wish: 'a pink box, on the passenger seat',
+    memory: 'A pink box on the passenger seat. There were six when I left.',
+  },
+  {
+    id: 'iced',
+    name: 'Iced coffee',
+    drink: true,
+    need: { coffee: 4, cane: 1, vanilla: 1 },
+    wish: 'my name, spelled wrong',
+    memory: 'Far too cold, far too expensive, and the name on the cup is nobody I know.',
+  },
+  {
+    id: 'bar',
+    name: 'Chocolate bar',
+    need: { cocoa: 3, peanut: 2, cane: 2 },
+    wish: 'counting squares',
+    memory: 'Four squares each. You are counting out loud, and looking at mine.',
+  },
+  {
+    id: 'gateau',
+    name: 'Chocolate cake',
+    need: { cocoa: 3, grain: 3, cane: 3, vanilla: 1 },
+    wish: 'two in the morning, and the light of the fridge',
+    memory: 'Two in the morning, by the light of the fridge. It was for everyone. It was for everyone.',
+  },
+  {
     id: 'chocolate',
     name: 'Chocolate ice cream',
     need: { cocoa: 4, vanilla: 2, cane: 3 },
     wish: 'the light in the kitchen, late, and a spoon',
     memory: 'The light is still on in the kitchen. I know which drawer the spoons are in.',
+  },
+  // Nobody has ever cooked these. They are not counted, and all the printer gives away is the tell
+  {
+    id: 'scale',
+    name: 'Banana, for scale',
+    secret: true,
+    need: { banana: 1 },
+    memory: 'It is exactly one banana long. At last, something I can be sure of.',
+  },
+  {
+    id: 'letters',
+    name: 'Alphabet soup',
+    secret: true,
+    need: { grain: 2, salt: 1, blossom: 1 },
+    tell: 'For a moment it spelled something.',
+    memory: 'It says HELLO. I stir it. It says HELLO AGAIN.',
+  },
+  {
+    id: 'disco',
+    name: 'A small disco',
+    secret: true,
+    eat: 'Dance',
+    need: { pear: 1, blossom: 1, pod: 1 },
+    tell: 'Is that a bass line?',
+    memory: 'Somebody finds the switch for the big light, and turns it off. Oh, I know this one.',
+  },
+  {
+    id: 'shades',
+    name: 'A pineapple in sunglasses',
+    secret: true,
+    eat: 'Nod back',
+    need: { pineapple: 1, coffee: 1 },
+    tell: 'It looked at you over the top of something.',
+    memory: 'It says nothing. It has clearly been somewhere better than this.',
+  },
+  {
+    id: 'sock',
+    name: 'One sock',
+    secret: true,
+    eat: 'Put it on',
+    need: { cane: 2, pod: 1, salt: 1, coffee: 1 },
+    tell: 'It smells faintly of laundry.',
+    memory: 'Left foot. Still warm. The printer will not be taking questions.',
+  },
+  {
+    id: 'planet',
+    name: 'A very small planet',
+    secret: true,
+    need: { fig: 1, ginger: 1, cocoa: 1, blossom: 1 },
+    tell: 'It has its own gravity. Only a little.',
+    memory: 'It has a ring. It has weather. I look out of the window, and then back at the plate.',
+  },
+  {
+    id: 'deluxe',
+    name: 'Beige, deluxe',
+    secret: true,
+    need: { grain: 1, peanut: 1, banana: 1, breadfruit: 1, vanilla: 1 },
+    tell: 'It has folded you a napkin.',
+    memory: 'All those years of it, three times a day. Now it comes with a sprig on top.',
   },
 ];
 // What a species gives when it is ripe: [its place in FOODS, how many], or null
@@ -264,6 +431,7 @@ const foodOf = (s) => {
    If not, the printer says how close you were to the nearest dish you don't know yet. */
 const TRAY = 5; // the most foods that fit in at once
 const FIRST = 'bread'; // the one recipe the ship comes with
+const REAL = DISHES.filter((d) => !d.secret); // the ones that count
 const PARTS = DISHES.map((d) => FOODS.map((f, k) => k).filter((k) => d.need[FOODS[k].id])); // the foods in each dish, as places in FOODS
 const dishOf = (ks) => DISHES.findIndex((d, n) => PARTS[n].length === ks.length && ks.every((k) => PARTS[n].includes(k)));
 const maskOf = (ks) => ks.reduce((a, k) => a | (1 << k), 0);
@@ -286,11 +454,11 @@ function nearest(ks, hidden) {
   return best;
 }
 /* What the printer has to say about a tray that made nothing. knew: the foods you had already placed in that dish.
-   Returns { say, sure: foods that certainly belong in it } */
-function verdict(near, knew = []) {
+   few: you are down to the last dishes, and one right food is worth a proper hint. Returns { say, sure: foods that certainly belong in it } */
+function verdict(near, knew = [], few = false) {
   const called = (k) => FOODS[k].name.toLowerCase(),
     like = (k) => `something ${FOODS[k].is}`;
-  if (!near) return { say: 'Beige. Nothing in there has anything to do with the rest.', sure: [] };
+  if (!near) return { say: 'Nothing in there has anything to do with the rest.', sure: [] };
   const [, both, lacks, extra] = near,
     more = ['no', 'one', 'two', 'three', 'four'][lacks.length],
     told = lacks.find((k) => knew.includes(k)), // you had this one already, and left it out
@@ -302,7 +470,7 @@ function verdict(near, knew = []) {
   if (!lacks.length && extra.length === 1)
     return { say: `So close. Everything belongs but the ${called(extra[0])}.`, sure: both };
   if (lacks.length === 1 && extra.length === 1)
-    return { say: `Nearly. Not the ${called(extra[0])}, but ${like(next)} instead.`, sure: both };
+    return { say: `Nearly. Swap the ${called(extra[0])} for ${like(next)}.`, sure: both };
   if (!extra.length)
     return {
       say: `${both.length > 1 ? 'These belong together, but it is only half of something.' : 'It is the start of something.'} It wants ${more} more things, and one is ${like(next)}.`,
@@ -312,7 +480,72 @@ function verdict(near, knew = []) {
     return { say: `It is in there somewhere, under too much else. Leave out the ${called(extra[0])}, for a start.`, sure: both };
   if (both.length > 1)
     return { say: `The ${called(both[0])} and the ${called(both[1])} belong together. The rest doesn't.`, sure: both };
-  return { say: `Beige. The ${called(both[0])} is good for something, but not with this.`, sure: [] };
+  if (few) return { say: `The ${called(both[0])} would go with ${like(next)}, and not with this.`, sure: [...both, ~next] };
+  return { say: `The ${called(both[0])} would be good for something, but not with this.`, sure: [] };
+}
+/* What comes out of the printer when a mix is no dish at all (the pictures are FLOP_ART). of: the foods that lead to it.
+   names: {a} is the food to blame. The same mix always goes wrong in the same way. */
+const FLOPS = [
+  {
+    id: 'brick',
+    of: ['grain', 'breadfruit', 'peanut'],
+    names: ['Load-bearing {a}', 'Doorstop', 'A brick, still warm'],
+    sound: 'stone',
+  },
+  {
+    id: 'burnt',
+    of: ['coffee', 'cocoa', 'pod'],
+    names: ['Charcoal', 'Well done. Too well done', 'Used to be {a}'],
+    sound: 'hiss',
+  },
+  {
+    id: 'goo',
+    of: ['syrup', 'cane', 'date'],
+    names: ['Glue', 'The spoon lives here now', '{a}, in every direction'],
+    sound: 'splat',
+  },
+  { id: 'wobble', of: ['salt', 'bean', 'blossom'], names: ['Pond', 'Salad, technically', 'It moved first'], sound: 'splat' },
+  {
+    id: 'puddle',
+    of: ['pear', 'fig', 'banana', 'pineapple'],
+    names: ['Puddle of the day', 'Smoothie, sort of', '{a}, but flatter'],
+    sound: 'splat',
+  },
+  {
+    id: 'fizz',
+    of: ['ginger', 'vanilla'],
+    names: ['It should not be hissing', 'Hold it away from your face', 'Lively'],
+    sound: 'hiss',
+  },
+  { id: 'cube', of: [], names: ['Beige, again', 'Cube, medium', 'The usual'], sound: 'stone' },
+  { id: 'hat', of: [], names: ['Beige, but it is trying'], sound: 'stone' },
+];
+function flopOf(ks) {
+  const luck = (Math.imul(maskOf(ks) + 7, 2654435761) >>> 9) % 9973,
+    blame = (f) => ks.filter((k) => f.of.includes(FOODS[k].id)),
+    most = Math.max(...FLOPS.map((f) => blame(f).length)),
+    by = (id) => FLOPS.find((f) => f.id === id),
+    worst = FLOPS.filter((f) => blame(f).length === most),
+    // Now and then it has made an effort. And when too many different things meet, it gives up
+    f = luck % 23 === 0 ? by('hat') : most === 1 && ks.length > 2 && luck % 3 === 0 ? by('cube') : worst[luck % worst.length],
+    name = f.names[(luck >> 3) % f.names.length].replace('{a}', () => FOODS[blame(f)[0]].name.toLowerCase());
+  return { id: f.id, sound: f.sound, blame: FOODS[blame(f)[0]]?.id, name: name[0].toUpperCase() + name.slice(1) };
 }
 if (typeof module !== 'undefined')
-  module.exports = { FOODS, SWAPS, PANTRY, DISHES, foodOf, TRAY, FIRST, PARTS, dishOf, maskOf, nearest, verdict };
+  module.exports = {
+    FOODS,
+    SWAPS,
+    PANTRY,
+    DISHES,
+    REAL,
+    foodOf,
+    TRAY,
+    FIRST,
+    PARTS,
+    dishOf,
+    maskOf,
+    nearest,
+    verdict,
+    FLOPS,
+    flopOf,
+  };

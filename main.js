@@ -854,12 +854,12 @@
       if (!Object.keys(world.made).length && !world.tried.size)
         return 'Every meal on the way here came out of this printer, and every one was beige. It has never had anything that grew. Put a few things in, and see what it makes of them.';
       const near = (d) => inside(d).reduce((a, k) => a + (world.food[k] ? 1 : grows(k) ? 0 : -9), 0) / inside(d).length,
-        [d] = DISHES.filter((d) => !world.known[d.id]).sort((a, b) => near(b) - near(a));
+        [d] = REAL.filter((d) => !world.known[d.id]).sort((a, b) => near(b) - near(a));
       return d ? `I keep thinking about ${d.wish}.` : 'Everything I missed, all of it. I could stay here.';
     }
+    const remembered = () => `${REAL.filter((d) => world.known[d.id]).length} of ${REAL.length}`;
     function galley() {
-      const { food, made, known, hunch } = world,
-        n = Object.keys(known).length;
+      const { food, made, known, hunch } = world;
       for (let i = tray.length; i--;) if (!food[tray[i]]) tray.splice(i, 1);
       $('#craving').textContent = longing();
       $('#pantry').replaceChildren(
@@ -891,12 +891,14 @@
         list.forEach(([text, ok], i) => p.append(i ? ', ' : '', el('span', ok ? 'ok' : '', text)));
         return p;
       };
-      $('#dishes').previousElementSibling.dataset.count = `${n} of ${DISHES.length}`;
+      $('#dishes').previousElementSibling.dataset.count = remembered();
       $('#dishes').replaceChildren(
         // Recipes you know, those you can make first
         ...DISHES.filter((d) => known[d.id])
           .map((d) => ({ d, h: have(d) }))
-          .sort((a, b) => (b.h >= 1) - (a.h >= 1) || (a.d.id in made) - (b.d.id in made) || b.h - a.h)
+          .sort(
+            (a, b) => !!a.d.secret - !!b.d.secret || (b.h >= 1) - (a.h >= 1) || (a.d.id in made) - (b.d.id in made) || b.h - a.h,
+          )
           .map(({ d, h }) => {
             const old = d.id in made,
               e = el('div', old || h >= 1 ? '' : 'no', picture(DISH_ART[d.id]), el('h4', '', d.name));
@@ -930,18 +932,29 @@
           return e;
         }),
       );
-      const lost = DISHES.filter((d) => !known[d.id] && !hunch[d.id]);
+      const lost = REAL.filter((d) => !known[d.id] && !hunch[d.id]);
       $('#lost-n').textContent = lost.length
         ? `${lost.length} more, somewhere. The land brings some of them back when it gets better.`
         : '';
       $('#lost').replaceChildren(...lost.map((d) => picture(DISH_ART[d.id], 112)));
+      // One of every kind of failure, the latest of each
+      const flops = {};
+      for (const m of world.tried) {
+        const ks = FOODS.map((f, k) => k).filter((k) => (m >> k) & 1),
+          f = flopOf(ks);
+        flops[f.id] = { f, ks };
+      }
+      const worst = Object.values(flops);
+      $('#flops').previousElementSibling.hidden = !worst.length;
+      $('#flops').previousElementSibling.dataset.count = `${worst.length} of ${FLOPS.length}`;
+      $('#flops').replaceChildren(...worst.map(({ f, ks }) => el('div', '', picture(flopArt(f, ks), 168), f.name)));
       setOut();
     }
-    // The tray: what is in it, and what it could be
-    function setOut(say) {
+    // The tray: what is in it, and what it could be. flop: what came out instead, and what it was made of
+    function setOut(say, flop) {
       const n = dishOf(tray),
         d = world.known[DISHES[n]?.id] && DISHES[n],
-        old = world.tried.has(maskOf(tray)),
+        old = n < 0 && world.tried.has(maskOf(tray)),
         b = $('#mixing .big');
       $('#slots').replaceChildren(
         ...Array.from({ length: TRAY }, (_, i) => {
@@ -956,16 +969,22 @@
       for (const e of $$('#pantry button')) e.ariaPressed = tray.includes(+e.dataset.food);
       const lacks = d && inside(d).filter((k) => world.food[k] < d.need[FOODS[k].id]);
       b.textContent = d ? 'Make it' : 'Try it';
-      b.disabled = !tray.length || !!lacks?.length || (old && !d);
-      $('#verdict').textContent =
+      b.disabled = !tray.length || !!lacks?.length || old;
+      $('#tray').classList.toggle('flopped', !!flop);
+      $('#flop').hidden = !flop;
+      $('#flop').classList.remove('toss');
+      if (flop) $('#flop').replaceChildren(picture(flopArt(flop, flop.ks), 260));
+      $('#verdict').replaceChildren(
+        flop ? el('b', '', `${flop.name} `) : '',
         say ||
-        (d
-          ? `${d.name}.` + (lacks.length ? ` It takes ${listed(lacks.map((k) => dose(d, k)))}.` : '')
-          : old
-            ? 'You have tried that one. It was beige.'
-            : tray.length
-              ? 'One of each goes in, whatever comes out.'
-              : 'Up to five things from the pantry.');
+          (d
+            ? `${d.name}.` + (lacks.length ? ` It takes ${listed(lacks.map((k) => dose(d, k)))}.` : '')
+            : old
+              ? `You have tried that one: ${flopOf(tray).name.toLowerCase()}.`
+              : tray.length
+                ? 'One of each goes in, whatever comes out.'
+                : 'Up to five things from the pantry.'),
+      );
       $('#mixing [data-do=empty]').hidden = !tray.length;
       $('#mixing [data-do=guess]').hidden = !world.food.some((v) => v);
     }
@@ -992,7 +1011,7 @@
     // Two or three things that have not been together before. Now and then the hand knows more than the head
     function guess() {
       const own = FOODS.map((f, k) => k).filter((k) => world.food[k]),
-        fits = PARTS.filter((p, n) => !world.known[DISHES[n].id] && p.every((k) => world.food[k]));
+        fits = PARTS.filter((p, n) => !DISHES[n].secret && !world.known[DISHES[n].id] && p.every((k) => world.food[k]));
       if (fits.length && Math.random() < 0.25) return putIn(fits[(Math.random() * fits.length) | 0]);
       for (let t = 0; t < 60; t++) {
         const ks = own
@@ -1004,17 +1023,18 @@
       }
       setOut('Nothing new comes to mind. Something else may have to grow first.');
     }
-    // It hums, everything slides together, and it is either something or it is beige
+    // It hums, everything slides together, and it is either something or it is not
     function tryOut() {
       const e = $('#tray');
       if (e.classList.contains('going') || !tray.length) return;
       const n = dishOf(tray);
       if (n >= 0 && world.known[DISHES[n].id]) return make(n);
       const r = world.mix(tray, grows),
+        flop = r.dish ? null : { ...flopOf(tray), ks: [...tray] },
         long = still ? 0.1 : 1.15;
       save();
       e.classList.add('going');
-      sound.print(long, r.dish ? '' : 'no');
+      sound.print(long, flop ? flop.sound : '');
       $('#verdict').textContent = '\u00a0';
       $('#mixing .big').disabled = true;
       setTimeout(() => {
@@ -1027,10 +1047,16 @@
           return setOut(`That is it. ${r.dish.name}! It takes ${listed(inside(r.dish).map((k) => dose(r.dish, k)))}.`);
         }
         galley();
-        setOut(r.say);
-        e.classList.add('beige');
-        setTimeout(() => e.classList.remove('beige'), still ? 600 : 1500);
+        setOut(r.say, flop);
       }, long * 1000);
+    }
+    // Off the tray with it. What went in is still picked, so you can swap one thing and try again
+    function bin() {
+      const e = $('#flop');
+      if (e.hidden || e.classList.contains('toss')) return;
+      e.classList.add('toss');
+      sound.pops(1);
+      setTimeout(() => e.classList.contains('toss') && setOut(), still ? 0 : 250);
     }
     // The ship prints it, layer by layer, and then you remember
     function make(k, fresh) {
@@ -1038,7 +1064,7 @@
         first = !(d.id in world.made);
       if (!world.make(d)) return;
       tray.length = 0;
-      const all = first && Object.keys(world.made).length === DISHES.length;
+      const all = first && !d.secret && REAL.every((d) => d.id in world.made);
       $('#plate').replaceChildren(picture(DISH_ART[d.id], 560));
       $('#dish').textContent = d.name;
       $('#memory').replaceChildren(
@@ -1049,14 +1075,17 @@
         }),
       );
       $('#meal').classList.remove('eaten');
-      $('#meal .big').textContent = d.drink ? 'Drink' : 'Eat';
+      $('#meal').classList.toggle('odd', !!d.secret);
+      $('#meal .big').textContent = d.eat || (d.drink ? 'Drink' : 'Eat');
       $('#count').textContent = all
         ? 'That was the last one. You have made everything you remember.'
-        : first
-          ? `${fresh ? 'A new recipe. ' : ''}${Object.keys(world.known).length} of ${DISHES.length} remembered`
-          : '';
+        : !first
+          ? ''
+          : d.secret
+            ? 'That was not on any menu.'
+            : `${fresh ? 'A new recipe. ' : ''}${remembered()} remembered`;
       show('meal');
-      sound.print(still ? 0.2 : 2.6);
+      sound.print(still ? 0.2 : 2.6, d.secret ? 'odd' : 'found');
       stock();
       save();
     }
@@ -1065,8 +1094,9 @@
       const m = $('#meal');
       if (m.classList.contains('eaten')) return show('galley');
       m.classList.add('eaten');
-      m.querySelector('.big').textContent = 'Open your eyes';
-      sound.note('memory');
+      const odd = m.classList.contains('odd');
+      m.querySelector('.big').textContent = odd ? 'Right, then' : 'Open your eyes';
+      sound.note(odd ? 'odd' : 'memory');
     }
     function journal() {
       lapse.open(album.pics);
@@ -1883,6 +1913,7 @@
         ship: () => (screen !== 'play' || near()) && show('ship'), // you go aboard from beside it
         mix: tryOut,
         guess,
+        bin,
         empty: () => putIn([]),
         sleep,
         wake,

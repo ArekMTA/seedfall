@@ -1,6 +1,6 @@
 /* A small picture of every food and every dish, drawn with the same pen as the seeds: flat, with a dark outline inside a pale rim.
-   To add one, give it an entry here under its id in FOODS or DISHES. */
-const { FOOD_ART, DISH_ART } = (() => {
+   To add one, give it an entry here under its id in FOODS, DISHES or FLOPS. */
+const { FOOD_ART, DISH_ART, flopArt } = (() => {
   const { P, PALE, INK, fill, line, dot, shine, oval, puff } = PEN;
   const path = (d) => (typeof d === 'string' ? P(d) : d);
   // A shape moved to x, y, turned by a and made s times as big
@@ -610,6 +610,15 @@ const { FOOD_ART, DISH_ART } = (() => {
       );
       line(c, 'M-24-26C-20 0-22 10-20 14M-6-30C-4-10-6 4-6 12', 'rgba(255,220,180,.35)', 2.5);
     },
+  };
+  // What the printer has always made
+  const cube = (x, y, r) => {
+    const h = r * 0.5;
+    return [
+      part(`M${x - r} ${y - h}L${x} ${y}V${y + r * 1.15}L${x - r} ${y + r * 0.62}Z`, '#ecd3a4', '#c9a572'),
+      part(`M${x + r} ${y - h}L${x} ${y}V${y + r * 1.15}L${x + r} ${y + r * 0.62}Z`, '#dcbd8a', '#ac875a'),
+      part(`M${x - r} ${y - h}L${x} ${y - r}L${x + r} ${y - h}L${x} ${y}Z`, '#fbeac6', '#e2c596'),
+    ];
   };
   const dishes = {
     // Two rounds straight off the heat
@@ -1440,8 +1449,895 @@ const { FOOD_ART, DISH_ART } = (() => {
         }),
       );
     },
+    dumplings: (c) => {
+      const d = (x, y, s = 1) =>
+        part(
+          put('M-19 12C-25-2-13-11-5-14Q0-24 5-14C13-11 25-2 19 12Q0 20-19 12Z', x, y, 0, s),
+          '#fffbea',
+          '#dcc08c',
+          (c) => {
+            line(
+              c,
+              `M${x} ${y - 14}V${y + 1}M${x - 4} ${y - 13}Q${x - 11} ${y - 7} ${x - 12} ${y + 2}M${x + 4} ${y - 13}Q${x + 11} ${y - 7} ${x + 12} ${y + 2}`,
+              'rgba(160,112,56,.55)',
+              2.5,
+            );
+          },
+          x - 5,
+          y - 6,
+          30,
+        );
+      steam(c, 0, -32);
+      paint(
+        c,
+        part(oval(56, 18, 0, 4), '#ffe0a0', '#c08a44'),
+        d(-18, -12, 0.95),
+        d(19, -12, 0.95),
+        d(-34, 2),
+        d(35, 2),
+        d(0, 5, 1.1),
+        part('M-56 4Q-54 12-44 16Q0 31 44 16Q54 12 56 4V34Q48 54 0 54Q-48 54-56 34Z', '#ffdf9c', '#b87e3a', (c) => {
+          line(c, 'M-56 32Q0 54 56 32', 'rgba(120,72,28,.6)', 4);
+          line(c, 'M-38 14V60M-19 20V60M0 22V60M19 20V60M38 14V60', 'rgba(140,86,34,.4)', 3);
+        }),
+      );
+    },
+    // The biggest one has been started
+    cookies: (c) => {
+      const k = (d, x, y, n) =>
+        part(
+          put(d, x, y),
+          '#ffdf9e',
+          '#c4803a',
+          (c) =>
+            strew(c, n, x, y, 23, 23, (u, v, i) => {
+              dot(c, u + 1, v + 1.5, 4.6, 'rgba(110,56,18,.45)', 4, i);
+              dot(c, u, v, 4.2, '#6b3a20', 3.6, i);
+            }),
+          x - 9,
+          y - 11,
+          48,
+        );
+      paint(
+        c,
+        k(puff(0, 0, 28, 11), -24, -24, 8),
+        k(puff(0, 0, 27, 11), 27, -18, 8),
+        k('M32-4C36 20 18 36-2 34C-26 34-38 14-34-6C-30-28-12-36 6-33Q5-24 14-24Q14-14 23-14Q24-5 32-4Z', -1, 21, 10),
+      );
+      for (const [x, y] of [
+        [40, 24],
+        [48, 38],
+        [37, 46],
+      ])
+        dot(c, x, y, 2.6, '#f3cd88');
+    },
+    stew: (c) => {
+      const flame = (x, a, h, w) =>
+        part(
+          put(`M0 0C${-w} 0 ${-w} ${-h * 0.45} 0 ${-h}C${w} ${-h * 0.45} ${w} 0 0 0Z`, x, 58, a),
+          '#fff6b0',
+          '#f0642c',
+          null,
+          x,
+          56,
+          h,
+        );
+      paint(
+        c,
+        cord('M-42-14C-40-56 40-56 42-14', 4.5, '#6c7478'),
+        part('M-48-14C-52 24-32 40 0 40C32 40 52 24 48-14Z', '#7d868c', '#2c3338', (c) => shine(c, -34, 6, 3.5, 11, -0.2)),
+        flame(-23, -0.2, 27, 14),
+        flame(23, 0.2, 27, 14),
+        flame(0, 0, 34, 17),
+        part(oval(49, 15, 0, -14), '#8d969c', '#4a5358'),
+        part(oval(40, 10.5, 0, -13), '#e58a44', '#8f3a16'),
+        [
+          [-22, -14],
+          [-6, -19],
+          [22, -17],
+        ].map(([x, y]) => part(oval(6.5, 5, x, y), '#dcf29a', '#6fae3c', null, x - 2, y - 2, 11)),
+        part(put(tile(17, 9, 4), 7, -11, 0.2), '#ffcf8a', '#c47a34'),
+        part(put(leafy(15, 6), -10, -7, 1.2), '#b9e07a', '#3f8a44'),
+      );
+    },
+    // Nobody has touched it
+    jelly: (c) => {
+      line(c, 'M-50-24q-8 9 0 18t0 18M-60-14q-6 7 0 13M50-24q8 9 0 18t0 18M60-14q6 7 0 13', 'rgba(255,248,230,.75)', 4);
+      paint(
+        c,
+        plate(40),
+        part(
+          'M-37 36C-44 16-36 2-26-6C-32-20-22-30-13-29C-10-42 10-42 13-29C22-30 32-20 26-6C36 2 44 16 37 36Q0 48-37 36Z',
+          '#ffa89c',
+          '#c4203c',
+          (c) => {
+            line(c, 'M-26-6Q0 3 26-6M-13-29Q0-24 13-29', 'rgba(140,16,40,.4)', 4);
+            line(c, 'M-14 0C-19 12-20 26-18 46M14 0C19 12 20 26 18 46M0 2V48', 'rgba(255,214,200,.4)', 4);
+            strew(c, 10, 0, 18, 28, 16, (x, y) => dot(c, x, y, 1.8, 'rgba(90,8,24,.55)', 2.6));
+          },
+          -12,
+          -18,
+          70,
+        ),
+      );
+      shine(c, -19, -14, 3.4, 8, 0.5);
+      shine(c, -29, 16, 3, 9, 0.2);
+    },
+    // Half out of its wrapper
+    trail: (c) => {
+      c.save();
+      c.rotate(0.42);
+      paint(
+        c,
+        part('M-23-54Q-12-60 0-55Q12-60 23-54L25 20H-25Z', '#ffdf9e', '#b9772e', (c) => {
+          strew(c, 30, 0, -22, 22, 34, (x, y, i) => dot(c, x, y, 4.6, i % 3 ? '#ffefc4' : '#7a3f22', 3, i * 0.7));
+          strew(c, 12, 2, -18, 18, 30, (x, y, i) => dot(c, x, y, 1.6, 'rgba(120,68,24,.6)', 2.6, i));
+        }),
+        part(
+          'M-31-4L-22-12L-14-3L-5-12L4-3L13-12L22-3L31-11V52L24 46L17 53L10 46L3 53L-4 46L-11 53L-18 46L-25 53L-31 47Z',
+          '#8fd0c4',
+          '#2f7a78',
+          (c) => {
+            line(c, 'M-36 38H36', 'rgba(20,70,70,.45)', 3);
+            line(c, 'M-20 24L-8 8L0 17L8 5L21 24Z', '#fff3d8', 4);
+            shine(c, -24, 14, 2, 9, 0);
+          },
+        ),
+      );
+      c.restore();
+    },
+    // The good bits are gone already
+    fruit: (c) => {
+      const pear = (x, y, r) => [
+        part(
+          oval(r, r, x, y),
+          '#ff8a78',
+          '#b5203a',
+          (c) => strew(c, 8, x, y, r * 0.75, r * 0.75, (u, v) => dot(c, u, v, 1.5, '#4a1420', 2.2)),
+          x - 3,
+          y - 4,
+          r * 1.7,
+        ),
+      ];
+      const fig = (x, y, a) =>
+        part(put(oval(12, 14), x, y, a), '#a5719c', '#4b1f45', (c) => {
+          fill(c, put(oval(9.5, 11.5), x, y, a), '#fff0d4', '#f0cfa4', x, y, 16);
+          fill(c, put(oval(6.8, 8.6), x, y, a), '#ff8a78', '#b5283c', x, y, 13);
+          strew(c, 8, x, y, 5, 6.5, (u, v) => dot(c, u, v, 1.1, '#ffe6b0'));
+        });
+      paint(
+        c,
+        part(put(leafy(24, 9), -14, -30, -0.5), '#b9e07a', '#3f8a44'),
+        part(put(leafy(22, 8), -10, -30, 0.35), '#c6ec7c', '#4f9a3c'),
+        pear(-14, -26, 14),
+        part(put(oval(8.5, 15), 14, -28, 0.7), '#c98a4a', '#5f2f14', (c) => shine(c, 10, -33, 2, 5, 0.7)),
+        fig(-34, -11, -0.4),
+        pear(34, -11, 13),
+        fig(-3, -10, 0.3),
+        part(put(oval(8, 14), 17, -8, -0.5), '#c98a4a', '#5f2f14', (c) => shine(c, 13, -13, 2, 5, -0.5)),
+        part('M-19 42H19L16 55H-16Z', '#8cc0cc', '#2f6478', null, -10, 42, 40),
+        part('M-55-8Q-34 0-18 1L-13 10L-3 6L2 2Q34 1 55-8C53 24 32 47 0 47C-32 47-53 24-55-8Z', '#a9d8dc', '#3f7f8c', (c) => {
+          line(c, 'M-56 15Q0 42 56 15', '#fff3d8', 5);
+          shine(c, -37, 13, 3.4, 9, -0.45);
+        }),
+      );
+    },
+    // Corner to corner
+    sandwich: (c) => {
+      const half = (x, y, s) => {
+        const g = (d) => put(d, x, y, 0, s);
+        return [
+          part(g('M-44 0L0-34L44 0V26Q44 30 40 30H-40Q-44 30-44 26Z'), '#ffeec0', '#d99a50', null, x - 10, y, 80 * s),
+          part(g('M-40-1L0-32L40-1Z'), '#fff6d8', '#eecb88', (c) => {
+            c.lineWidth = 9 * s;
+            c.strokeStyle = '#c07a34';
+            c.stroke(g('M-46 0L0-36L46 0'));
+          }),
+          part(
+            g('M-45 11Q-34 8-24 11T-2 11T20 11T45 11V19Q38 23 32 19Q28 28 22 19Q8 24-6 19Q-12 25-18 19Q-32 23-45 19Z'),
+            '#e8a85c',
+            '#9c5a20',
+          ),
+        ];
+      };
+      paint(c, plate(42), half(11, -18, 0.8), half(-5, 14, 1));
+      for (const [x, y] of [
+        [-14, -3],
+        [2, -10],
+        [12, 4],
+        [-4, 7],
+      ])
+        dot(c, x, y, 1.8, 'rgba(180,120,60,.5)');
+    },
+    // Every square of it
+    waffles: (c) => {
+      const slice = (x, y) =>
+        part(oval(11.5, 11, x, y), '#fffbd6', '#ecc968', (c) => {
+          for (let k = 0; k < 3; k++) dot(c, x + Math.cos(k * 2.1) * 3, y + Math.sin(k * 2.1) * 3, 1.3, '#9a6a34');
+        });
+      c.save();
+      c.rotate(-0.12);
+      paint(
+        c,
+        part(oval(60, 60), '#fffaf0', '#cdbfa6'),
+        part(puff(0, 0, 46, 10), '#ffdf9a', '#c8803a', (c) => {
+          for (let i = -2; i < 3; i++)
+            for (let j = -2; j < 3; j++) {
+              if (Math.hypot(i, j) > 2.5) continue;
+              c.fillStyle = 'rgba(150,84,28,.6)';
+              c.fill(put(tile(14, 14, 3), i * 18, j * 18));
+              if (i === 2 || (i === 1 && j === 2)) continue;
+              c.fillStyle = '#b5581a';
+              c.fill(put(tile(12.5, 11.5, 3), i * 18, j * 18 + 1));
+              dot(c, i * 18 - 3, j * 18 - 2, 1.5, 'rgba(255,226,170,.8)', 2.8, 0.8);
+            }
+        }),
+        slice(-19, -24),
+        slice(-29, -7),
+        slice(-10, -9),
+        part(put(tile(18, 15, 4), 15, 6, 0.3), '#fff9c0', '#f0c44c'),
+      );
+      c.restore();
+    },
+    // One bite in, and running down the stick
+    lolly: (c) => {
+      c.save();
+      c.rotate(0.2);
+      paint(
+        c,
+        part(put(tile(13, 36, 6), 0, 44), '#ffe6b0', '#c08a48'),
+        part(
+          'M-27 22V-24C-27-60 4-62 14-54Q9-46 17-42Q14-33 24-32Q26-28 27-24V22Q27 32 20 32Q14 32 14 38Q10 45 7 38Q7 32 0 32H-18Q-27 32-27 22Z',
+          '#ffe884',
+          '#f0a02c',
+          (c) => {
+            c.fillStyle = '#f2607a';
+            c.fillRect(-40, -22, 80, 26);
+            c.fillStyle = '#ff9a8a';
+            c.fillRect(-40, 4, 80, 60);
+            line(c, 'M-12-48V26M9-28V26', 'rgba(120,30,40,.22)', 5);
+            shine(c, -20, -20, 3, 17, 0.02);
+          },
+        ),
+      );
+      dot(c, 11, 54, 3.4, '#ff9a8a', 4.6);
+      c.restore();
+    },
+    // Neither is going to last the drive
+    burger: (c) => {
+      const chip = (x, y, a, h) => part(put(tile(9, h, 2.5), x, y, a), '#fff0a8', '#e0962c', null, x, y - 12, 34);
+      paint(
+        c,
+        chip(26, -20, -0.24, 48),
+        chip(49, -20, 0.26, 46),
+        chip(37, -26, 0.04, 52),
+        chip(31, -10, -0.1, 44),
+        chip(44, -10, 0.14, 44),
+        part('M17-8Q38 4 59-8L53 50H23Z', '#ff8a6a', '#b8301f', (c) => line(c, 'M26 26Q38 36 50 26', '#ffe28a', 5)),
+        part('M-58 36H26V42Q26 54 14 54H-46Q-58 54-58 42Z', '#ffd996', '#c07a34'),
+        part(put(tile(90, 15, 7), -16, 29), '#a8683c', '#4e2510'),
+        part('M-60 14H28V20L18 32L8 22H-60Z', '#ffe27a', '#eea62c'),
+        part('M-62 10Q-56 22-49 13T-35 13T-21 13T-7 13T7 13T21 13T31 10V4H-62Z', '#c6ec7c', '#4f9a3c'),
+        part('M-60 6C-62-30-40-36-16-36C8-36 30-30 28 6Q-16 12-60 6Z', '#ffd996', '#c07a34', (c) => {
+          for (const [x, y, a] of [
+            [-40, -14, 0.5],
+            [-26, -26, 1.2],
+            [-12, -14, 0.2],
+            [2, -26, 0.9],
+            [12, -10, 1.5],
+            [-50, -1, 0.9],
+            [-26, -4, 1.4],
+          ])
+            dot(c, x, y, 2, '#fffbe8', 3.4, a);
+        }),
+      );
+      shine(c, -48, -16, 2.6, 6, 0.6);
+    },
+    // The end of the glass is the best part
+    milkshake: (c) => {
+      paint(
+        c,
+        cord('M6 0L24-60', 7, '#fffaf0', (c) => {
+          c.setLineDash([5, 6]);
+          line(c, 'M6 0L24-60', '#e8574a', 7);
+          c.setLineDash([]);
+        }),
+        part('M-22 58Q0 48 22 58Q0 65-22 58ZM-5 56V44H5V56Z', '#eef6f0', '#a9c4bc'),
+        part('M-31-20L-20 36Q-16 46 0 46Q16 46 20 36L31-20Z', '#fffbd0', '#ecc25c', (c) => {
+          line(c, 'M-13-22L-8 48M0-22V48M13-22L8 48', 'rgba(200,146,44,.35)', 3.5);
+          shine(c, -21, 4, 2.6, 15, -0.18);
+        }),
+        part(
+          'M-34-18C-40-28-30-36-22-34C-24-46-8-50-2-44C6-50 20-46 18-35C28-38 38-28 33-18Q0-8-34-18Z',
+          '#fffef8',
+          '#e6d6bc',
+          (c) => line(c, 'M-24-24Q-10-18 4-24M-12-36Q-2-31 8-37', 'rgba(170,130,90,.4)', 3),
+        ),
+        part(put(oval(11, 10), -20, -43), '#fffbd6', '#ecc968', (c) => {
+          for (let k = 0; k < 3; k++) dot(c, -20 + Math.cos(k * 2.1) * 3, -43 + Math.sin(k * 2.1) * 3, 1.3, '#9a6a34');
+        }),
+        berry(-2, -49, 7.5),
+      );
+    },
+    doughnuts: (c) => {
+      const ring = (x, y, R, r) =>
+        `M${x - R} ${y}A${R} ${R} 0 1 1 ${x + R} ${y}A${R} ${R} 0 1 1 ${x - R} ${y}ZM${x - r} ${y}A${r} ${r} 0 1 0 ${x + r} ${y}A${r} ${r} 0 1 0 ${x - r} ${y}Z`;
+      const nut = (x, y, ice, deep, bits) =>
+        part(
+          ring(x, y, 29, 9),
+          '#ffdc98',
+          '#bd7430',
+          (c) => {
+            const p = new Path2D(ring(x, y, 24, 12));
+            fill(c, p, ice, deep, x - 9, y - 11, 44);
+            for (let i = 0; i < 14; i++) {
+              const a = i * 2.4,
+                r = 15.5 + (i % 3) * 2.6;
+              dot(c, x + Math.cos(a) * r, y + Math.sin(a) * r, 1.5, bits[i % bits.length], 3.6, i * 1.3);
+            }
+            shine(c, x - 15, y - 13, 2.2, 6, 0.8);
+          },
+          x - 9,
+          y - 11,
+          50,
+        );
+      paint(
+        c,
+        nut(-25, -24, '#fff8e8', '#e8cf9c', ['#e8574a', '#5fa8a0', '#f0b53c']),
+        nut(28, -16, '#8a5230', '#4a2412', ['#fff3d8', '#ffc9a0']),
+        nut(-3, 25, '#ffc4d0', '#ec7a98', ['#fffef8', '#7fc4c0', '#f0b53c']),
+      );
+    },
+    // For somebody called something else
+    iced: (c) => {
+      paint(
+        c,
+        cord('M2 10L16-62', 6, '#5fa8a0'),
+        part('M-31-22L-23 48Q0 58 23 48L31-22Z', '#e8bc84', '#8a5230', (c) => {
+          c.fillStyle = '#5a3018';
+          c.fillRect(-40, 22, 80, 50);
+          c.fillStyle = 'rgba(90,48,24,.5)';
+          c.fillRect(-40, 10, 80, 14);
+          for (const [x, y, a] of [
+            [-13, -8, 0.3],
+            [9, -6, -0.4],
+            [-3, 8, 0.8],
+          ]) {
+            c.fillStyle = 'rgba(255,250,240,.62)';
+            c.fill(put(tile(17, 17, 4), x, y, a));
+          }
+        }),
+        part(put(tile(38, 20, 4), 0, 31, -0.03), '#fffaf0', '#d9cbb0', (c) =>
+          line(c, 'M-13 34L-11 25L-7 34L-4 26M1 30Q6 23 7 29Q3 36 9 34M12 27V34M12 22V22.2', '#4a3a2a', 2.6),
+        ),
+        part('M-34-20C-34-44-18-48 0-48C18-48 34-44 34-20Z', '#f4fbf6', '#b4d2cb', (c) => {
+          c.fillStyle = '#fff6e0';
+          c.fill(P('M-26-18C-26-32-12-38 0-38C12-38 26-32 26-18Z'));
+          line(c, 'M-18-22Q-6-16 6-23T22-24M-8-32Q0-28 8-33', 'rgba(170,120,70,.45)', 3);
+          shine(c, -23, -33, 2.6, 7, 0.6);
+        }),
+        part(put(tile(74, 9, 4), 0, -20), '#f4fbf6', '#a4c6bf'),
+      );
+      shine(c, -21, 6, 2.6, 12, -0.12);
+    },
+    // One of the squares is already somewhere else
+    bar: (c) => {
+      c.save();
+      c.rotate(-0.38);
+      paint(
+        c,
+        part('M-31-52H-10V-34H10V-52H31V26H-31Z', '#a5623a', '#421c0c', (c) => {
+          for (let i = 0; i < 3; i++)
+            for (let j = 0; j < 4; j++) {
+              if (i === 1 && !j) continue;
+              const x = i * 20.6 - 20.6,
+                y = j * 18 - 43;
+              c.fillStyle = 'rgba(255,196,140,.28)';
+              c.fill(put(tile(15, 12.5, 2.5), x, y));
+              c.fillStyle = '#7a4224';
+              c.fill(put(tile(12.5, 10, 2), x + 1, y + 1));
+            }
+        }),
+        part('M-39 4L-30-7L-20 3L-10-8L1 2L11-9L21 2L31-7L39 1V20H-39Z', '#ffffff', '#b8c4c8', (c) =>
+          line(c, 'M-24 6L-20 18M-4 4L0 18M18 5L14 18', 'rgba(110,126,134,.45)', 2.6),
+        ),
+        part('M-38 13Q0 7 38 13V50Q0 57-38 50Z', '#f0787a', '#a02440', (c) => {
+          line(c, 'M-42 22Q0 16 42 22M-42 43Q0 49 42 43', '#ffdf9c', 3.5);
+          for (const x of [-15, 0, 15]) dot(c, x, 32, 5, '#ffe9bc', 7, 0.5);
+        }),
+      );
+      c.restore();
+      paint(
+        c,
+        part(put(tile(18, 15, 3), 42, 30, 0.5), '#b87044', '#4a2010', (c) => dot(c, 39, 26, 2, 'rgba(255,220,180,.6)', 4, 1)),
+      );
+    },
+    // It was for everyone
+    gateau: (c) => {
+      const edge = 'M-48-6V26Q-44 46 0 46Q44 46 48 26V-6Z';
+      paint(
+        c,
+        plate(42),
+        part(edge, '#a5623a', '#421c0c', (c) => line(c, 'M-50 12Q0 34 50 12', '#ffe9c4', 5)),
+        part(oval(48, 17, 0, -7), '#9c5a34', '#45200e'),
+        // Where the slice was
+        part('M2-8L-16 9V43Q2 49 26 43V8Z', '#fff6e4', '#d9c7a8'),
+        part('M2-8L-16 9V43L2 27Z', '#8a4c28', '#5a2a12', (c) => line(c, 'M4 9L-18 26', '#ffe9c4', 5)),
+        part('M2-8L26 8V43L2 27Z', '#b06c3e', '#74391a', (c) => line(c, 'M0 8L28 26', '#ffe9c4', 5)),
+        [
+          [-34, -10],
+          [-19, -17],
+          [2, -20],
+          [23, -17],
+          [37, -9],
+        ].map(([x, y]) => berry(x, y, 6.8)),
+        cord('M48 60L30 22', 5, '#dfe6e6'),
+        part(put('M-6 8Q-8-2-7-12H-3V-3H-1.5V-12H1.5V-3H3V-12H7Q8-2 6 8Q0 14-6 8Z', 27, 16, -0.44), '#ffffff', '#a9b8bb'),
+      );
+      shine(c, -39, 14, 2.6, 8, 0.05);
+    },
+    // ---- the silly ones
+    scale: (c) => {
+      paint(
+        c,
+        part('M-52-22C-36 10 20 18 44-20L40-34L50-38L56-22C48 16 10 42-22 30C-42 22-54 2-58-16Z', '#fff29a', '#e0a02c', (c) => {
+          line(c, 'M-52-12C-32 16 18 26 50-20', 'rgba(170,110,20,.45)', 3.5);
+          dot(c, 47, -38, 8, '#7a5a2a', 5, 0.2);
+          dot(c, -56, -19, 5, '#7a5a2a');
+        }),
+        part(put(tile(118, 20, 3), 0, 45), '#ffe9b0', '#d0a050', (c) => {
+          for (let i = 0; i < 12; i++) line(c, `M${i * 10 - 55} 34V${i % 5 ? 41 : 46}`, '#5a3a1a', 2.4);
+        }),
+      );
+    },
+    letters: (c) => {
+      const G = {
+        H: 'M-4-6V6M4-6V6M-4 0H4',
+        E: 'M4-6H-4V6H4M-4 0H2',
+        L: 'M-4-6V6H4',
+        O: 'M0-6C6-6 6 6 0 6C-6 6-6-6 0-6',
+        Z: 'M-4-6H4L-4 6H4',
+        Q: 'M0-6C6-6 6 6 0 6C-6 6-6-6 0-6M2 3L6 8',
+        K: 'M-4-6V6M4-6L-4 0L4 6',
+      };
+      paint(
+        c,
+        part(oval(60, 57), '#fffaf0', '#c9ae88', (c) => {
+          c.lineWidth = 5;
+          c.strokeStyle = '#d9864a';
+          c.stroke(oval(54, 51));
+        }),
+        part(oval(46, 43), '#ff9a62', '#b83a1c'),
+      );
+      [
+        ['H', -29, -6, -0.24],
+        ['E', -15, -10, 0.1],
+        ['L', 0, -11, -0.06],
+        ['L', 14, -9, 0.14],
+        ['O', 29, -5, 0.1],
+        ['Q', -23, 16, 0.7],
+        ['Z', -5, 22, -0.5],
+        ['K', 17, 18, 0.5],
+        ['E', 3, -31, 1.9],
+        ['O', -20, -29, 0],
+      ].forEach(([k, x, y, a], i) => {
+        const p = put(G[k], x, y, a, i < 5 ? 1.12 : 0.85);
+        for (const [w, s] of [
+          [8, i < 5 ? INK : 'rgba(120,40,16,.6)'],
+          [4, i < 5 ? '#fff6d0' : '#ffd9a0'],
+        ]) {
+          c.lineWidth = w;
+          c.strokeStyle = s;
+          c.stroke(p);
+        }
+      });
+    },
+    disco: (c) => {
+      c.save();
+      for (const [a, b, s] of [
+        [-62, -34, 'rgba(255,150,170,.5)'],
+        [-20, 6, 'rgba(255,226,120,.5)'],
+        [30, 60, 'rgba(130,214,206,.5)'],
+      ]) {
+        c.fillStyle = s;
+        c.fill(P(`M0-24L${a} 44H${b}Z`));
+      }
+      c.restore();
+      paint(
+        c,
+        part('M-56 38L0 20L56 38L0 60Z', '#fff3d8', '#d9a0b0', (c) => {
+          const at = (u, v) => `${(u - v) * 14} ${20 + (u + v) * 4.8}`;
+          for (let u = 0; u < 4; u++)
+            for (let v = 0; v < 4; v++) {
+              c.fillStyle = ['#f2607a', '#ffd95c', '#5fc0b4', '#fff6e0'][(u * 3 + v * 2) % 4];
+              c.fill(P(`M${at(u, v)}L${at(u + 1, v)}L${at(u + 1, v + 1)}L${at(u, v + 1)}Z`));
+            }
+        }),
+        cord('M0-44V-64', 3.5, '#6c7478'),
+        part(oval(33, 33, 0, -18), '#ffffff', '#6f86a0', (c) => {
+          for (let i = 0; i < 40; i++) {
+            const y = Math.floor(i / 6) * 10 - 48,
+              x = ((i % 6) - 2.5) * 11.5,
+              s = ['#ffc4d0', '#ffe9a0', '#a6e4dc', null, null][(i * 7) % 5];
+            if (!s) continue;
+            c.fillStyle = s;
+            c.fillRect(x - 5, y, 10, 9);
+          }
+          c.lineWidth = 1.8;
+          c.strokeStyle = 'rgba(50,64,90,.55)';
+          for (let i = -2; i < 3; i++)
+            line(c, `M-40 ${i * 11 - 18}Q0 ${i * 11 - 18 + 5} 40 ${i * 11 - 18}`, 'rgba(50,64,90,.55)', 1.8);
+          for (const w of [6, 18, 28]) {
+            c.lineWidth = 1.8;
+            c.stroke(oval(w, 33, 0, -18));
+          }
+        }),
+      );
+      const star = (x, y, r) => {
+        c.fillStyle = '#fffef0';
+        c.fill(
+          P(`M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z`),
+        );
+      };
+      star(-13, -32, 11);
+      star(46, -36, 9);
+      star(-50, -10, 8);
+    },
+    // Unbothered
+    shades: (c) => {
+      paint(
+        c,
+        each(5, (i) =>
+          part(put(leafy(i === 2 ? 44 : 36, 9), (i - 2) * 4, -14, (i - 2) * 0.46), '#c6ec7c', '#3f8a44', null, 0, -20, 44),
+        ),
+        part(oval(34, 38, 0, 22), '#ffe884', '#d9862c', (c) => {
+          for (let i = -6; i < 7; i++)
+            line(c, `M${i * 13 - 50} -20L${i * 13 + 30} 66M${i * 13 + 50} -20L${i * 13 - 30} 66`, 'rgba(150,84,20,.42)', 2.6);
+        }),
+        cord('M-32 8H32', 5, '#2c2a30'),
+        part('M-31 5H-3Q-3 25-16 25Q-31 25-31 5Z', '#5a5a68', '#17161c', (c) =>
+          line(c, 'M-26 18L-14 5', 'rgba(255,255,255,.5)', 4),
+        ),
+        part('M31 5H3Q3 25 16 25Q31 25 31 5Z', '#5a5a68', '#17161c', (c) => line(c, 'M8 18L20 5', 'rgba(255,255,255,.5)', 4)),
+      );
+      line(c, 'M-9 38Q3 47 14 36', INK, 4.5);
+    },
+    sock: (c) => {
+      steam(c, -34, -10);
+      const p = 'M-12-56H26V6C26 14 33 18 43 23C62 32 58 54 38 54H6C-12 54-18 42-16 28C-14 10-12-6-12-26Z';
+      paint(
+        c,
+        part(p, '#fff3d8', '#d9b98a', (c) => {
+          for (let i = 0; i < 4; i++) line(c, `M-24 ${i * 13 - 32}H40`, i % 2 ? '#e8574a' : '#4f9a9a', 5.5);
+          dot(c, -8, 46, 21, '#4f9a9a', 19);
+          dot(c, 54, 44, 20, '#e8574a', 24, 0.3);
+        }),
+        part(put(tile(46, 15, 5), 7, -52), '#ff8a6a', '#b8301f', (c) =>
+          line(c, 'M-10-60V-44M-2-60V-44M6-60V-44M14-60V-44M22-60V-44', 'rgba(110,20,16,.4)', 2.6),
+        ),
+      );
+      line(c, 'M12 24q5-5 9 0t9 1', 'rgba(90,60,40,.45)', 2.6);
+    },
+    // Please do not eat the inhabitants
+    planet: (c) => {
+      c.save();
+      paint(c, plate(46));
+      c.translate(0, -8);
+      c.rotate(0.2);
+      const band = new Path2D('M-57 0A57 17 0 1 0 57 0A57 17 0 1 0-57 0ZM-41 0A41 9 0 1 1 41 0A41 9 0 1 1-41 0Z');
+      const land = (c) => {
+        c.fillStyle = '#8fcf6a';
+        c.fill(
+          P(
+            'M-30-6C-20-26-4-24-8-12C-4-4-14 4-20 2C-28 4-32 0-30-6ZM10-32C24-28 32-14 28-8C20-6 16-14 8-18ZM-6 14C6 8 20 12 16 22C8 30-6 26-6 14Z',
+          ),
+        );
+        line(c, 'M-24-18Q-14-26-2-20M12-6Q20-10 30-5', 'rgba(255,255,255,.75)', 6);
+      };
+      paint(
+        c,
+        part(oval(31, 31), '#a6e4dc', '#2f6f8c', land, -14, -16, 70),
+        part(band, '#ffe6a8', '#d9964c', (c) => {
+          c.lineWidth = 2.6;
+          c.strokeStyle = 'rgba(150,84,30,.5)';
+          c.stroke(oval(49, 13));
+        }),
+      );
+      // The near side of it goes behind the ring, the far side in front
+      const top = P('M-30.7 4A31 31 0 1 1 30.7 4Q0 13-30.7 4Z');
+      c.lineWidth = 6;
+      c.strokeStyle = INK;
+      c.stroke(top);
+      fill(c, top, '#a6e4dc', '#2f6f8c', -14, -16, 70);
+      c.save();
+      c.clip(top);
+      land(c);
+      c.restore();
+      shine(c, -17, -17, 3.4, 8, 0.8);
+      c.restore();
+      paint(c, part(puff(33, -46, 10, 7), '#ffffff', '#c4d2da'));
+      line(c, 'M28-33L26-28M35-33L33-28', '#7fc4e8', 3);
+    },
+    deluxe: (c) => {
+      paint(
+        c,
+        part(oval(61, 24, 0, 30), '#fffaf0', '#cdbfa6', (c) => {
+          c.strokeStyle = '#d9a83c';
+          c.lineWidth = 2.6;
+          c.stroke(oval(54, 19, 0, 29));
+        }),
+        cube(0, 8, 23),
+        part(put(leafy(26, 9), 0, -18, -0.5), '#b9e07a', '#3f8a44'),
+        part(put(leafy(24, 8), 1, -18, 0.45), '#c6ec7c', '#4f9a3c'),
+        berry(0, -19, 5.5),
+      );
+      for (let i = 0; i < 6; i++) dot(c, 23 + i * 5.4, 43 - i * 2.3, 4.2 - i * 0.5, '#a5283c');
+      line(c, 'M-44 31Q-38 42-20 44', '#8a5a2a', 4);
+      line(c, 'M-40-28V-14M-47-21H-33M42-26V-16M37-21H47', 'rgba(255,248,230,.85)', 3.5);
+    },
   };
-  return { FOOD_ART: foods, DISH_ART: dishes };
+  /* When a mix is no dish. in: the foods that went in, as ids, so that bits of them stick out. tint: the light and dark of the one to blame */
+  const tints = {
+    grain: ['#ffe6a8', '#c08a3c'],
+    salt: ['#d4e8c4', '#5f8f70'],
+    syrup: ['#ffd06a', '#b5661a'],
+    blossom: ['#ff9a72', '#b83a24'],
+    bean: ['#d2ec8c', '#5f9a34'],
+    pod: ['#eccb8c', '#9c6c30'],
+    pear: ['#ff9aa0', '#b8284c'],
+    date: ['#c98a4a', '#5f2f14'],
+    fig: ['#c48aba', '#5c2a58'],
+    cane: ['#e4f0a0', '#8fa83c'],
+    pineapple: ['#ffec8a', '#e09a24'],
+    peanut: ['#f3cf92', '#a5682c'],
+    banana: ['#fff2a0', '#dfa63a'],
+    ginger: ['#f8dc9c', '#c08a48'],
+    coffee: ['#a5714a', '#3a1c0e'],
+    breadfruit: ['#dcec98', '#7fa044'],
+    cocoa: ['#a5623a', '#421c0c'],
+    vanilla: ['#fff3c4', '#d9b46a'],
+  };
+  // Bits of what went in, x, y and tilt each
+  const bits = (c, list, spots) =>
+    list.slice(0, spots.length).forEach((id, i) => {
+      const [x, y, a, s = 0.42] = spots[i];
+      c.save();
+      c.translate(x, y);
+      c.rotate(a);
+      c.scale(s, s);
+      foods[id](c);
+      c.restore();
+    });
+  const eyes = (c, x, y, gap = 9, look = 1.5) => {
+    for (const k of [-gap, gap]) {
+      dot(c, x + k, y, 6.6, INK);
+      dot(c, x + k, y, 5, '#fffef4');
+      dot(c, x + k + look, y + 0.6, 2.4, INK);
+    }
+  };
+  const flops = {
+    // It won, against the knife
+    brick: (c, list) => {
+      steam(c, -8, -32);
+      bits(c, list, [
+        [-26, -20, -0.5],
+        [4, -26, 0.1],
+        [-44, -2, -0.9],
+      ]);
+      paint(
+        c,
+        part('M-52-4L14-20L52-6L-12 14Z', '#ffd7a4', '#d38a58'),
+        part('M-52-4L-12 14V48L-52 26Z', '#d98a58', '#8f4a28', (c) =>
+          line(c, 'M-40 2L-34 14L-40 22L-32 34', 'rgba(70,28,12,.65)', 3),
+        ),
+        part('M-12 14L52-6V24L-12 48Z', '#eda46c', '#a85a30', (c) => {
+          line(c, 'M34 2L26 10L32 18L22 26', 'rgba(70,28,12,.6)', 3);
+          strew(c, 9, 14, 20, 28, 12, (x, y) => dot(c, x, y, 1.7, 'rgba(90,40,16,.4)'));
+        }),
+        cord('M58-52L46-38', 9, '#4f9a9a'),
+        part('M50-42L40-34C30-26 34-16 22-14C28-22 24-32 34-40L43-49Z', '#ffffff', '#a9b8bb'),
+      );
+    },
+    burnt: (c, list) => {
+      c.lineCap = 'round';
+      line(c, 'M-22-26q-12-9-2-18t2-20M4-32q-10-8 0-17t0-14M26-24q-9-9 1-17t1-17', 'rgba(206,196,188,.5)', 7);
+      paint(
+        c,
+        cord('M40 36L62 56', 11, '#8a4a28'),
+        part(oval(52, 25, -4, 24), '#7d868c', '#2c3338'),
+        part(oval(43, 18, -4, 21), '#4a5358', '#1c2226'),
+      );
+      bits(c, list, [
+        [-28, -2, -0.6, 0.38],
+        [18, -5, 0.6, 0.38],
+        [-4, -14, 0.1, 0.38],
+      ]);
+      paint(
+        c,
+        part(puff(-4, 11, 24, 8), '#6a5a54', '#1c1412', (c) => {
+          line(c, 'M-22 6L-12 14L-16 24M-2-8L2 6L-6 14M14 4L8 16L14 26', '#ff9a4a', 3.4);
+          line(c, 'M-22 6L-12 14L-16 24M-2-8L2 6L-6 14M14 4L8 16L14 26', '#ffe08a', 1.2);
+        }),
+      );
+      for (const [x, y] of [
+        [-36, -14],
+        [36, -10],
+        [14, -26],
+      ])
+        dot(c, x, y, 2.2, '#ffb05a');
+    },
+    // The spoon stays
+    goo: (c, list, [light, dark]) => {
+      bits(c, list, [
+        [-36, -4, -0.5],
+        [46, 2, 0.5, 0.38],
+        [-10, -14, 0, 0.36],
+      ]);
+      paint(
+        c,
+        cord('M9 22L25-52', 5.5, '#dfe6e6'),
+        part(put(oval(9.5, 13), 27, -52, 0.2), '#ffffff', '#a9b8bb'),
+        part(
+          'M-50 44C-62 36-52 22-40 24C-36 8-18 8-10 14C-4 6 4-4 11-24C15-28 19-26 18-20C15-2 20 8 26 14C38 10 48 20 46 28C62 28 62 46 48 48Q0 60-50 44Z',
+          light,
+          dark,
+          (c) => {
+            shine(c, -34, 28, 3, 9, 1.1);
+            shine(c, 38, 26, 2.6, 7, 1.2);
+            dot(c, -8, 34, 6, 'rgba(255,255,255,.28)');
+            dot(c, 12, 42, 4, 'rgba(255,255,255,.28)');
+            dot(c, -24, 42, 3.4, 'rgba(255,255,255,.28)');
+          },
+          -14,
+          16,
+          70,
+        ),
+      );
+      line(c, 'M14-8L16-22M22-4L24-16', light, 3);
+    },
+    // It has noticed you
+    wobble: (c, list, [light, dark]) => {
+      line(c, 'M-63-26q-5 6 0 11t0 11M63-26q5 6 0 11t0 11', 'rgba(255,248,230,.75)', 4);
+      bits(c, list, [
+        [-30, -26, -0.5],
+        [31, -26, 0.5],
+        [0, -40, 0.05],
+      ]);
+      paint(
+        c,
+        part('M-42 12C-48-12-32-28-16-24C-6-34 12-34 20-24C36-26 48-10 42 12Q0 24-42 12Z', light, dark, (c) => {
+          strew(c, 9, 0, 0, 34, 20, (x, y, i) => dot(c, x, y, 2 + (i % 3), 'rgba(255,255,255,.25)'));
+        }),
+        part('M-19 42H19L16 55H-16Z', '#fff6e2', '#c9ae88', null, -10, 42, 40),
+        part('M-55 4Q0 22 55 4C53 30 32 48 0 48C-32 48-53 30-55 4Z', '#fff6e2', '#c9ae88', (c) => {
+          line(c, 'M-56 22Q0 48 56 22', '#d9864a', 5);
+          shine(c, -37, 24, 3.2, 8, -0.45);
+        }),
+      );
+      eyes(c, 0, -7, 10, 2);
+    },
+    // With an umbrella, in case that helps
+    puddle: (c, list, [light, dark]) => {
+      paint(
+        c,
+        part(
+          'M-50 40C-66 32-56 16-38 18C-34 6-10 4 0 12C12 2 34 4 38 16C58 14 66 32 50 38C46 54 18 56 4 50C-14 60-44 54-50 40Z',
+          light,
+          dark,
+          (c) => {
+            shine(c, -34, 26, 3, 10, 1.3);
+            shine(c, 40, 24, 2.4, 7, 1.4);
+            line(c, 'M-22 40Q-6 46 12 40', 'rgba(255,255,255,.35)', 3.5);
+          },
+          -14,
+          20,
+          72,
+        ),
+      );
+      bits(c, list, [
+        [-26, 14, -0.7, 0.46],
+        [32, 30, 0.9, 0.4],
+        [-2, 38, 1.8, 0.34],
+      ]);
+      paint(
+        c,
+        cord('M6 30L16-34', 3.5, '#f3d59a'),
+        part(
+          'M-20-14C-16-44 6-56 19-52C36-48 52-30 50-2C42-12 34-12 27-4C20-16 8-18 2-8C-4-18-12-20-20-14Z',
+          '#ffd95c',
+          '#f08a2c',
+          (c) => {
+            c.fillStyle = '#f2607a';
+            c.fill(P('M19-54L2-4L27 2ZM19-54L-24-34V-8L-8-14Z'));
+            line(c, 'M19-52L2-6M19-52L27-2', 'rgba(110,30,30,.35)', 2.4);
+          },
+        ),
+        part(oval(3.4, 3.4, 19, -54), '#fff3d8', '#d9a83c'),
+      );
+      dot(c, -58, 52, 4, dark, 3);
+      dot(c, 58, 50, 3, dark, 2.4);
+    },
+    fizz: (c, list, [light, dark]) => {
+      const pop = (x, y, r) =>
+        part(
+          oval(r, r, x, y),
+          '#ffffff',
+          light,
+          (c) => shine(c, x - r * 0.35, y - r * 0.3, r * 0.2, r * 0.35, 0.6),
+          x,
+          y,
+          r * 1.4,
+        );
+      line(c, 'M-34-46L-42-56M0-54V-66M35-44L44-54M-50-24L-62-28M52-22L63-26', 'rgba(255,248,230,.85)', 4);
+      bits(c, list, [
+        [-25, -40, -0.5],
+        [27, -40, 0.5],
+        [1, -46, 0],
+      ]);
+      paint(
+        c,
+        part('M-30-8H30V40Q30 54 16 54H-16Q-30 54-30 40Z', '#f4fbf6', '#a4c6bf', (c) => {
+          c.fillStyle = light;
+          c.fillRect(-40, 2, 80, 60);
+          fill(c, P('M-30 4H30V56H-30Z'), light, dark, -8, 14, 62);
+          strew(c, 12, 0, 28, 22, 20, (x, y, i) => dot(c, x, y, 2 + (i % 3) * 1.2, 'rgba(255,255,255,.55)'));
+          shine(c, -21, 24, 3, 15, 0);
+        }),
+        part(
+          'M-34-4C-48-6-46-22-34-22C-34-36-16-38-10-30C-2-40 16-38 18-28C32-34 44-22 36-12C46-4 40 14 32 12C32 24 22 24 21 12Q0 2-20 10C-20 34-34 34-34 18Z',
+          '#fffef8',
+          light,
+          (c) => {
+            for (const [x, y, r] of [
+              [-22, -16, 6],
+              [0, -20, 7],
+              [22, -14, 6],
+              [-8, -6, 4],
+              [10, -4, 4],
+            ]) {
+              c.lineWidth = 2.4;
+              c.strokeStyle = 'rgba(120,90,60,.3)';
+              c.stroke(oval(r, r, x, y));
+            }
+          },
+          -8,
+          -20,
+          90,
+        ),
+        pop(-46, -40, 6),
+        pop(47, -34, 7.5),
+        pop(13, -52, 5),
+      );
+    },
+    cube: (c) => {
+      paint(c, plate(38), cube(0, 8, 30));
+      line(c, 'M-22 4L-10 10M-22 14L-12 19', 'rgba(255,255,255,.35)', 3);
+    },
+    // It wants this to go well
+    hat: (c, list) => {
+      line(c, 'M-44-30l4 8M46-26l-6 7M-52 0h8M54 4h-8', '#f2607a', 4.5);
+      line(c, 'M-34-44l6 5M38-46l-4 7', '#5fc0b4', 4.5);
+      paint(
+        c,
+        plate(42),
+        cube(0, 16, 27),
+        part('M-19-3L3-60L22-7Q2 6-19-3Z', '#ffd95c', '#f08a2c', (c) => {
+          line(c, 'M-16-26L28-14M-8-46L24-34', '#f2607a', 6);
+          line(c, 'M-24-8L26 4', '#5fc0b4', 6);
+        }),
+        part(puff(3, -58, 7, 6), '#ffffff', '#ffc4d0'),
+      );
+      eyes(c, -13, 18, 6, 0.6);
+      line(c, 'M-18 30Q-13 34-8 31', INK, 3);
+      bits(c, list, [[42, 30, 0.4, 0.34]]);
+    },
+  };
+  // A flop from flopOf, and the foods it was made of, as places in FOODS
+  const flopped = (f, ks) => (c) => {
+    const ids = ks.map((k) => FOODS[k].id);
+    flops[f.id](c, ids, tints[f.blame || ids[0]]);
+  };
+  return { FOOD_ART: foods, DISH_ART: dishes, flopArt: flopped };
 })();
 // One of them on a canvas of its own
 function picture(draw, size = 224) {

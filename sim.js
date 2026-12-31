@@ -1706,7 +1706,7 @@ class World {
   reward({ gift }) {
     if (!gift) return;
     const local = (n) => PARTS[n].every((k) => Object.keys(FOODS[k].from).some((id) => this.kinds.includes(kindOf(id)))),
-      id = !this.known[gift] ? gift : DISHES.find((d, n) => !this.known[d.id] && local(n))?.id;
+      id = !this.known[gift] ? gift : DISHES.find((d, n) => !d.secret && !this.known[d.id] && local(n))?.id;
     if (!id) return;
     this.learn(id);
     this.gift = id;
@@ -1721,14 +1721,19 @@ class World {
       this.learn(dish.id);
       return { dish, fresh };
     }
-    const near = nearest(ks, (m) => !this.known[DISHES[m].id] && PARTS[m].every((k) => ks.includes(k) || can(k))),
+    const lost = REAL.filter((d) => !this.known[d.id]),
+      near = nearest(ks, (m) => lost.includes(DISHES[m]) && PARTS[m].every((k) => ks.includes(k) || can(k))),
       id = near && DISHES[near[0]].id,
       knew = this.hunch[id] || [],
-      { say, sure } = verdict(near, knew);
+      { say, sure } = verdict(near, knew, lost.length <= 12);
     if (sure.length) this.hunch[id] = [...new Set([...knew, ...sure])].filter((k) => k >= 0 || !sure.includes(~k));
     this.tried.add(maskOf(ks));
     for (const k of ks) this.food[k]--;
-    return { say, near: sure.length ? id : null };
+    // Half of a silly one, with nothing else in there, gives itself away
+    const odd = DISHES.find(
+      (d, m) => d.secret && !this.known[d.id] && ks.length * 2 >= PARTS[m].length && ks.every((k) => PARTS[m].includes(k)),
+    );
+    return { say: odd ? `${say} ${odd.tell}` : say, near: sure.length ? id : null };
   }
   canMake(d) {
     return FOODS.every((f, n) => this.food[n] >= (d.need[f.id] || 0));
@@ -2154,7 +2159,7 @@ class World {
       [known, hunch, tried] = d.kn || [[], {}, []];
     known.filter(real).forEach((id) => (w.known[id] = 1));
     for (const id in hunch) if (real(id) && !w.known[id]) w.hunch[id] = hunch[id].filter((k) => FOODS[k < 0 ? ~k : k]);
-    w.tried = new Set(tried);
+    w.tried = new Set(tried.filter((m) => !PARTS.some((ks) => maskOf(ks) === m))); // what made nothing then may be a dish now
     w.recall();
     return w;
   }

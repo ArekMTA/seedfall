@@ -604,7 +604,8 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       assert.equal(new Set(PARTS.map(maskOf)).size, DISHES.length, 'no two dishes are made of the same foods');
       assert(
         PARTS.every((ks) => ks.length && ks.length <= TRAY) &&
-          DISHES.every((d) => d.wish && d.memory) &&
+          REAL.every((d) => d.wish) &&
+          DISHES.every((d) => d.memory) &&
           FOODS.every((f) => f.is),
       );
       const c = new World(4),
@@ -624,7 +625,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       // Following the hints always leads somewhere: a player who does only what the printer says finds everything
       const b = new World(9);
       let tries = 0;
-      const deep = () => DISHES.filter((d) => !b.known[d.id]).length;
+      const deep = () => REAL.filter((d) => !b.known[d.id]).length;
       while (deep() && tries < 900) {
         b.food.fill(9);
         const own = FOODS.map((f, k) => k).sort(() => b.rand() - 0.5);
@@ -635,11 +636,31 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
         tries++;
       }
       assert(!deep(), `${deep()} dishes not found in ${tries} tries`);
-      console.log(`   all ${DISHES.length} recipes found in ${tries} tries`);
+      const odd = DISHES.filter((d) => d.secret);
+      assert(!odd.some((d) => b.hunch[d.id]), 'the silly ones are never half remembered');
+      assert(
+        /bass line/.test(c.mix(F('pear', 'pod')).say) && !/bass line/.test(c.mix(F('pear', 'pod', 'salt')).say),
+        'but one gives itself away',
+      );
+      console.log(
+        `   all ${REAL.length} recipes found in ${tries} tries, and ${odd.filter((d) => b.known[d.id]).length} of ${odd.length} secrets`,
+      );
+      odd.forEach((d) => assert(c.food.fill(9) && c.mix(PARTS[DISHES.indexOf(d)]).dish === d && c.make(d)));
+      // Whatever you put in, it goes wrong in a way that has a name, and always the same way
+      const seen = {};
+      for (let m = 1; m < 1 << FOODS.length; m += 1 + ((m * 7) % 61)) {
+        const ks = FOODS.map((f, k) => k).filter((k) => (m >> k) & 1);
+        if (ks.length > TRAY || dishOf(ks) >= 0) continue;
+        const f = flopOf(ks);
+        seen[f.id] = (seen[f.id] || 0) + 1;
+        assert(FLOPS.some((o) => o.id === f.id) && f.name && !/[{}]|undefined/.test(f.name) && flopOf(ks).name === f.name);
+        assert(!f.blame || ks.some((k) => FOODS[k].id === f.blame));
+      }
+      assert.equal(Object.keys(seen).length, FLOPS.length, 'every kind of failure happens: ' + Object.keys(seen));
       // Goals bring some back, and another one if you had it already
       const g = new World(4),
         gifts = Object.values(BIOMES).flatMap((o) => o.goals.map((e) => e.gift).filter(Boolean));
-      assert(gifts.length > 8 && gifts.every((id) => DISHES.some((d) => d.id === id)) && new Set(gifts).size === gifts.length);
+      assert(gifts.length > 8 && gifts.every((id) => REAL.some((d) => d.id === id)) && new Set(gifts).size === gifts.length);
       g.reward({ gift: 'cake' });
       assert(g.known.cake && g.gift === 'cake');
       g.reward({ gift: 'cake' });

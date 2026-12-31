@@ -319,6 +319,7 @@ const CRATER_GOALS = [
   },
   {
     id: 'held',
+    gift: 'sandwich',
     text: 'Hold the ground on 12% of the land',
     hint: 'Every shower washes soil and nitrogen off bare ground. Cover it closely with ferns, peanut and pineapple. The Ground hold layer shows what the rain would take.',
     test: (s) => [s.held * 100, 12],
@@ -366,6 +367,7 @@ const CRATER_GOALS = [
   },
   {
     id: 'chocolate',
+    gift: 'gateau',
     text: 'Make chocolate ice cream',
     hint: 'Gather cocoa, vanilla and sugar cane when they are ripe, and take them to the printer.',
     test: (s) => [s.treat, 1],
