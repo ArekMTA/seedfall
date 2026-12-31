@@ -1074,9 +1074,14 @@
         $(b).setAttribute('aria-expanded', n === p);
       }
     };
+    const levels = () => {
+      for (const k of ['music', 'sound'])
+        $(`#mix [for=s-${k}] b`).textContent = prefs[k] ? Math.round(prefs[k] * 100) + '%' : 'Off';
+    };
     function settings() {
       for (const k of ['controls', 'quality', 'fps', 'nights']) press(`#s-${k} button`, 's', prefs[k]);
       for (const k of ['music', 'sound', 'look']) $('#s-' + k).value = prefs[k];
+      levels();
       $('#keys').innerHTML = HELP[touch ? 'touch' : 'keys'].map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('');
     }
     function lock() {
@@ -1509,18 +1514,18 @@
       prefs.look = +e.target.value;
       prefsSave();
     });
-    $('#s-music').addEventListener('input', (e) => {
-      sound.vol.music = prefs.music = +e.target.value;
-      sound.start();
-      sound.volume();
-      prefsSave();
-    });
-    $('#s-sound').addEventListener('input', (e) => {
-      sound.vol.world = prefs.sound = +e.target.value;
-      sound.start();
-      sound.volume();
-      prefsSave();
-    });
+    for (const [k, bus] of [
+      ['music', 'music'],
+      ['sound', 'world'],
+    ])
+      $('#s-' + k).addEventListener('input', (e) => {
+        sound.vol[bus] = prefs[k] = +e.target.value;
+        sound.start();
+        sound.volume();
+        levels();
+        prefsSave();
+      });
+    $('#s-sound').addEventListener('change', () => setTimeout(() => sound.note('plant'), 250)); // hear how loud that is
     const snapshot = () => ({
         w: world.save(),
         can,

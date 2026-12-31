@@ -72,14 +72,16 @@
 <div id="menu" class="sheet" role="dialog" aria-label="Menu">
   <div id="cover"><h1>Seedfall</h1><p id="blurb"></p>
     <nav><button id="go">Begin</button><button data-do="settings" id="b-set" aria-expanded="false">Settings</button><button data-do="keys" id="b-keys" aria-expanded="false">Controls</button><button id="new">New planet</button><button id="learn">Tutorial</button><button id="last" hidden>Last planet</button></nav>
+    <div id="mix">
+      <label for="s-music"><span>Music <b></b></span><input id="s-music" type="range" min="0" max="1" step="0.05"></label>
+      <label for="s-sound"><span>Sound effects <b></b></span><input id="s-sound" type="range" min="0" max="1" step="0.05"></label>
+    </div>
   </div>
   <div id="settings" class="side" hidden>
     <div class="set"><span>Controls</span><div class="group" id="s-controls"><button data-s="auto">Auto</button><button data-s="pc">Keyboard</button><button data-s="touch">Touch</button></div></div>
     <div class="set"><span>Graphics</span><div class="group" id="s-quality"><button data-s="auto">Auto</button><button data-s="low">Low</button><button data-s="medium">Medium</button><button data-s="high">High</button></div></div>
     <div class="set"><span>Frame rate</span><div class="group" id="s-fps"><button data-s="auto">Auto</button><button data-s="60">Save power</button><button data-s="full">Full</button></div></div>
     <div class="set"><span>Nights</span><div class="group" id="s-nights"><button data-s="on">On</button><button data-s="off">Always day</button></div></div>
-    <label class="set" for="s-music"><span>Music</span><input id="s-music" type="range" min="0" max="1" step="0.05"></label>
-    <label class="set" for="s-sound"><span>Sounds</span><input id="s-sound" type="range" min="0" max="1" step="0.05"></label>
     <label class="set" for="s-look"><span>Look speed</span><input id="s-look" type="range" min="0.3" max="2.5" step="0.1"></label>
   </div>
   <div id="keys" class="side" hidden></div>

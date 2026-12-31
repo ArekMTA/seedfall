@@ -2131,3 +2131,29 @@ body[data-lesson='4'] #vault:has(.seed[data-k='0'][aria-pressed='true']) [data-d
 body.touch #flight kbd {
   display: none;
 }
+
+/* Volume, right on the menu */
+#mix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  margin-top: 14px;
+}
+#mix label {
+  flex: 1 1 150px;
+  max-width: 220px;
+  text-shadow: 0 1px 8px rgba(24, 18, 40, 0.8);
+}
+#mix span {
+  display: flex;
+  justify-content: space-between;
+}
+#mix b {
+  font-weight: 400;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+#mix input {
+  width: 100%;
+  margin: 0;
+}
