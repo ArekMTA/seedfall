@@ -10,6 +10,7 @@
     const fresh = !world,
       unread = fresh && !!data;
     world ||= new World();
+    let away = Store.read(Store.AWAY) || {}; // the other places on this planet, as they were left
     const prefs = {
       controls: 'auto',
       quality: 'auto',
@@ -54,16 +55,15 @@
       hand = new Hand(cam),
       sound = new Sound();
     sound.vol = { music: prefs.music, world: prefs.sound };
-    plants.takePictures(gl);
 
     // Player and state
     const me = { ...LANDING, step: 0, ...data?.me };
     let yaw = me.yaw,
       pitch = me.pitch;
     let tool = 'plant',
-      seed = Math.max(0, data ? kindOf(data.kind || OLD_KINDS[data.seed]) : 2),
-      inHand = world.awake[seed] ? seed : 2, // the last seed taken that was awake
-      before = 2, // and the one before it
+      seed = Math.max(0, data ? kindOf(data.kind || OLD_KINDS[data.seed]) : world.bio.first),
+      inHand = world.awake[seed] ? seed : world.bio.first, // the last seed taken that was awake
+      before = world.bio.first, // and the one before it
       size = 1,
       layer = 'land',
       lastScan = 'fit',
@@ -71,7 +71,7 @@
       pace = 1, // the speed to go back to after a pause
       sort = 'stage', // or the id of an effect
       only = { ready: false, none: false }, // these two can be on together, and with an effect
-      order = SPECIES.map((s, k) => k),
+      order = world.kinds.slice(),
       screen = 'menu',
       begun = false,
       using = false,
@@ -107,6 +107,14 @@
     const replant = () => plants.all(world, ground, me, quality);
     // Puts the world that is loaded on the screen
     function present() {
+      const { look } = world.bio;
+      sky.tint(look);
+      EARTH.sand.set(look.ground);
+      EARTH.rock.set(look.rock);
+      [SAND[0], SAND[1], SAND[2]] = look.map;
+      LIE[0] = look.crag;
+      const fresh = plants.bring(world.kinds, gl);
+      if (studio) studio.invite(fresh);
       ground.use(world);
       stones.build(world, ground);
       home.place();
@@ -115,6 +123,7 @@
       creepers.use(world, ground);
       dirty = true;
     }
+    let studio = null;
     present();
     // When each slow job last ran. True when it is due again, at most once in so many ms
     const at = {},
@@ -154,7 +163,8 @@
     beam.renderOrder = 5;
     out.add(beam);
     const minimap = new MiniMap($('#mini canvas'));
-    const studio = new Studio(scene, plants, sky, gl);
+    studio = new Studio(scene, plants, sky, gl);
+    studio.invite(world.kinds);
     const shadowBox = (r) => studio.shadowBox(r);
     const stageOn = (on, k = -1) => {
       out.visible = !on;
@@ -544,7 +554,7 @@
       const n = living()[seed],
         planted = notes.planted[s.id] || 0,
         cell = (a, b) => `<div><b>${a}</b><span>${b}</span></div>`,
-        top = `<h2>${s.name}</h2><p class="fine">${STAGES[s.stage]}</p><div class="facts">${cell(world.seeds[seed], 'seeds left')}${cell(share(seed).replace('under ', '&lt;'), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div><p class="how">${sizes(seed, n)}</p>`,
+        top = `<h2>${s.name}</h2><p class="fine">${BIOMES[s.home].stages[s.stage]}</p><div class="facts">${cell(world.seeds[seed], 'seeds left')}${cell(share(seed).replace('under ', '&lt;'), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div><p class="how">${sizes(seed, n)}</p>`,
         best = `<div class="chips">${effects(s)
           .slice()
           .sort((a, b) => b.level - a.level)
@@ -589,9 +599,9 @@
     // The seed photographs, grouped and sorted. The mouse wheel steps through seeds in this same order.
     function trays() {
       const i = target(),
-        all = SPECIES.map((s, k) => k),
+        all = world.kinds.slice(),
         eff = EFFECTS.find((e) => e.id === sort),
-        C1 = SPECIES.map((s, k) => checkup(world, k, i)),
+        C1 = SPECIES.map((s, k) => all.includes(k) && checkup(world, k, i)),
         alive = living();
       let groups,
         pool = all;
@@ -617,17 +627,17 @@
           [`${eff.name}, strongest first`, pool.filter(does)],
           ['Little or no effect', pool.filter((k) => !does(k))],
         ];
-      else groups = STAGES.map((t, n) => [t, pool.filter((k) => SPECIES[k].stage === n)]);
+      else groups = world.bio.stages.map((t, n) => [t, pool.filter((k) => SPECIES[k].stage === n)]);
       if (!pool.length) groups = [['You have tried every plant like this', null]];
       order = groups.flatMap((g) => g[1] || []).filter((k) => world.awake[k]);
-      if (!order.length) order = SPECIES.map((s, k) => k).filter((k) => world.awake[k]); // the wheel always has somewhere to go
+      if (!order.length) order = world.kinds.filter((k) => world.awake[k]); // the wheel always has somewhere to go
       for (const b of $$('#sorts button'))
         b.setAttribute('aria-pressed', b.dataset.only ? only[b.dataset.only] : !eff && !only.ready && !only.none);
       $('#sorts select').value = eff ? sort : '';
       $('#sorts select').classList.toggle('on', !!eff);
-      $('#where').textContent = world.awake.every(Boolean)
+      $('#where').textContent = world.kinds.every((k) => world.awake[k])
         ? 'Every seed is awake'
-        : `${world.awake.filter(Boolean).length} of ${SPECIES.length} seeds awake`;
+        : `${world.awake.filter(Boolean).length} of ${world.kinds.length} seeds awake`;
       $('#trays').replaceChildren(
         ...groups
           .filter((g) => !g[1] || g[1].length)
@@ -693,9 +703,11 @@
           (air ? `<em>${air.name}</em>` : '');
       if (text !== climate.text) $('#climate').innerHTML = climate.text = text;
     }
+    const taken = () => world.kinds.filter((k) => notes.found[SPECIES[k].id] !== undefined).length; // kinds that have grown here
     function status() {
       const s = world.stats,
-        G = GOALS[world.goal],
+        { goals } = world.bio,
+        G = goals[world.goal],
         e = $('#goal');
       $('#date').textContent = `${season()}, year ${year(world.week)}`;
       climate();
@@ -717,8 +729,8 @@
         : 'Every goal is met. Wander, rest, and see how far the green will spread.';
       if (world.goal > goalSeen) {
         toast(
-          GOALS[world.goal - 1].text.replace(/^\w+/, (m) => 'You ' + DONE[m]),
-          G ? 'Next: ' + G.text.toLowerCase() : 'Every goal is met. This world is alive again.',
+          goals[world.goal - 1].text.replace(/^\w+/, (m) => 'You ' + DONE[m]),
+          G ? 'Next: ' + G.text.toLowerCase() : 'Every goal here is met. This land is alive again.',
           6000,
         );
         sound.note('goal');
@@ -726,11 +738,12 @@
       }
       goalSeen = world.goal;
       // First times, written down in the field notes
-      SPECIES.forEach((p) => {
+      world.kinds.forEach((k) => {
+        const p = SPECIES[k];
         if (!notes.found[p.id] && s.grown[p.id] > 0) {
           notes.found[p.id] = world.week;
           if (status.ready) {
-            toast(`${p.name} has taken hold`, `${Object.keys(notes.found).length} of ${SPECIES.length} kinds`);
+            toast(`${p.name} has taken hold`, `${taken()} of ${world.kinds.length} kinds`);
             sound.note('found');
           }
         }
@@ -759,7 +772,7 @@
         }
       status.ready = true;
       if (screen === 'map')
-        $('#stages').innerHTML = STAGES.map((t, n) => `<span>${t} ${Math.round(s.cover[n] * 100)}%</span>`).join('');
+        $('#stages').innerHTML = world.bio.stages.map((t, n) => `<span>${t} ${Math.round(s.cover[n] * 100)}%</span>`).join('');
     }
     const hint = () => {
         $('#goal').classList.add('open');
@@ -773,7 +786,8 @@
         },
         photo,
       }),
-      reading = () => screen === 'notes' || screen === 'graphs' || screen === 'galley' || screen === 'meal'; // time waits, and the land rests behind the page
+      reading = () =>
+        screen === 'notes' || screen === 'travel' || screen === 'graphs' || screen === 'galley' || screen === 'meal'; // time waits, and the land rests behind the page
     let refit = 0;
     addEventListener('resize', () => {
       clearTimeout(refit);
@@ -793,18 +807,20 @@
           el(
             'div',
             food[k] ? '' : 'no',
-            photo(Studio.FOOD + k),
+            picture(FOOD_ART[f.id]),
             f.name,
-            el(
-              'small',
-              '',
-              food[k]
-                ? `${food[k]}${food[k] >= PANTRY ? ', full' : ''}`
-                : `From ${listed(Object.keys(f.from).map((id) => SPECIES[kindOf(id)].name))}`,
-            ),
+            el('small', '', food[k] ? `${food[k]}${food[k] >= PANTRY ? ', full' : ''}` : from(f)),
           ),
         ),
       );
+      // A place you haven't been to is only hinted at
+      function from(f) {
+        const s = Object.keys(f.from).map((id) => SPECIES[kindOf(id)]),
+          { home } = s[0];
+        return home === world.bio.id || been(home)
+          ? `From ${listed(s.map((p) => p.name))}${home === world.bio.id ? '' : `, in the ${BIOMES[home].name.toLowerCase()}`}`
+          : `Doesn't grow here. The ${BIOMES[home].name.toLowerCase()}, perhaps?`;
+      }
       const have = (d) => {
         const ks = FOODS.map((f, k) => k).filter((k) => d.need[FOODS[k].id]);
         return ks.reduce((a, k) => a + Math.min(1, food[k] / d.need[FOODS[k].id]), 0) / ks.length;
@@ -815,7 +831,7 @@
           .sort((a, b) => (b.h >= 1) - (a.h >= 1) || (a.d.id in made) - (b.d.id in made) || b.h - a.h || a.k - b.k)
           .map(({ d, k, h }) => {
             const old = d.id in made,
-              e = el('div', old || h >= 1 ? '' : 'no', photo(Studio.DISH + k), el('h4', '', d.name));
+              e = el('div', old || h >= 1 ? '' : 'no', picture(DISH_ART[d.id]), el('h4', '', d.name));
             const chips = el('p', 'needs');
             FOODS.forEach((f, q) => {
               const w = d.need[f.id];
@@ -842,7 +858,7 @@
         first = !(d.id in world.made);
       if (!world.make(d)) return;
       const all = first && Object.keys(world.made).length === DISHES.length;
-      $('#plate').replaceChildren(photo(Studio.DISH + k));
+      $('#plate').replaceChildren(picture(DISH_ART[d.id], 560));
       $('#dish').textContent = d.name;
       $('#memory').textContent = d.memory;
       $('#count').textContent = all
@@ -857,17 +873,17 @@
     }
     function journal() {
       lapse.open(album.pics);
-      const n = Object.keys(notes.found).length,
+      const n = taken(),
         y = year(world.week);
       $('#story').textContent = !n
-        ? 'Nothing grows here yet. Saltbush, wheat and living crust can stand the bare sand. Everything else is waiting for them to go first.'
-        : `Year ${y}. ${n} of ${SPECIES.length} kinds of plant have taken hold, and ${Math.round(world.stats.any * 100)}% of the land is green.`;
+        ? world.bio.empty
+        : `${world.bio.name}, year ${y}. ${n} of ${world.kinds.length} kinds of plant have taken hold, and ${Math.round(world.stats.any * 100)}% of the land is green.`;
       $('#goals').replaceChildren(
-        ...GOALS.map((g, i) => el('li', i < world.goal ? 'done' : i === world.goal ? 'now' : '', g.text)),
+        ...world.bio.goals.map((g, i) => el('li', i < world.goal ? 'done' : i === world.goal ? 'now' : '', g.text)),
       );
       // Pictures of what you have found. no and yes: what to write under those you haven't, and those you have
       const tally = (id, n, all) => ($(id).previousElementSibling.dataset.count = `${n} of ${all}`);
-      tally('#goals', world.goal, GOALS.length);
+      tally('#goals', world.goal, world.bio.goals.length);
       const shelf = (id, list, first, got, no, yes) => {
         tally(id, list.filter((s) => got[s.id] !== undefined).length, list.length);
         $(id).replaceChildren(
@@ -877,20 +893,27 @@
             return el(
               'div',
               none ? 'no' : '',
-              photo(first + k),
+              photo(first ? first + k : world.kinds[k]),
               none && first ? 'Not found yet' : s.name,
               el('small', '', none ? no : yes(s, w)),
             );
           }),
         );
       };
-      shelf('#found', SPECIES, 0, notes.found, 'Not yet', (s, w) => `Since year ${year(w)}`);
+      shelf(
+        '#found',
+        world.kinds.map((k) => SPECIES[k]),
+        0,
+        notes.found,
+        'Not yet',
+        (s, w) => `Since year ${year(w)}`,
+      );
       shelf(
         '#finds',
         FINDS,
         SPECIES.length,
         notes.finds,
-        'Somewhere under the sand',
+        'Somewhere under the ground',
         (s, n) => s.note + (n > 1 ? ` You have ${n}.` : ''),
       );
     }
@@ -962,10 +985,20 @@
           return;
         }
       }
+      if (canFly())
+        if (
+          once(
+            'fly',
+            'The ship is ready to fly',
+            `Rain has filled its tanks. There are other places on this planet. ${touch ? 'Open the map to see them' : 'Press V to see them'}`,
+            9000,
+          )
+        )
+          return;
       if (notes.seen.lost) return;
       const alive = living(),
-        k = SPECIES.findIndex((s, k) => notes.planted[s.id] > 4 && !alive[k]);
-      if (k < 0) return;
+        k = world.kinds.find((k) => notes.planted[SPECIES[k].id] > 4 && !alive[k]);
+      if (k === undefined) return;
       once(
         'lost',
         `Your ${SPECIES[k].name} didn't make it`,
@@ -976,20 +1009,21 @@
 
     // Screens
     let wantLock = false;
-    // Puts another planet under your feet
-    function land(w, d, pics) {
+    // Puts other land under your feet
+    function enter(w, d, pics) {
       world = w;
       album.open(world, pics);
       Store.write(Store.ALBUM, album.save());
       goalSeen = world.goal;
       rainSeen = world.showers > 0;
-      begun = false;
-      guide.leave();
+      spellSeen = world.spell;
       setSpeed(1);
       status.ready = false;
-      notes = openNotes(d?.notes);
-      can = d?.can ?? 1;
       hour = d?.hour ?? 16.6;
+      inHand = before = world.bio.first;
+      order = world.kinds.filter((k) => world.awake[k]);
+      sort = 'stage';
+      only = { ready: false, none: false };
       sky.life = green();
       sky.brew = world.rained ? 1 : 0;
       owed = 0;
@@ -999,10 +1033,98 @@
       life.clear();
       Object.assign(me, LANDING, d?.me);
       present();
+      setSeed(world.kinds.includes(seed) && world.awake[seed] ? seed : world.bio.first, true);
       replant();
       me.y = me.eye = ground.at(me.x, me.z);
+    }
+    // Another planet, with its own notes and its own ship
+    function land(w, d, pics) {
+      away = Store.read(Store.AWAY) || {};
+      begun = false;
+      guide.leave();
+      notes = openNotes(d?.notes);
+      can = d?.can ?? 1;
+      enter(w, d, pics);
       save();
       show('menu');
+    }
+    /* Flying to another place on this planet. The land you leave is put away first, and nothing moves until that is safely stored.
+       Time stands still there until you come back. Seeds, food and notes come with you. */
+    const been = (id) => id === world.bio.id || !!away[id],
+      canFly = () =>
+        world.rained > 0 && world.bio.id === 'desert' ? true : world.bio.id !== 'desert' || Object.keys(away).length > 0;
+    function fly(id) {
+      if (id === world.bio.id || !BIOMES[id] || !canFly() || flight.on) return;
+      save();
+      const from = world,
+        old = away[id],
+        w = old ? Store.open(old) : new World(undefined, false, id);
+      if (!w) return toast("That place can't be opened", 'It is kept as it is');
+      const packed = { ...away, [from.bio.id]: { w: from.save(), me: { x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch }, hour } },
+        put = () => Store.write(Store.AWAY, packed),
+        safe =
+          put() ||
+          (Store.drop(Store.ALBUM_LAST), Store.drop(Store.AWAY_ALBUM_LAST), put()) ||
+          (Store.drop(Store.AWAY_ALBUM), put());
+      // With no storage at all there is nothing to lose by going
+      if (!safe && Store.read(KEY))
+        return toast("There isn't room to store this place", 'Free some browser storage, then try again', 8000);
+      w.board(from);
+      const pics = Store.read(Store.AWAY_ALBUM) || {},
+        theirs = pics[id];
+      pics[from.bio.id] = album.save();
+      delete pics[id];
+      const there = () => {
+        away = packed;
+        delete away[id];
+        enter(w, old, theirs);
+        save();
+        Store.write(Store.AWAY, away);
+        if (!Store.write(Store.AWAY_ALBUM, pics)) Store.drop(Store.AWAY_ALBUM);
+      };
+      setTool('plant', true);
+      card(false);
+      sound.note('goal');
+      flight.hop(there);
+      show('flight');
+      if (still) settleIn();
+    }
+    // The places you can fly to, each with its latest picture
+    function places() {
+      const pics = Store.read(Store.AWAY_ALBUM) || {};
+      $('#places').replaceChildren(
+        ...Object.values(BIOMES)
+          .sort((a, b) => (a.id === world.bio.id) - (b.id === world.bio.id)) // where you are comes last
+          .map((b) => {
+            const here = b.id === world.bio.id,
+              w = away[b.id]?.w,
+              shot = (here ? album : pics[b.id])?.pics?.at(-1)?.[1],
+              img = el('img', b.id),
+              e = el('div', here ? 'here' : '', img, el('h3', '', b.name), el('p', '', b.line));
+            img.src = shot || SKETCH[b.id];
+            img.alt = '';
+            e.append(
+              el(
+                'p',
+                'fine',
+                here
+                  ? 'You are here'
+                  : w
+                    ? `Waiting in year ${year(w.t)}, just as you left it`
+                    : 'Nobody has ever set foot there',
+              ),
+            );
+            if (!here && canFly()) {
+              const go = el('button', 'big', 'Fly there');
+              go.dataset.fly = b.id;
+              e.append(go);
+            }
+            return e;
+          }),
+      );
+      $('#fuel').textContent = canFly()
+        ? 'Your seeds and your pantry come along. Time stands still in a place until you are back.'
+        : 'The ship flies on water, and its tanks are dry. When the first rain falls here, they will fill.';
     }
     // A planet nobody has set foot on yet is reached by ship
     const newArrival = () =>
@@ -1014,6 +1136,13 @@
         dirty = true;
         life.clear();
       }
+      if (world.bio.id !== 'desert')
+        once(
+          'in-' + world.bio.id,
+          'The steamy crater',
+          'It rains here already, but the ground is bare lava and rain washes soil off it. Start with lichen, fern and ohia',
+          9000,
+        );
       notes.landed = 1;
       glide = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone() };
       show('play');
@@ -1029,7 +1158,7 @@
         else if (from === 'play' && name !== 'rest') sound.note('open');
       }
       screen = name;
-      for (const n of ['vault', 'map', 'menu', 'notes', 'graphs', 'galley', 'meal', 'rest', 'flight'])
+      for (const n of ['vault', 'map', 'menu', 'notes', 'graphs', 'galley', 'travel', 'meal', 'rest', 'flight'])
         $('#' + n).hidden = n !== name;
       document.body.classList.toggle('still', name !== 'play');
       document.body.classList.toggle('onmap', name === 'map');
@@ -1055,7 +1184,7 @@
         wantLock = false;
         if (document.pointerLockElement) document.exitPointerLock();
       }
-      if (name !== 'vault' && !world.awake[seed]) setSeed(world.awake[inHand] ? inHand : 2, true); // you can look at a sleeping seed, not carry it
+      if (name !== 'vault' && !world.awake[seed]) setSeed(world.awake[inHand] ? inHand : world.bio.first, true); // you can look at a sleeping seed, not carry it
       if (name === 'vault') {
         trays();
         press('.seed', 'k', seed);
@@ -1082,6 +1211,10 @@
         galley();
         $('#galley').scrollTop = 0;
       }
+      if (name === 'travel') {
+        places();
+        $('#travel').scrollTop = 0;
+      }
       if (from === 'notes') lapse.stop();
       if (name === 'graphs') {
         graphs.draw();
@@ -1091,7 +1224,7 @@
       if (name === 'menu') {
         $('#blurb').textContent = !begun
           ? world.week
-            ? `Year ${year(world.week)}. Your planet has been waiting for you.`
+            ? `${world.bio.id === 'desert' ? 'Year' : world.bio.name + ', year'} ${year(world.week)}. Your planet has been waiting for you.`
             : 'Years in space, and every meal came out of the printer. Below is a dead desert, and aboard is every seed you could need. Bring it to life, and make the food you remember.'
           : `${season()}, year ${year(world.week)}. Time waits while you are here.`;
         const last = Store.read(Store.LAST);
@@ -1099,7 +1232,7 @@
         if (last) $('#last').textContent = `Back to last planet, year ${year(last.w.week)}`;
         $('#go').textContent = !begun && !world.week && !notes.lesson ? 'Begin' : 'Carry on';
         $('#new').hidden = !begun && !world.week && !last; // nothing to start over yet
-        $('#learn').hidden = !guide.on && !begun && newcomer(); // Begin starts it by itself
+        $('#learn').hidden = world.bio.id !== 'desert' || (!guide.on && !begun && newcomer()); // Begin starts it by itself
         $('#learn').textContent = guide.on ? 'Skip tutorial' : 'Tutorial';
         panel('');
         settings();
@@ -1144,7 +1277,7 @@
         const woke = wakened();
         if (woke) lines.push(`In the vault, ${woke} woke up.`);
         if (world.goal > goal) lines.push('And something you were working towards has happened.');
-        if (!lines.length) lines.push('The desert kept still. Wind, sand and a good many stars.');
+        if (!lines.length) lines.push(world.bio.still);
         e.querySelector('h1').textContent = 'Morning';
         e.querySelector('ul').replaceChildren(...lines.map((t) => el('li', '', t)));
         dirty = relief = true;
@@ -1440,7 +1573,9 @@
     const narrow = () => innerWidth <= 860 && innerHeight > 480,
       act = {
         more: () => $('#seed').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }),
-        ...Object.fromEntries(['vault', 'map', 'menu', 'notes', 'graphs', 'galley', 'rest'].map((n) => [n, () => show(n)])),
+        ...Object.fromEntries(
+          ['vault', 'map', 'menu', 'notes', 'graphs', 'galley', 'travel', 'rest'].map((n) => [n, () => show(n)]),
+        ),
         sleep,
         wake,
         close: () => show('play'),
@@ -1534,6 +1669,7 @@
         sortBy(d.sort, { ready: d.sort !== 'stage' }); // plants that help, the ones ready for this spot first
       else if (d.do) act[d.do]();
       else if (d.t) pickTool(d.t);
+      else if (d.fly) fly(d.fly);
       else if (d.make) make(+d.make);
       else if (d.v)
         +d.v || speed ? setSpeed(+d.v) : act.pause(); // pause again to go on as before
@@ -1583,14 +1719,11 @@
       } else if (b.id === 'last') {
         // Swap this planet for the one before it
         save();
-        const here = Store.read(KEY),
-          d = Store.read(Store.LAST),
+        const d = Store.read(Store.LAST),
           w = Store.open(d);
         if (w) {
-          Store.write(Store.LAST, here);
-          const pics = Store.read(Store.ALBUM_LAST);
-          Store.write(Store.ALBUM_LAST, album.save());
-          land(w, d, pics);
+          Store.swap();
+          land(w, d, Store.read(Store.ALBUM));
         } else toast("That planet can't be opened");
       } else if (b.id === 'new') {
         const sure = b.classList.contains('sure'),
@@ -1603,8 +1736,9 @@
         if (!sure) ask0 = setTimeout(ask, 6000, false);
         else {
           save();
-          Store.write(Store.LAST, Store.read(KEY));
-          Store.write(Store.ALBUM_LAST, album.save());
+          // What is here becomes the last planet, and the one before that is let go
+          for (const k of [Store.LAST, Store.AWAY_LAST, Store.ALBUM_LAST, Store.AWAY_ALBUM_LAST]) Store.drop(k);
+          Store.swap();
           land(new World());
         }
       }
@@ -1638,7 +1772,13 @@
       save = () => {
         // The planet comes first: if room runs out, old pictures go
         const kept = () => Store.write(KEY, snapshot());
-        if (kept() || (Store.drop(Store.ALBUM_LAST), kept()) || (Store.drop(Store.ALBUM), kept())) save.failed = false;
+        if (
+          kept() ||
+          (Store.drop(Store.ALBUM_LAST), Store.drop(Store.AWAY_ALBUM_LAST), kept()) ||
+          (Store.drop(Store.AWAY_ALBUM), kept()) ||
+          (Store.drop(Store.ALBUM), kept())
+        )
+          save.failed = false;
         else if (!save.failed) {
           save.failed = true;
           toast("Your planet can't be saved here", 'Browser storage is full or turned off', 8000);
@@ -2539,6 +2679,32 @@ void main(){
         }
       }
     }
+    // Steam rising from the vents near you
+    function steam(eye) {
+      const near = world.vents.filter(([a, b]) => Math.hypot(toX(a) - eye.x, toZ(b) - eye.z) < 75);
+      if (!near.length) return;
+      const [a, b] = near[(Math.random() * near.length) | 0],
+        x = toX(a) + Math.random() * 1.6 - 0.8,
+        z = toZ(b) + Math.random() * 1.6 - 0.8,
+        l = 1 - U.uNight.value * 0.75;
+      fx.puff({
+        x,
+        y: ground.at(x, z) + 0.1,
+        z,
+        vx: 0.25 + life.wind * 0.03,
+        vy: 0.8 + Math.random() * 0.5,
+        vz: Math.random() * 0.3 - 0.15,
+        drag: 0.12,
+        g: 0,
+        life: 4.5 + Math.random() * 2,
+        z0: 0.4,
+        z1: 2.8,
+        r: 0.95 * l,
+        gg: 0.98 * l,
+        b: l,
+        a: 0.13,
+      });
+    }
     // Grass is only drawn where there is some near you
     function carpet() {
       let any = false;
@@ -2567,7 +2733,11 @@ void main(){
     // The moment the desert has been working towards. Time slows to let you watch it.
     function firstRain() {
       if (speed > 1) setSpeed(1);
-      toast('Rain', 'The first this planet has seen. The air you made can hold clouds now', 9000);
+      toast(
+        'Rain',
+        'The first this planet has seen. The air you made can hold clouds now, and the ship can fill its tanks',
+        9000,
+      );
       sound.note('goal');
     }
     let slipping = 0,
@@ -2695,7 +2865,7 @@ void main(){
         view.x = -Math.sin(yaw);
         view.z = -Math.cos(yaw);
         view.c = c;
-        view.left = SPECIES.length;
+        view.left = world.kinds.length;
       }
       plants.view = view;
       const n = view.left > 0 ? 9 : frames % 2 ? 1 : 2;
@@ -2816,6 +2986,7 @@ void main(){
           return;
         }
       }
+      if (flight.stage === 'up') flight.rise(dt, cam, ground, upright);
       const going = screen !== 'menu' && screen !== 'flight' && !reading() && $dream.hidden,
         g = green();
       if (going) {
@@ -2844,7 +3015,7 @@ void main(){
         } else if (aim) unaim();
       } else if (screen === 'flight') {
         hand.root.visible = false;
-        if (flight.fall(dt, cam, ground, upright)) return settleIn();
+        if (flight.stage === 'down' && flight.fall(dt, cam, ground, upright)) return settleIn();
       } else if (cover) {
         const a = 0.95 + (still ? 0 : Math.sin(clock * 0.035) * 0.55),
           up = smooth(0.04, 0.35, g),
@@ -2891,6 +3062,7 @@ void main(){
       fillHopper();
       const E = cam.position;
       if (screen !== 'vault') ground.sortRocks(dt, E);
+      if (world.vents && every('steam', 170, now)) steam(E);
       life.update(dt, E, world, still, screen === 'map');
       if (life.boom) {
         if (screen !== 'menu' && !reading()) sound.thunder(life.boom);
@@ -2954,12 +3126,7 @@ void main(){
       // Portraits are taken one at a time, less often while you play
       if (frames > 4 && !studio.done && studio.collect() && !studio.done && frames % (screen === 'play' ? 4 : 2) === 0)
         takePhoto();
-      if (studio.done && !sheet.food) {
-        sheet.food = 1;
-        foodSheet(sheet.image, (k) => studio.photos[Studio.FOOD + k]);
-        sheet.needsUpdate = true;
-      }
-      if (studio.taken >= SPECIES.length && !at.shot) {
+      if (!at.shot && !studio.queue.includes(seed)) {
         at.shot = 1;
         $('#tools [data-t=plant] .face').replaceChildren(photo(seed));
       }
@@ -2986,6 +3153,11 @@ void main(){
 
     // For tests and the curious
     window.game = {
+      fly,
+      flight,
+      get away() {
+        return away;
+      },
       marks,
       windfall,
       album,
@@ -3042,7 +3214,7 @@ void main(){
         return screen;
       },
       get photos() {
-        return studio.taken;
+        return studio.sitters.length - studio.queue.length;
       },
       get hour() {
         return hour;
@@ -3054,7 +3226,6 @@ void main(){
         me.yaw = yaw = y;
         me.pitch = pitch = p;
       },
-      flight,
       skip() {
         act.skip();
         glide = null;
@@ -3077,10 +3248,10 @@ void main(){
     resize();
     gl.setRenderTarget(post.main);
     // The sun and the lander may be out in space for the opening: bring them down to be counted, then send them back
-    const away = flight.on;
+    const inSpace = flight.on;
     flight.end();
     let ready = gl.compileAsync(scene, cam).catch(() => {});
-    if (away) {
+    if (inSpace) {
       flight.wait();
       ready = Promise.all([ready, gl.compileAsync(flight.scene, cam).catch(() => {})]);
     }

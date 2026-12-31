@@ -46,7 +46,7 @@ const ACTS = [
 ];
 // The year a week falls in, counting from 1
 const year = (w) => ((w / YEAR) | 0) + 1;
-const SCREENS = { KeyQ: 'vault', Tab: 'vault', KeyM: 'map', KeyJ: 'notes', KeyN: 'graphs', KeyB: 'galley' }; // these keys open and close them
+const SCREENS = { KeyQ: 'vault', Tab: 'vault', KeyM: 'map', KeyJ: 'notes', KeyN: 'graphs', KeyB: 'galley', KeyV: 'travel' }; // these keys open and close them
 // Every other key that does one thing
 const KEYS = { KeyR: 'size', KeyF: 'scan', KeyE: 'about', KeyC: 'rest', KeyG: 'same', KeyX: 'swap', Escape: 'menu' };
 const SPEEDS = [
@@ -120,8 +120,22 @@ const QUALITY = {
 };
 // The map shows the whole planet from far above
 const FROM_ABOVE = { near: [0, 0, 0], mid: [0, 0, 40], far: [999, 999, 999] };
+// Places nobody has photographed yet are drawn
+const sketch = (sky, body) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient><radialGradient id="m"><stop stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><path fill="url(#s)" d="M0 0h320v180H0z"/>${body}</svg>`)}`;
+const SKETCH = {
+  desert: sketch(
+    ['#7fb0cf', '#f6d2a6'],
+    '<circle cx="236" cy="62" r="15" fill="#fff1cf"/><path fill="#c98d6c" d="M0 112l24-3 6-34h48l8 30 34 6h70l7-46h58l9 42 56 6v67H0z"/><path fill="#b5744f" d="M0 128q70-20 150-4t170-6v62H0z"/><path fill="#dba06c" d="M0 146q90-22 170-3t150-4v41H0z"/>',
+  ),
+  crater: sketch(
+    ['#6f979c', '#dfe0c8'],
+    '<path fill="#66777c" d="M0 74l40-8 22-22 38 6 26 22 70 2 30-26 44-4 26 24 24 4v108H0z"/><path fill="#454a50" d="M0 98l30-34 34 8 12 34 60 12h70l20-36 40-14 54 20v92H0z"/><path fill="#2c2b30" d="M0 140q80-24 160-8t160-10v58H0z"/><path d="M70 180q40-26 84-26t60-18" fill="none" stroke="#a9d0cd" stroke-width="5"/><g fill="url(#m)"><ellipse cx="96" cy="104" rx="30" ry="46"/><ellipse cx="226" cy="92" rx="36" ry="54"/><ellipse cx="164" cy="112" rx="22" ry="34"/></g>',
+  ),
+};
 // How a goal is put once you have met it
 const DONE = {
+  Break: 'broke',
   Bring: 'brought',
   Establish: 'established',
   Grow: 'grew',
@@ -130,6 +144,7 @@ const DONE = {
   Let: 'let',
   Make: 'made',
   Raise: 'raised',
+  Shade: 'shaded',
   Shelter: 'sheltered',
   Turn: 'turned',
 };

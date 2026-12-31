@@ -4,7 +4,7 @@ const SAND = [226, 168, 120],
   POND = [70, 150, 165],
   // What lies on the sand: rock, soil, low plants, trees. Each covers the last
   LIE = [
-    [164, 122, 104],
+    [164, 122, 104], // these two take the colours of the place, in main.js
     [104, 78, 54],
     [128, 150, 72],
     [58, 104, 58],

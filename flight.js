@@ -1,7 +1,7 @@
 /* Arriving: the lander crosses space to a dead planet, comes down on its engine and unpacks the camp. Plays once for each new planet.
    On the title screen the ship drifts in space; Begin sends it down. `scene` is space, and the landing itself happens in the real world. */
 class Flight {
-  static LEG = [7.2, 8.6, 2.2]; // seconds: across space, down to the ground, unpacking
+  static LEG = [7.2, 8.6, 2.2, 4.6]; // seconds: across space, down to the ground, unpacking, and taking off
   constructor(home, sky, out, fx) {
     Object.assign(this, { home, sky, out, fx, stage: '', t: 0, drift: 0, power: 0 });
     this.veil = document.querySelector('#veil');
@@ -123,6 +123,53 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
     this.leaving = true;
     this.t = 0;
   }
+  // To another place on the same planet. `there` is called once the veil has closed, and changes the land
+  hop(there) {
+    this.space();
+    this.stage = 'up';
+    this.t = 0;
+    this.there = there;
+    this.floor = this.home.position.y;
+  }
+  // The land changes, wherever the flight has got to
+  swap() {
+    const f = this.there;
+    this.there = null;
+    f?.();
+  }
+  // One frame of taking off
+  rise(dt, cam, ground, tall) {
+    const { home, fx } = this;
+    this.drift += dt;
+    this.t += dt;
+    const D = this.drift,
+      up = Math.max(0, this.t - 1.1),
+      p = clamp(up / (Flight.LEG[3] - 1.1)),
+      h = 62 * p ** 2.4,
+      sway = Math.min(1, h / 20),
+      fold = clamp(this.t / 0.8);
+    home.camp.visible = home.flag.visible = fold < 1;
+    home.camp.scale.setScalar(Math.max(0.01, 1 - fold ** 2));
+    home.position.set(Math.sin(D * 0.9) * 0.4 * sway, this.floor + h, Math.cos(D * 0.7) * 0.3 * sway);
+    home.rotation.set(Math.sin(D * 0.8) * 0.035 * sway, 0, Math.cos(D * 0.9) * 0.04 * sway);
+    this.burn(smooth(0.5, 1.6, this.t) * 0.95);
+    if (this.t > 0.7 && h < 8 && Math.random() < dt * 34) this.blast(ground, fx, h);
+    const w = 0.92 - p * 0.2,
+      r = tall ? 15 : 11,
+      x = Math.sin(w) * r,
+      z = Math.cos(w) * r;
+    cam.position.set(x, Math.max(ground.at(x, z) + 1.3, this.floor + 1.5), z);
+    cam.lookAt(home.position.x * 0.5, home.position.y + 1.7, 0);
+    this.veil.style.opacity = smooth(0.8, 0.99, p);
+    if (p < 1) return;
+    this.swap();
+    // Only the last part of the crossing: the planet is already near
+    this.scene.add(home, this.sky.sun, this.sky.sun.target);
+    home.camp.visible = home.flag.visible = false;
+    this.stage = 'space';
+    this.leaving = this.near = true;
+    this.t = Flight.LEG[0] * 0.36;
+  }
   // The ship and the sun come back from space to their places on the planet
   bringHome() {
     const { home, out, sky } = this;
@@ -142,7 +189,32 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
     this.flame.visible = false;
     this.veil.style.opacity = 0;
     this.stage = '';
+    this.near = false;
     this.power = 0;
+    this.swap();
+  }
+  blast(ground, fx, h) {
+    const a = Math.random() * 6.28,
+      x = Math.cos(a) * 1.4,
+      z = Math.sin(a) * 1.4,
+      v = 2.6 * (1 - h / 11),
+      ash = U.uAsh.value;
+    fx.puff({
+      x,
+      y: ground.at(x, z) + 0.15,
+      z,
+      vx: Math.cos(a) * v,
+      vz: Math.sin(a) * v,
+      vy: 0.25,
+      drag: 0.9,
+      life: 1.8 + Math.random(),
+      z0: 0.4,
+      z1: 2,
+      r: mix(1.05, 0.75, ash),
+      gg: mix(0.74, 0.74, ash),
+      b: mix(0.5, 0.74, ash),
+      a: 0.2,
+    });
   }
   burn(k) {
     this.power = k;
@@ -180,7 +252,7 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
       far = mix(1250, 505, near);
     this.planet.position.copy(to).multiplyScalar(far);
     this.air.position.copy(this.planet.position);
-    this.planet.rotation.set(0.25, 1.1 + D * 0.006, 0.12);
+    this.planet.rotation.set(0.25, (this.near ? 2.6 : 1.1) + D * 0.006, 0.12);
     this.planet.updateMatrixWorld();
     this.turn.setFromMatrix4(this.planet.matrixWorld);
     b.copy(to).multiplyScalar(Math.cos(over * Math.PI));
@@ -202,7 +274,7 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
     cam.lookAt(b);
     cam.updateMatrixWorld();
     this.stars.position.copy(cam.position);
-    this.veil.style.opacity = smooth(0.84, 0.99, p);
+    this.veil.style.opacity = Math.max(smooth(0.84, 0.99, p), this.near ? 1 - smooth(0.37, 0.5, p) : 0);
     if (p < 1) return;
     // Into the air
     this.stage = 'down';
@@ -229,28 +301,7 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
     home.rotation.set(Math.sin(D * 0.8) * 0.035 * sway, 0, Math.cos(D * 0.9) * 0.04 * sway);
     this.burn(after > 0 ? Math.max(0, 0.5 - after * 1.6) : 0.55 + 0.35 * smooth(0.5, 0.9, p));
     // Dust runs outwards along the ground as it comes close
-    if (h < 9 && after < 0.25 && Math.random() < dt * 34) {
-      const a = Math.random() * 6.28,
-        x = Math.cos(a) * 1.4,
-        z = Math.sin(a) * 1.4,
-        v = 2.6 * (1 - h / 11);
-      fx.puff({
-        x,
-        y: ground.at(x, z) + 0.15,
-        z,
-        vx: Math.cos(a) * v,
-        vz: Math.sin(a) * v,
-        vy: 0.25,
-        drag: 0.9,
-        life: 1.8 + Math.random(),
-        z0: 0.4,
-        z1: 2,
-        r: 1.05,
-        gg: 0.74,
-        b: 0.5,
-        a: 0.2,
-      });
-    }
+    if (h < 9 && after < 0.25 && Math.random() < dt * 34) this.blast(ground, fx, h);
     // The camp unfolds out of the ship
     const u = clamp((after - 0.8) / 1.1);
     home.camp.visible = home.flag.visible = u > 0;

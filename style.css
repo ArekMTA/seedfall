@@ -1002,9 +1002,7 @@ summary {
   background: var(--sun);
 }
 #stages {
-  position: absolute;
-  left: var(--l);
-  top: calc(var(--t) + 78px);
+  margin-top: 12px;
   font-size: 15px;
   display: grid;
   gap: 3px;
@@ -1030,6 +1028,7 @@ body.onmap #legend {
 /* Field notes */
 #notes,
 #galley,
+#travel,
 #meal,
 #graphs {
   background: rgba(9, 26, 29, 0.72);
@@ -1850,11 +1849,42 @@ body.free #acts [data-do='size'] {
 }
 /* Food, and the meal you have just made */
 #galley,
+#travel,
 #meal {
   background: rgba(9, 26, 29, 0.88);
 }
 .turn + .turn {
   margin-left: 20px;
+}
+#fuel {
+  margin-top: 10px;
+  max-width: 56ch;
+}
+#places {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 30px 28px;
+  margin-top: 26px;
+}
+#places > div {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+}
+#places img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 20px;
+}
+#places h3 {
+  margin: 14px 0 4px;
+}
+#places p {
+  margin: 0 0 6px;
+}
+#places .big {
+  margin-top: 8px;
 }
 #craving {
   margin-top: 10px;
@@ -1875,7 +1905,6 @@ body.free #acts [data-do='size'] {
 #dishes canvas {
   width: 92px;
   height: 92px;
-  border-radius: 18px;
   grid-row: 1 / span 5;
 }
 #dishes .no canvas {
@@ -1919,7 +1948,6 @@ body.free #acts [data-do='size'] {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 32px;
   animation: printed 2.6s linear both;
 }
 #meal .told {
@@ -1934,10 +1962,10 @@ body.free #acts [data-do='size'] {
 }
 @keyframes printed {
   from {
-    clip-path: inset(100% 0 0 0 round 32px);
+    clip-path: inset(100% 0 0 0);
   }
   to {
-    clip-path: inset(0 round 32px);
+    clip-path: inset(0);
   }
 }
 @keyframes told {
@@ -2238,6 +2266,13 @@ body.free #acts [data-do='size'] {
 }
 
 @media (max-width: 860px) {
+  /* A message takes the place of the goal, where there is no room beside it */
+  #goal {
+    transition: opacity 0.6s;
+  }
+  #hud:has(#toast.on) #goal {
+    opacity: 0;
+  }
   #tools button:first-child span:last-child {
     transform: translateX(14px);
   }

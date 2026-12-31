@@ -1,7 +1,7 @@
 # Seedfall remastered
 A slow first-person game about bringing a dead desert planet back to life with seeds. Open `index.html` in a browser; there is no build step.
-- Rules: `sim.js` (climate, water, soil, digging), `species.js` (19 plants, goals), `describe.js` (plant advice). Test with `node test.js 1`.
-- Picture: `core.js`, `sky.js`, `post.js`, `flora.js`, `land.js`, `home.js`, `life.js`. Sound: `audio.js`. Screens and controls: `main.js`, `style.css`.
+- Rules: `sim.js` (climate, water, soil, digging), `species.js` (the desert's 19 plants, goals), `biomes.js` (the other places and their plants), `describe.js` (plant advice). Test with `node test.js 1`.
+- Picture: `core.js`, `sky.js`, `post.js`, `flora.js`, `jungle.js`, `land.js`, `home.js`, `life.js`. Sound: `audio.js`. Screens and controls: `main.js`, `style.css`.
 - Pace: `TICKS` (weeks per second) and `DAYLEN` (seconds per day) in `config.js`. Detail levels: `QUALITY` in `config.js`.
 
 ## Shared helpers, so the same thing isn't written twice
@@ -58,7 +58,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `Ground.pools` works out the surface, `ripple` eases it into place, `current` paints the flow, and `beyond` carries the river outside the plot.
 
 ## Plants
-- `species.js` has 19 kinds. Saves name their kinds, and `HEIRS` says what the retired ones became.
+- `species.js` has the desert's 19 kinds and `biomes.js` the crater's 13. All are in `SPECIES`; `World.kinds` lists the ones that belong where you are. Saves name their kinds, and `HEIRS` says what the retired ones became.
 - Every kind in `flora.js` has six forms (`SHAPES`). Anything about a plant's build comes from `g.of(...)` (one value per form) or `g.dice(a, b)`. Roll the same dice at every distance, or a plant changes shape as you walk up.
 - `greenhouse.html?p=mesquite.0,mesquite.1` shows forms side by side.
 - Wind: never multiply `uTime` by something that changes, or the sway speeds up the longer the game is open.
@@ -67,7 +67,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 ## Seeds
 - `SEEDING` in `species.js` says how each kind multiplies: seeds at the start, crop, how it travels, how long it sleeps in the soil and whether it holds others back.
 - In `sim.js`, `grow` ripens crops, `scatter` and `settle` send seeds out, `sprout` wakes the ones in the soil and `gather` puts a crop in your vault.
-- `seeds.js` draws the 19 seed icons. `Sower.ripe` lists what floats over plants: ripe, and of a kind whose pouch has room.
+- `seeds.js` draws the seed icons, and has the pen (`PEN`) every picture is drawn with. `Sower.ripe` lists what floats over plants: ripe, and of a kind whose pouch has room.
 - `reserve` stops you running out for good.
 - Who planted a plant never matters for gathering, only whether it is grown. `World.clear` also saves the seeds of any grown plant it removes: its ripe crop, or one. A seed you have only just sown comes back too.
 - `SPECIES[k].size` (average metres, full grown) is measured from the models in `Plants.takePictures`.
@@ -86,6 +86,11 @@ A slow first-person game about bringing a dead desert planet back to life with s
 
 ## Food
 - The story: years in space on printed rations. The ship's printer can make real food from what you grow.
-- `foods.js`: `FOODS` (which plants drop them) and `DISHES` (what they need, and the memory each brings back). `galley.js` holds a shape for every one (`FOOD_ART`, `DISH_ART`) and `Windfall`, the ripe food lying under plants. To add one, add an entry and a shape.
+- `foods.js`: `FOODS` (which plants drop them) and `DISHES` (what they need, and the memory each brings back). `pictures.js` draws every one of them flat, in the style of the seed icons (`FOOD_ART`, `DISH_ART`). `galley.js` has the small shapes for ripe food lying under plants (`FOOD_SHAPES`, `Windfall`). To add a food, add an entry, a picture and a shape; for a dish, an entry and a picture.
 - `World.gather` gives seeds and food together. With the seed pouch full it still gives food, and the marker shows the food instead of the seed. `World.food` is the pantry (up to `PANTRY` of each), `World.made` the dishes made so far.
-- `Studio` photographs them all (`Studio.FOOD`, `Studio.DISH` say where they start).
+
+## Other places
+- `BIOMES` in `biomes.js` lists the places you can fly to: climate, starters, goals and colours (`look`). `new World(seed, flat, 'crater')` makes one; the land itself is a class in `terrain.js`.
+- `fly` in `main.js` stores the place you leave under `Store.AWAY` before anything else moves, then `World.board` carries seeds, food and dishes over. Nothing happens in a place while you are away. The ship can fly once it has rained in the desert.
+- The crater: rain from the start but bare lava and no soil. `gives.crack` turns rock into soil, rain washes away what no roots hold, and vents (`World.vents`) steam.
+- `uAsh` turns sandstone into lava in every shader (`ash()` in `core.js`), and `Sky.tint` changes the light.

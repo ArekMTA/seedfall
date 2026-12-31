@@ -519,7 +519,7 @@ class Creepers {
       { moss, lichen } = world;
     // Trees: the instances on screen already know where every trunk stands
     for (const { s, lod } of plants.kinds) {
-      if (s.layer !== 2 || s.id === 'saguaro') continue;
+      if (!lod.length || s.layer !== 2 || s.id === 'saguaro' || s.id === 'banana') continue;
       for (let o = 0; o < SHAPES * 3; o++) {
         const afar = o % 3 === 2; // too far off for ferns to show, but not for ropes
         const roped = s.id !== 'fanpalm';

@@ -1,6 +1,7 @@
 /* What moves in the air: dust, blown sand, rain, and storms passing in the distance. */
 class Life {
   constructor(scene) {
+    this.wind = 0; // m/s, where you stand
     this.scene = scene;
     this.here = 0;
     this.bow = 0;

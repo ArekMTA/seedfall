@@ -16,7 +16,7 @@ const _ = -999,
 // The places for plants in one tile, by layer: a ground plant, a shrub, a tree, the crust under everything, a second ground plant, a second shrub
 const PLACES = [0, 1, 2, 0, 0, 1],
   UNDER = 3,
-  placesFor = (k) => (k === 0 ? [UNDER] : [[0, 4], [1, 5], [2]][SPECIES[k].layer]); // species 0 is the crust
+  placesFor = (k) => (k === 0 || SPECIES[k].under ? [UNDER] : [[0, 4], [1, 5], [2]][SPECIES[k].layer]); // species 0 is the crust
 const SPECIES = [
   {
     id: 'crust',
@@ -504,6 +504,8 @@ const HEIRS = {
   yerba: 'deergrass',
 };
 const kindOf = (id) => SPECIES.findIndex((s) => s.id === (HEIRS[id] || id));
+// Seeds that are awake from the first day in the desert
+const STARTERS = ['crust', 'wheat', 'saltbush'];
 const STAGES = ['Pioneers', 'Builders', 'Woodland', 'Oasis'];
 
 /* Map layers: display range and colour ramp, light = little, dark = much (temperature runs cool to hot). */
@@ -785,6 +787,8 @@ const GOALS = [
 ];
 if (typeof module !== 'undefined')
   module.exports = {
+    _,
+    X,
     PLACES,
     UNDER,
     placesFor,
@@ -792,6 +796,7 @@ if (typeof module !== 'undefined')
     OLD_KINDS,
     HEIRS,
     kindOf,
+    STARTERS,
     STAGES,
     FACTORS,
     MIX,

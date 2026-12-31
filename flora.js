@@ -1832,8 +1832,19 @@ class Plants {
     this.shown = PLACES.map(() => new Float32Array(N));
     this.was = PLACES.map(() => new Uint8Array(N));
     this.born = new Map();
-    this.kinds = SPECIES.map((s, k) => {
-      const F = FLORA[s.id],
+    this.scene = scene;
+    this.kinds = SPECIES.map((s, k) => ({ s, k, lod: [] })); // empty until `bring`
+    this.here = [];
+  }
+  // Makes ready the kinds that grow in this place, and puts away the rest. Returns those that are new.
+  bring(kinds, gl) {
+    const { scene } = this,
+      fresh = kinds.filter((k) => !this.kinds[k].lod.length);
+    for (const k of this.here) if (!kinds.includes(k)) this.kinds[k].lod.forEach((m) => showCrowd(m, 0));
+    this.here = kinds;
+    for (const k of fresh) {
+      const { s } = this.kinds[k],
+        F = FLORA[s.id],
         mat = plantMaterial(F, s.layer === 2),
         thin = farPlantMaterial(F, s.layer === 2),
         l = s.layer;
@@ -1853,11 +1864,13 @@ class Plants {
       for (let v = 0; v < SHAPES; v++) lod.push(model(1, 0, v), model(0.3, 1, v), model(0.1, 2, v));
       // And last, the picture. Its size and texture come from takePictures.
       lod.push(crowd(scene, new THREE.BufferGeometry(), cardMaterial(F, l), N, true, { visible: false }));
-      return { s, k, lod };
-    });
+      this.kinds[k].lod = lod;
+    }
+    if (fresh.length) this.takePictures(gl, fresh);
+    return fresh;
   }
   // One picture of each species, from the side and a little above, holding its plain colours without any light
-  takePictures(gl) {
+  takePictures(gl, kinds) {
     const mat = new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
         vertexColors: true,
@@ -1875,7 +1888,7 @@ class Plants {
     model.frustumCulled = false;
     stage.add(model);
     gl.setClearColor(0, 0);
-    for (const { s, lod } of this.kinds) {
+    for (const { s, lod } of kinds.map((k) => this.kinds[k])) {
       // All forms are photographed at one scale, side by side in one picture
       const b = new THREE.Box3(),
         mean = Plants.MEAN[s.layer] / SHAPES;
@@ -2045,8 +2058,8 @@ class Plants {
   }
   step(world, ground, eye, q, n = 2) {
     for (let i = 0; i < n; i++) {
-      this.refresh(this.next, world, ground, eye, q);
-      this.next = (this.next + 1) % SPECIES.length;
+      this.next = (this.next + 1) % this.here.length;
+      this.refresh(this.here[this.next], world, ground, eye, q);
     }
     if (this.born.size) {
       const due = new Set();
@@ -2059,7 +2072,7 @@ class Plants {
     }
   }
   all(world, ground, eye, q) {
-    for (let k = 0; k < SPECIES.length; k++) this.refresh(k, world, ground, eye, q);
+    for (const k of this.here) this.refresh(k, world, ground, eye, q);
   }
   settle(world) {
     this.born.clear();

@@ -72,7 +72,7 @@ void main(){
   if(uBow>.01){float a=acos(clamp(dot(d,-uSunDir),-1.,1.))*57.3;float t=(a-39.5)/3.2;vec3 rb=clamp(vec3(1.2-abs(t-.95)*2.6,1.1-abs(t-.55)*2.6,1.1-abs(t-.12)*2.4),0.,1.);c+=rb*uBow*day*.30*smoothstep(0.,.08,up)*step(-.4,t)*step(t,1.5);c*=1.+.06*uBow*step(a,39.);}
   // Mesas on the horizon
   {float az=atan(d.x,d.z)/6.28318;vec3 hz=mix(uFogCol,uFogSun,(pow(max(sd,0.),3.)*.35+pow(max(sd,0.),18.)*.35)*(1.-uNight*.7));for(int i=0;i<3;i++){float f=float(i);float h=mesa(az+f*.31,3.7+f*2.3,2.+f)*(.088-f*.022)+.008;float e=smoothstep(h+.0018,h-.0018,up);
-     float layer=textureLod(uNoise,vec2(az*6.,up*9.+f),0.).r;vec3 rock=mix(vec3(.56,.30,.27),vec3(.42,.37,.34),uLife*.6)*(uSunCol*.17+uSkyCol*.75)*(.86+.28*layer);vec3 m=mix(rock,hz,.80-f*.13+.16*smoothstep(h,0.,up));c=mix(c,m,e);}
+     float layer=textureLod(uNoise,vec2(az*6.,up*9.+f),0.).r;vec3 rock=mix(mix(vec3(.56,.30,.27),vec3(.24,.24,.27),uAsh),vec3(.42,.37,.34),uLife*.6)*(uSunCol*.17+uSkyCol*.75)*(.86+.28*layer);vec3 m=mix(rock,hz,.80-f*.13+.16*smoothstep(h,0.,up));c=mix(c,m,e);}
    c=mix(c,hz,smoothstep(.03,-.01,up));}
   gl_FragColor=vec4(max(c,0.),1.);}`,
       }),
@@ -82,6 +82,12 @@ void main(){
     scene.add(this.dome);
   }
   /* hour 0-24; life 0-1 clears the dust from the air; storm 0-1 is rain overhead */
+  // Takes on the colours of a place
+  tint({ ash, haze, sky }) {
+    U.uAsh.value = ash;
+    this.haze = haze;
+    [Sky.d1, Sky.d2, Sky.d3].forEach((c, n) => c.copy(col(sky[n])));
+  }
   update(dt, eye, hour, life, storm, shadowSize, mood = null, flash = 0) {
     this.life += (life - this.life) * Math.min(1, dt * 0.4);
     const h = (this.hour = (hour + 24) % 24);
@@ -92,7 +98,9 @@ void main(){
       t = (h - a[0]) / (b[0] - a[0]),
       C = (n) => this.tmp[n].copy(a[n]).lerp(b[n], t),
       night = clamp(h < 12 ? (5.9 - h) / 1.3 : (h - 19) / 1.2);
-    const dust = (1 - this.life) * (1 - night),
+    // Dust hangs in the desert's air until things grow. The crater is always under steam
+    const pall = U.uAsh.value,
+      dust = (1 - night) * mix(1 - this.life, 2.4, pall),
       z = C(1),
       o = C(2),
       e = C(5),
@@ -118,10 +126,12 @@ void main(){
       .copy(f)
       .lerp(Sky.d2, dust * 0.3)
       .multiplyScalar(1 - storm * 0.25);
-    U.uFogSun.value.copy(this.tmp[0].copy(a[8]).lerp(b[8], t));
-    U.uSunCol.value.copy(C(3)).multiplyScalar(mix(a[4], b[4], t) * (1 - storm * 0.72));
+    U.uFogSun.value.copy(this.tmp[0].copy(a[8]).lerp(b[8], t)).lerp(Sky.d2, pall * 0.5 * (1 - night));
+    const sun = U.uSunCol.value.copy(C(3)).multiplyScalar(mix(a[4], b[4], t) * (1 - storm * 0.72)),
+      pale = (sun.r + sun.g + sun.b) / 3;
+    sun.lerp(this.tmp[0].setRGB(pale * 0.86, pale * 0.88, pale * 0.86), pall * 0.85);
     U.uNight.value = night;
-    U.uFogK.value = mix(1.25, 0.8, this.life);
+    U.uFogK.value = mix(1.25, 0.8, this.life) * this.haze;
     if (mood) {
       // Weather in the air. Haze closes in, but the shapes of the land stay readable.
       const day = 1 - night * 0.8,

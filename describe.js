@@ -35,7 +35,13 @@ function suitedTo(s) {
       ]),
     );
   if (n.rock)
-    out.push(n.rock[1] > 0 ? 'some rock among the sand' : n.rock[2] < 47 ? 'loose sand' : 'ground that is not too rocky');
+    out.push(
+      n.rock[1] > 0
+        ? 'some rock among the sand'
+        : n.rock[2] < 47 && s.home === 'desert'
+          ? 'loose sand'
+          : 'ground that is not too rocky',
+    );
   if (n.clay)
     out.push(
       n.clay[1] > 0
@@ -160,9 +166,19 @@ const EFFECTS = [
     name: 'Holds the ground',
     max: 0.85,
     words: [
-      [0.7, 'Holds sand and banks firmly in place'],
+      [0.7, 'Holds soil and banks firmly in place'],
       [0.4, 'Helps hold loose ground in place'],
       [0.25, 'Holds loose ground a little'],
+    ],
+  },
+  {
+    id: 'crack',
+    name: 'Breaks up rock',
+    max: 1,
+    words: [
+      [0.8, 'Pries solid rock apart and turns it into soil'],
+      [0.3, 'Slowly breaks rock down into soil'],
+      [0.15, 'Breaks up rock a little'],
     ],
   },
 ];
@@ -194,7 +210,12 @@ const LACKS = {
   },
   rock: {
     low: ['rocky ground', 'Too little rock', 'Choose a rockier spot, or dig: there is more rock lower down.'],
-    high: ['looser ground', 'Too rocky', 'Dig sand or soil elsewhere and pour it here.'],
+    high: [
+      'looser ground',
+      'Too rocky',
+      'Pour softer earth from elsewhere on top. On lava, plants that break up rock do it for you.',
+      'crack',
+    ],
   },
   clay: {
     low: ['some clay', 'Ground too sandy', 'Clay settles where water stands. You can also dig some up and pour it here.'],

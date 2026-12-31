@@ -73,7 +73,7 @@ const Graphs = (() => {
           name: heavy ? 'Biomass of all plants' : 'All plants growing',
           fmt,
           stack: true,
-          parts: STAGES.map((name, t) => ({
+          parts: this.of.world.bio.stages.map((name, t) => ({
             name,
             tint: TINT[t],
             v: at.map((i) => SPECIES.reduce((a, s, k) => a + (s.stage === t ? from[k][i] : 0), 0)),
@@ -97,6 +97,7 @@ const Graphs = (() => {
     }
 
     draw() {
+      if (typeof this.pick === 'number' && !this.of.world.kinds.includes(this.pick)) this.pick = 'all'; // a plant from another place
       const root = this.root,
         view = (this.view = this.slice()),
         group = (label, key, now, list) => {
@@ -169,8 +170,9 @@ const Graphs = (() => {
       }
 
       // Every kind that has ever grown
-      const lived = SPECIES.map((s, k) => k).filter((k) => view.R.count[k].some(Boolean)),
-        never = SPECIES.length - lived.length;
+      const { kinds: here } = this.of.world,
+        lived = here.filter((k) => view.R.count[k].some(Boolean)),
+        never = here.length - lived.length;
       root.append(el('h3', '', this.by === 'mass' ? 'Biomass of each plant' : 'Number of each plant'));
       const kinds = el('div', 'minis');
       for (const k of lived) kinds.append(this.mini(k, SPECIES[k].name));

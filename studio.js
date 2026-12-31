@@ -3,46 +3,25 @@ class Studio {
   static Y = 600;
   static SIZE = 224;
   constructor(scene, plants, sky, gl) {
-    Object.assign(this, { scene, sky, gl, taken: 0 });
+    Object.assign(this, { scene, sky, gl, plants, queue: [] }); // queue: sitters still to be photographed
     const group = (this.group = new THREE.Group()),
       Y = Studio.Y;
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(260, 64, 0, 6.2832).rotateX(-Math.PI / 2),
       litMaterial({
-        frag: 'vec2 q=vW.xz;float r=length(q);vec4 a=nz(q*.05),b=nz(q*.4),d=nz(q*1.7);alb=mix(vec3(.60,.335,.19),vec3(.75,.49,.31),a.r)*(.86+.28*b.r*d.g*1.6);float g2=smoothstep(3.6,1.2,r+(b.r-.5)*2.4);alb=mix(alb,mix(vec3(.13,.19,.055),vec3(.30,.36,.11),b.g),g2*.8);N=normalize(N+vec3(b.r-.5,0.,d.r-.5)*.35);',
+        frag: 'vec2 q=vW.xz;float r=length(q);vec4 a=nz(q*.05),b=nz(q*.4),d=nz(q*1.7);alb=ash(mix(vec3(.60,.335,.19),vec3(.75,.49,.31),a.r)*(.86+.28*b.r*d.g*1.6));float g2=smoothstep(3.6,1.2,r+(b.r-.5)*2.4);alb=mix(alb,mix(vec3(.13,.19,.055),vec3(.30,.36,.11),b.g),g2*.8);N=normalize(N+vec3(b.r-.5,0.,d.r-.5)*.35);',
       }),
     );
     floor.position.y = Y;
     floor.receiveShadow = true;
     group.add(floor);
-    // Food is served on a cloth
-    this.cloth = new THREE.Mesh(
-      new THREE.CircleGeometry(60, 40).rotateX(-Math.PI / 2),
-      litMaterial({
-        frag: 'vec4 a=nz(vW.xz*1.3);float t=step(.5,fract(vW.x*3.))*.5+step(.5,fract(vW.z*3.))*.5;alb=vec3(.035,.13,.13)*(.8+.22*t+.35*a.r);',
-      }),
-    );
-    this.cloth.position.y = Y + 0.002;
-    this.cloth.receiveShadow = true;
-    group.add(this.cloth);
     group.visible = false;
     scene.add(group);
     this.at = new THREE.Vector3(0, Y, 0);
-    // Sitters: the species in order, then the finds, the foods and the dishes (see Studio.FOOD and Studio.DISH)
-    this.sitters = SPECIES.map((s, k) => {
-      const { geometry, material } = plants.kinds[k].lod[0],
-        m = new THREE.InstancedMesh(geometry, material, 1);
-      m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, Y, 0));
-      m.setColorAt(0, col('#fff'));
-      m.customDepthMaterial = plantDepth;
-      return m;
-    });
+    // Sitters: the species in order, then the finds
+    this.sitters = SPECIES.map(() => null); // each takes its place when its plant is made ready
     this.relicMat = madeMaterial({ clean: true });
-    this.relics = [
-      ...FINDS.map((f) => (g) => f.make(g, col)),
-      ...FOODS.map((f) => FOOD_ART[f.id]),
-      ...DISHES.map((d) => DISH_ART[d.id]),
-    ].map((make, k) => {
+    this.relics = [...FINDS.map((f) => (g) => f.make(g, col))].map((make, k) => {
       const g = new Geo(rng(k + 70));
       make(g);
       return g.done();
@@ -50,28 +29,43 @@ class Studio {
     for (const g of this.relics) {
       const m = new THREE.Mesh(g, this.relicMat);
       m.position.y = Y;
-      this.sitters.push(m);
-    }
-    for (const m of this.sitters) {
-      m.castShadow = m.receiveShadow = true;
-      m.frustumCulled = m.visible = false;
-      m.geometry.computeBoundingBox();
-      group.add(m);
+      this.seat(this.sitters.push(m) - 1);
     }
     this.photos = this.sitters.map(() => this.blank());
     this.copies = this.sitters.map(() => []); // copies handed out before their picture was taken, on the page or not
     this.camera = new THREE.PerspectiveCamera(26, 1, 0.1, 1900);
   }
+  seat(k) {
+    const m = this.sitters[k];
+    m.castShadow = m.receiveShadow = true;
+    m.frustumCulled = m.visible = false;
+    m.geometry.computeBoundingBox();
+    this.group.add(m);
+    this.queue.push(k);
+  }
+  // Plants to be photographed next, before anything else that waits
+  invite(kinds) {
+    const later = this.queue;
+    this.queue = [];
+    for (const k of kinds) {
+      const { geometry, material } = this.plants.kinds[k].lod[0],
+        m = (this.sitters[k] = new THREE.InstancedMesh(geometry, material, 1));
+      m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, Studio.Y, 0));
+      m.setColorAt(0, col('#fff'));
+      m.customDepthMaterial = plantDepth;
+      this.seat(k);
+    }
+    this.queue.push(...later);
+  }
   get done() {
-    return this.taken >= this.sitters.length;
+    return !this.queue.length;
   }
   blank() {
     return Object.assign(document.createElement('canvas'), { width: Studio.SIZE, height: Studio.SIZE });
   }
   show(on, k = -1) {
     this.group.visible = on;
-    this.sitters.forEach((m, i) => (m.visible = i === k));
-    this.cloth.visible = k >= Studio.FOOD;
+    this.sitters.forEach((m, i) => m && (m.visible = i === k));
   }
   // Points a camera at sitter k and returns how big it is
   frame(k, cam, angle, fill = 1) {
@@ -79,9 +73,8 @@ class Studio {
       h = Math.max(k < SPECIES.length ? 0.35 : 0.12, b.max.y),
       w = Math.max(b.max.x - b.min.x, b.max.z - b.min.z),
       r = Math.max(h * 0.66, w * 0.68),
-      food = k >= Studio.FOOD, // seen from above and close by, as on a table
-      d = ((r / Math.tan((cam.fov * Math.PI) / 360)) * (food ? 0.98 : 1.22)) / fill;
-    cam.position.set(Math.sin(angle) * d, Studio.Y + h * 0.5 + d * (food ? 0.62 : 0.17), Math.cos(angle) * d);
+      d = ((r / Math.tan((cam.fov * Math.PI) / 360)) * 1.22) / fill;
+    cam.position.set(Math.sin(angle) * d, Studio.Y + h * 0.5 + d * 0.17, Math.cos(angle) * d);
     cam.lookAt(0, Studio.Y + h * 0.49, 0);
     cam.updateMatrixWorld();
     return Math.max(h, w);
@@ -106,11 +99,12 @@ class Studio {
   }
   // Takes the next portrait
   shoot() {
-    const k = this.taken,
+    const [k] = this.queue,
       P = Studio.SIZE,
       { gl } = this;
     if (this.done || this.snap?.fence) return;
     this.snap ||= new Snap(gl, P, P);
+    this.sitting = k;
     this.show(true, k);
     const reach = Math.max(k < SPECIES.length ? 1.6 : 0.5, this.frame(k, this.camera, 0.62) * 1.3);
     this.shadowBox(reach);
@@ -122,9 +116,9 @@ class Studio {
   // Collects the portrait that was asked for, if it is ready. Returns false while there is still one to wait for.
   collect() {
     if (!this.snap?.fence) return true;
-    const k = this.taken;
+    const k = this.sitting;
     if (!this.snap.collect(this.photos[k])) return false;
-    this.taken++;
+    this.queue.splice(this.queue.indexOf(k), 1);
     for (const d of this.copies[k]) d.getContext('2d').drawImage(this.photos[k], 0, 0);
     this.copies[k] = null;
     if (this.done) this.snap = this.snap.dispose();
@@ -138,9 +132,6 @@ class Studio {
     return c;
   }
 }
-// Where the foods and the dishes start among the portraits
-Studio.FOOD = SPECIES.length + FINDS.length;
-Studio.DISH = Studio.FOOD + FOODS.length;
 /* Takes a picture without ever making the graphics card stop and wait: ask for it now, collect it some frames later. */
 class Snap {
   constructor(gl, w, h) {

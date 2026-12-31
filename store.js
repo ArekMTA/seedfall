@@ -6,6 +6,24 @@ const Store = {
   BROKEN: KEY + '-unread', // a save this version could not open
   ALBUM: KEY + '-album', // its pictures, one a year
   ALBUM_LAST: KEY + '-last-album',
+  AWAY: KEY + '-away', // the other places on this planet, waiting: { crater: { w, me, hour } }
+  AWAY_LAST: KEY + '-last-away',
+  AWAY_ALBUM: KEY + '-away-album',
+  AWAY_ALBUM_LAST: KEY + '-last-away-album',
+  // Everything that belongs to a planet changes places with everything that belongs to the last one
+  swap() {
+    const pairs = [
+      [KEY, Store.LAST],
+      [Store.AWAY, Store.AWAY_LAST],
+      [Store.ALBUM, Store.ALBUM_LAST],
+      [Store.AWAY_ALBUM, Store.AWAY_ALBUM_LAST],
+    ].map((ks) => [ks, Store.read(ks[0]), Store.read(ks[1])]);
+    for (const [ks] of pairs) ks.forEach(Store.drop);
+    for (const [[a, b], x, y] of pairs) {
+      if (x) Store.write(b, x);
+      if (y) Store.write(a, y);
+    }
+  },
   read(key) {
     try {
       return JSON.parse(localStorage.getItem(key));

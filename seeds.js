@@ -1,16 +1,19 @@
 /* A small picture of every plant's seed, drawn after the real ones, for the markers over ripe plants.
    All sit in one texture of COLS by ROWS squares, in the order of SPECIES. */
-const SEED_COLS = 5,
+const SEED_COLS = 8,
   SEED_ROWS = 7, // the last three are for foods
-  SEED_FOOD = 20; // the square of the first food
-const SEED_ART = (() => {
+  SEED_FOOD = 32; // the square of the first food
+// What every seed, food and dish is drawn with. All fit a square 134 across, with its middle at 0, 0
+const PEN = (() => {
+  const PALE = 'rgba(255,240,205,.92)',
+    INK = '#38200f';
   const P = (d) => new Path2D(d);
   // Every shape gets the same dark outline inside a pale rim, so it reads against sand, leaves and sky alike
   const rim = (c, paths) => {
     c.lineJoin = c.lineCap = 'round';
     for (const [w, s] of [
-      [13, 'rgba(255,240,205,.92)'],
-      [6, '#38200f'],
+      [13, PALE],
+      [6, INK],
     ]) {
       c.lineWidth = w;
       c.strokeStyle = s;
@@ -63,6 +66,10 @@ const SEED_ART = (() => {
     }
     return P(d + 'Z');
   };
+  return { P, PALE, INK, rim, fill, line, dot, shine, oval, hairs, puff };
+})();
+const SEED_ART = (() => {
+  const { P, rim, fill, line, dot, shine, oval, hairs, puff } = PEN;
   return {
     // A crumb of living crust, lobed like a lichen, with its spore cups
     crust(c) {
@@ -309,6 +316,165 @@ const SEED_ART = (() => {
       ])
         dot(c, x, y, 9, '#8a4f22', 5.5, a);
     },
+    // From the crater. A flake of lichen with orange cups
+    lavalichen(c) {
+      const p = P(
+        'M-4-46C14-50 22-36 34-34C50-28 42-10 48 2C52 20 34 24 28 36C14 50-4 38-16 42C-36 44-36 24-46 14C-54-4-40-14-36-28C-28-44-16-40-4-46Z',
+      );
+      rim(c, [p]);
+      fill(c, p, '#e6ead2', '#8f9d84');
+      for (const [x, y, r] of [
+        [-16, -14, 9],
+        [15, -10, 11],
+        [-8, 17, 10],
+        [21, 16, 6],
+      ]) {
+        dot(c, x, y, r + 3, '#f7f3dc');
+        dot(c, x, y, r, '#d98a2e');
+      }
+      shine(c, -29, 4, 3, 8);
+    },
+    // A coiled young frond
+    swordfern(c) {
+      const d = 'M-6 50C-14 20-30 2-24-22C-16-50 26-50 32-20C36 6 2 16-4-4C-8-20 14-26 16-12';
+      c.lineCap = 'round';
+      for (const [w, s] of [
+        [31, 'rgba(255,240,205,.92)'],
+        [24, '#38200f'],
+        [16, '#5f9c42'],
+        [6, '#a9d36c'],
+      ])
+        line(c, d, s, w);
+    },
+    // A woody cup with red threads spilling out
+    ohia(c) {
+      const h = P(hairs(0, 6, -2.75, -0.4, 13, 56)),
+        p = P('M-24 2C-10-6 10-6 24 2C26 28 14 46 0 48C-14 46-26 28-24 2Z');
+      rim(c, [h, p]);
+      line(c, hairs(0, 6, -2.75, -0.4, 13, 56), '#ee4a3a', 5);
+      for (let i = 0; i < 13; i++) {
+        const a = -2.75 + (2.35 * i) / 12;
+        dot(c, Math.cos(a) * 50, 6 + Math.sin(a) * 50, 3.6, '#ffd35c');
+      }
+      fill(c, p, '#b99a80', '#5f4636');
+      shine(c, -12, 18, 3, 8);
+    },
+    // A nut in its waisted shell
+    peanut(c) {
+      const p = P('M0-52C24-52 30-26 18-6C32 10 30 50 0 52C-30 50-32 10-18-6C-30-26-24-52 0-52Z');
+      rim(c, [p]);
+      fill(c, p, '#f2d49a', '#a9743a');
+      line(
+        c,
+        'M0-44V44M-14-34Q-8-16-10-4Q-22 14-14 38M14-34Q8-16 10-4Q22 14 14 38M-16-22H16M-20 12H20M-20 28H20',
+        'rgba(120,74,32,.5)',
+        2.5,
+      );
+      shine(c, -11, -28, 4, 9);
+    },
+    // The leafy crown that is planted again
+    pineapple(c) {
+      const l = P(
+          'M0 26C-10 0-8-30 0-54C8-30 10 0 0 26ZM-4 28C-28 10-38-14-40-38C-20-26-4-2-4 28ZM4 28C28 10 38-14 40-38C20-26 4-2 4 28ZM-6 32C-30 28-46 14-52-4C-30-4-12 10-6 32ZM6 32C30 28 46 14 52-4C30-4 12 10 6 32Z',
+        ),
+        p = P('M-24 26C-10 18 10 18 24 26C28 40 16 52 0 52C-16 52-28 40-24 26Z');
+      rim(c, [l, p]);
+      fill(c, l, '#a9d27c', '#3a7a4a', 0, -10);
+      fill(c, p, '#f6c552', '#b8701f', -8, 28, 40);
+      line(c, 'M-20 32L8 50M-6 24L20 42M20 32L-8 50M6 24L-20 42', 'rgba(110,60,16,.6)', 2.5);
+    },
+    // A piece of cane with an eye on each joint
+    cane(c) {
+      const p = P(
+        'M-20-50H20C24-36 16-28 18-18C24-4 16 4 18 16C24 30 18 40 20 50H-20C-16 40-24 30-18 16C-16 4-24-4-18-18C-16-28-24-36-20-50Z',
+      );
+      rim(c, [p]);
+      fill(c, p, '#e8d987', '#9a8a3a');
+      line(c, 'M-18-18Q0-12 18-18M-18 16Q0 22 18 16', '#6b5a24', 4);
+      dot(c, 4, -24, 5, '#8a3f56', 7);
+      dot(c, -6, 9, 5, '#8a3f56', 7);
+      dot(c, 0, -50, 20, '#fbf3cd', 5);
+      shine(c, -10, 0, 3, 9, 0);
+    },
+    // Spore dots on the back of a leaflet
+    treefern(c) {
+      const p = P(
+        'M0-54C10-44 14-40 22-34C20-26 28-20 32-10C26-4 34 8 34 18C26 22 26 34 20 42C12 40 8 50 0 52C-8 50-12 40-20 42C-26 34-26 22-34 18C-34 8-26-4-32-10C-28-20-20-26-22-34C-14-40-10-44 0-54Z',
+      );
+      rim(c, [p]);
+      fill(c, p, '#8fce6e', '#2f6f3c');
+      line(c, 'M0-46V46', '#d6efa8', 3);
+      for (const y of [-26, -8, 10, 28]) for (const s of [-1, 1]) dot(c, s * 14, y, 6, '#8a5426');
+    },
+    // A young sucker, ready to plant
+    banana(c) {
+      const l = P('M-4 12C-12-20-2-44 12-54C20-34 18-6 6 12Z'),
+        p = P('M-12 8C-2 2 8 2 14 8C20 26 34 32 26 44C14 54-14 54-26 44C-34 32-18 26-12 8Z');
+      rim(c, [l, p]);
+      fill(c, l, '#c8e67c', '#4f9a3e', 0, -30, 50);
+      line(c, 'M2 8Q2-24 11-46', '#eef8b8', 2.5);
+      fill(c, p, '#e8d6a0', '#8a7038', -8, 16, 44);
+      line(c, 'M-24 40Q0 50 24 40', 'rgba(90,60,20,.6)', 2.5);
+      shine(c, -8, 24, 3, 8);
+    },
+    // A knobbly root with a pink bud
+    ginger(c) {
+      const p = P(
+        'M-50 10C-54-6-38-14-26-6C-28-26-14-40-2-32C10-28 8-14 6-6C16-16 34-16 38-6C54-4 56 16 42 22C36 34 20 28 14 20C14 38-2 48-12 40C-22 34-20 24-22 20C-34 28-48 24-50 10Z',
+      );
+      rim(c, [p]);
+      fill(c, p, '#f0d9a4', '#b07f45');
+      line(c, 'M-30-2Q-26 8-30 18M8-4Q14 6 10 18M-18-20Q-8-16 2-20', 'rgba(120,76,34,.65)', 3);
+      dot(c, -4, -36, 8, '#e07a76', 10);
+      shine(c, -36, 4, 3, 6);
+    },
+    // A bean, flat side up, with its crease
+    coffee(c) {
+      const p = oval(33, 48, 0, 0, 0.35);
+      rim(c, [p]);
+      fill(c, p, '#a5714a', '#4a2816');
+      line(c, 'M14-42C-10-20 18 14-14 42', '#2a140a', 6);
+      shine(c, -14, -18, 5, 11, 0.4);
+    },
+    // A whole small fruit, all bumps
+    breadfruit(c) {
+      const p = oval(44, 47, 0, 5);
+      line(c, 'M0-40V-58', 'rgba(255,240,205,.92)', 17);
+      line(c, 'M0-40V-56', '#38200f', 11);
+      rim(c, [p]);
+      fill(c, p, '#d8e67c', '#6f9a35');
+      for (let i = 0; i < 26; i++) {
+        const a = i * 2.4,
+          r = 7.8 * Math.sqrt(i + 0.3);
+        dot(c, Math.cos(a) * r, 5 + Math.sin(a) * r, 2.8, '#4f7a2a');
+      }
+      shine(c, -18, -16, 5, 9);
+    },
+    // A ribbed pod, cut to show its beans
+    cocoa(c) {
+      const p = P('M0-56C24-42 32-14 30 8C28 34 14 50 0 56C-14 50-28 34-30 8C-32-14-24-42 0-56Z');
+      rim(c, [p]);
+      fill(c, p, '#f0a044', '#a5441f');
+      line(c, 'M-18-34Q-26 6-14 40M18-34Q26 6 14 40', 'rgba(110,36,12,.6)', 3);
+      const q = P('M0-34C12-24 16-6 15 8C14 24 8 34 0 38C-8 34-14 24-15 8C-16-6-12-24 0-34Z');
+      fill(c, q, '#fff6e2', '#e2c79c', 0, 0, 50);
+      for (const y of [-18, 0, 18]) for (const s of [-1, 1]) dot(c, s * 5.5, y + s * 4, 5, '#6b3a22', 8);
+      shine(c, -22, -12, 3, 9, 0.2);
+    },
+    // Two pods and the flower
+    vanilla(c) {
+      const d = 'M-8-4C-20 14-22 34-14 52M8-4C14 14 12 34 20 50';
+      c.lineCap = 'round';
+      line(c, d, 'rgba(255,240,205,.92)', 22);
+      line(c, d, '#38200f', 15);
+      line(c, d, '#7a5230', 7);
+      const p = P(
+        'M0-12C-14-24-14-46 0-56C14-46 14-24 0-12ZM0-12C-20-6-42-18-46-34C-28-44-8-32 0-12ZM0-12C20-6 42-18 46-34C28-44 8-32 0-12ZM0-12C-16-14-34 0-34 14C-16 18 0 6 0-12ZM0-12C16-14 34 0 34 14C16 18 0 6 0-12Z',
+      );
+      rim(c, [p]);
+      fill(c, p, '#fffde0', '#cfd67c', 0, -14, 52);
+      dot(c, 0, -10, 9, '#f0b53c');
+    },
   };
 })();
 // All of them on one canvas, each in its own square
@@ -324,20 +490,9 @@ function seedSheet(cell = 128) {
     SEED_ART[s.id](c);
     c.restore();
   });
-  return e;
-}
-// The foods go in as photographs, once their portraits have been taken
-function foodSheet(e, photo) {
-  const c = e.getContext('2d'),
-    cell = e.width / SEED_COLS;
   FOODS.forEach((f, k) => {
     const n = SEED_FOOD + k;
-    c.save();
-    c.translate(((n % SEED_COLS) + 0.5) * cell, (((n / SEED_COLS) | 0) + 0.5) * cell);
-    c.beginPath();
-    c.arc(0, 0, cell * 0.47, 0, TAU);
-    c.clip();
-    c.drawImage(photo(k), -cell / 2, -cell / 2, cell, cell);
-    c.restore();
+    c.drawImage(picture(FOOD_ART[f.id], cell), (n % SEED_COLS) * cell, ((n / SEED_COLS) | 0) * cell);
   });
+  return e;
 }

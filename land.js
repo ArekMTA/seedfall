@@ -60,6 +60,7 @@ vec3 sand=mix(vec3(.60,.325,.190),vec3(.76,.500,.330),smoothstep(.25,.75,A.r*.6+
 // Silt is paler and greyer. Clay is brick red, and splits into plates when it dries
 sand=mix(sand,vec3(.56,.44,.33),smoothstep(.15,.6,lv.a)*.4);float cl=smoothstep(.16,.55,lv.b+(D.r-.5)*.10);sand=mix(sand,mix(vec3(.44,.205,.135),vec3(.56,.30,.205),B.g*.6+D.g*.4),cl*.8);
 vec3 rocky=mix(vec3(.33,.205,.155),vec3(.50,.345,.26),B.g);vec3 soil=mix(vec3(.105,.062,.038),vec3(.21,.13,.078),D.g*.7+B.r*.3);
+sand=mix(ash(sand),vec3(.25,.105,.065),uAsh*smoothstep(.56,.74,A.b)*.55);rocky=ash(rocky);
 alb=mix(sand,rocky,smoothstep(.12,.85,mx.r+(D.r-.5)*.35)*.8);alb=mix(alb,soil,smoothstep(.05,.85,org+(D.g-.5)*.45*org));
 alb=mix(alb,mix(vec3(.24,.185,.17),vec3(.33,.31,.2),D.r),smoothstep(.35,.8,cv.g+(D.g-.5)*.5)*.7);
 vec3 moss=mix(vec3(.085,.155,.045),vec3(.245,.355,.105),B.r*.55+D.r*.45);moss=mix(moss,vec3(.42,.40,.16),smoothstep(.5,.2,mx.a*2.2+B.g*.4)*.55);alb=mix(alb,moss,grass*.9);
@@ -78,6 +79,7 @@ if(crag>.01){vec2 aw=abs(N.xz);float k=smoothstep(.30,.70,aw.x/(aw.x+aw.y+.001))
  // Beds of stone: rust, cream and plum, each its own thickness, warped a little as they run
  vec4 s1=nz(vec2(y*.030,.31)),s3=nz(vec2(y*.085,.77));
  vec3 rk=mix(vec3(.42,.185,.105),vec3(.60,.325,.190),smoothstep(.3,.7,s1.r));rk=mix(rk,vec3(.72,.52,.365),smoothstep(.50,.70,s1.g)*.5);rk=mix(rk,vec3(.33,.150,.115),smoothstep(.52,.76,s3.r)*.38);
+ rk=ash(rk);
  // The face, looked at from both sides and blended, so nothing smears round a corner
  #define FACE(q) mix(nz(vec2(vW.x,vW.y)*q),nz(vec2(vW.z+7.3,vW.y)*q),k)
  vec4 f1=FACE(vec2(.050,.012)),f2=FACE(vec2(.17,.040)),f3=FACE(vec2(.43,.47)),f4=FACE(vec2(1.3,1.5));
@@ -96,7 +98,7 @@ if(crag>.01){vec2 aw=abs(N.xz);float k=smoothstep(.30,.70,aw.x/(aw.x+aw.y+.001))
  moss=mix(vec3(.105,.175,.045),vec3(.33,.45,.115),f4.g*.55+shelf*.45);moss=mix(moss,vec3(.48,.50,.15),smoothstep(.55,.8,f3.g)*.5);
  alb=mix(alb,moss*(.75+.5*f4.r),crag*mo*.94);ao*=1.-crag*mo*.18*(1.-f4.r);bump*=1.-crag*mo*.35;}
 else if(steep>.02){float st=nz(vec2(vW.y*.9+B.r*.35,(vW.x+vW.z)*.012)).r,s2=nz(vec2(vW.y*3.1,(vW.x-vW.z)*.03)).g;alb*=mix(1.,.62+.5*st+.25*s2,steep);bump.y+=(s2-.5)*.5*steep;}
-alb=mix(alb,mix(alb*.80,vec3(.50,.34,.225),.35),trail*.75);if(det.r>.02)alb*=1.-.16*det.r*(.5+D.g);alb*=(1.-det.g*.2);ao*=1.-det.b*.62;
+alb=mix(alb,mix(alb*.80,ash(vec3(.50,.34,.225)),.35),trail*.75);if(det.r>.02)alb*=1.-.16*det.r*(.5+D.g);alb*=(1.-det.g*.2);ao*=1.-det.b*.62;
 // Stones, half sunk, as many as there is rock
 vec2 p=(vW.xz+vW.y*vec2(.8,.6))*2.6,pdx=dFdx(p),pdy=dFdy(p);float ro=(nz(p*.13).r-.5)*.34;
 if(near_>0.&&mx.r>.05&&uScan<.5&&grass<.9){float top=0.,edge=.13,seen=1.;vec2 bo=vec2(0.);vec3 tint=vec3(0.);vec2 g0=floor(p-.5);
@@ -104,7 +106,7 @@ if(near_>0.&&mx.r>.05&&uScan<.5&&grass<.9){float top=0.,edge=.13,seen=1.;vec2 bo
   // How many stone-widths one pixel spans, across the stone in this direction
   float px1=(length(pdx)+length(pdy))/rad,px2=min(px1,(abs(dot(pdx,p-id-.5))+abs(dot(pdy,p-id-.5)))/(rad*max(length(p-id-.5),.02))),vis=1.-smoothstep(.35,1.3,px1);if(e+px2*.5>top&&vis>0.){top=e+px2*.5;edge=.13+px2;seen=vis;bo=(mat2(cos(an),-sin(an),sin(an),cos(an))*o)/rad;tint=mix(vec3(.27,.17,.135),vec3(.56,.40,.30),h21(id+7.7));}
   ao*=1.-.4*near_*vis*smoothstep(-.45,.0,e)*(1.-smoothstep(-.01-px2*.5,.01+px2*.5,e))*in_;}
- float m=smoothstep(0.,edge,top)*seen*near_*(1.-grass);alb=mix(alb,tint*(.75+.5*D.g),m);bump=mix(bump,vec3(bo.x,.0,bo.y)*.95,m);}
+ float m=smoothstep(0.,edge,top)*seen*near_*(1.-grass);tint=ash(tint)*(1.+.35*uAsh);alb=mix(alb,tint*(.75+.5*D.g),m);bump=mix(bump,vec3(bo.x,.0,bo.y)*.95,m);}
 // Fallen leaves and crumbs
 if(close>0.&&uScan<.5){vec4 L=nz(vW.xz*vec2(1.05,1.35)+.4);float lf=smoothstep(.70-mx.b*.42,.75-mx.b*.42,L.g)*smoothstep(.03,.25,mx.b)*close*(1.-grass*.6);alb=mix(alb,mix(vec3(.30,.155,.05),vec3(.55,.36,.13),L.r),lf*.8);float cr=smoothstep(.10,.05,nz(vW.xz*1.9).b)*org*near_*(1.-grass);alb*=1.-cr*.35;}
 // Footprints
@@ -949,7 +951,7 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
     this.feetTex.needsUpdate = true;
   }
 }
-Ground.stone = `vec4 a=nz(vW.xz*.09+vW.y*.05),b=nz(vec2(vW.x+vW.z,vW.y)*.42),s=nz(vec2(vW.y*.55+a.r*.22,(vW.x+vW.z)*.015));alb=mix(vec3(.38,.215,.150),vec3(.66,.445,.305),s.r*.7+a.g*.3);alb=mix(alb,vec3(.30,.19,.16),smoothstep(.55,.7,s.g)*.5);alb*=.78+.44*b.r;
+Ground.stone = `vec4 a=nz(vW.xz*.09+vW.y*.05),b=nz(vec2(vW.x+vW.z,vW.y)*.42),s=nz(vec2(vW.y*.55+a.r*.22,(vW.x+vW.z)*.015));alb=mix(vec3(.38,.215,.150),vec3(.66,.445,.305),s.r*.7+a.g*.3);alb=mix(alb,vec3(.30,.19,.16),smoothstep(.55,.7,s.g)*.5);alb=ash(alb)*(.78+.44*b.r);
 vec4 e=nz(vec2(vW.x-vW.z,vW.y*1.3)*1.1);N=normalize(N+vec3(b.g-.5,e.r-.5,b.r-.5)*.55);ao=.55+.45*smoothstep(-.5,.7,N.y);soft=.15;
 vec4 cv=texture2D(uCov,vW.xz/uSize+.5);float m=smoothstep(.35,.75,N.y+(b.g-.5)*.7)*smoothstep(.15,.6,cv.r+(a.r-.5)*.4);alb=mix(alb,mix(vec3(.13,.18,.06),vec3(.33,.37,.12),e.g),m*.9);alb=mix(alb,vec3(.55,.52,.36),smoothstep(.09,.03,nz(vW.xz*.9+vW.y*.7).b)*.35);gloss=uDamp*.2;
 vec2 lv=texture2D(uLive,vW.xz/uSize+.5).rg;vec4 g1=nz(vec2(vW.x+vW.z*.6,vW.y+vW.z*.8)*.9),g2=nz(vec2(vW.x-vW.z*.7,vW.y*1.1-vW.x*.5)*2.3);float li=smoothstep(.78-.40*lv.r,.84-.38*lv.r,g1.g*.6+g2.r*.4)*step(.02,lv.r);

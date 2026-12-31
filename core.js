@@ -142,12 +142,14 @@ const U = {
   uDamp: { value: 0 },
   uEye: { value: new THREE.Vector3() },
   uFlat: { value: 0 },
+  uAsh: { value: 0 }, // 1 where the land is lava instead of sandstone
   uSoft: { value: 1 },
 };
 const GLSL = `
-uniform float uTime,uFogK,uNight,uCloudy,uLife,uStorm,uScan,uAutumn,uDamp,uFlat;
+uniform float uTime,uFogK,uNight,uCloudy,uLife,uStorm,uScan,uAutumn,uDamp,uFlat,uAsh;
 uniform sampler2D uNoise,uWind,uLive; uniform vec2 uSize,uDrift; uniform vec3 uSunDir,uSunCol,uSkyCol,uBounce,uFogCol,uFogSun,uZenith,uHorizon,uLampCol,uEye; uniform vec4 uLampA,uLampB;
 vec4 nz(vec2 p){return texture2D(uNoise,p);}
+vec3 ash(vec3 c){float l=dot(c,vec3(.36,.4,.24));return mix(c,mix(vec3(.17,.18,.20)*l,c*.22,.3),uAsh);}
 float cloudShade(vec3 w){float c=nz((w.xz-uDrift)*.0031+w.y*.001).r;return mix(1.,.42+.58*smoothstep(.62,.38,c),uCloudy*(1.-uFlat));}
 vec3 skyTone(vec3 d){float h=max(d.y,0.);vec3 c=mix(uHorizon,uZenith,1.-exp(-h*3.6));float s=max(dot(d,uSunDir),0.);return c+uFogSun*(pow(s,6.)*.22+pow(s,40.)*.35)*(1.-uNight*.8);}
 vec3 lamp(vec4 L,vec3 w,vec3 n){vec3 d=L.xyz-w;float r=dot(d,d);return uLampCol*L.w*(.35+.65*max(dot(n,normalize(d)),0.))/(1.+r*.34)*smoothstep(260.,20.,r);}

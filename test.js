@@ -35,7 +35,8 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     return c / N;
   };
   if (verbose) console.log('   fits', SPECIES.map((s, k) => s.id + ' ' + (share(w, k) * 100).toFixed(0)).join(', '));
-  SPECIES.forEach((s, k) => {
+  w.kinds.forEach((k) => {
+    const s = SPECIES[k];
     if (s.stage === 0) assert(share(w, k) > 0.4, s.id + ' should suit bare desert');
     if (s.stage >= 2) assert(share(w, k) < 0.02, s.id + ' should not suit bare desert');
   });
@@ -465,7 +466,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     e.fit = () => 0.4;
     for (let t = 0; t < YEAR; t++) (e.week++, e.grow());
     assert(
-      e.seeds.every((v) => v > 0),
+      e.kinds.every((k) => e.seeds[k] > 0),
       'you can never run out for good',
     );
   }
@@ -812,7 +813,8 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
         let pick = -1,
           score = 0.5,
           now;
-        SPECIES.forEach((s, k) => {
+        w.kinds.forEach((k) => {
+          const s = SPECIES[k];
           if (s.layer === 2 && (x + y) % 2) return;
           const q = w.fit(k, i);
           if (
@@ -845,8 +847,9 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
   assert(w.rained > 2 * YEAR && w.rained < 20 * YEAR, 'rain should be earned, but not take for ever');
   console.log(
     '   never established:',
-    SPECIES.filter((s) => !ever.has(s.id))
-      .map((s) => s.id)
+    w.kinds
+      .map((k) => SPECIES[k].id)
+      .filter((id) => !ever.has(id))
       .join(' ') || 'none',
   );
   console.log('   goals reached (year):', JSON.stringify(reached), 'cover', fmt(w.stats.cover));
@@ -860,7 +863,10 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       .join(' '),
   );
   console.log('   awake at landing', start, '| woke (year)', JSON.stringify(woke));
-  assert(w.awake.every(Boolean), 'every seed should wake in time');
+  assert(
+    w.kinds.every((k) => w.awake[k]),
+    'every seed should wake in time',
+  );
   console.log(
     '   cliffs mossy',
     (w.stats.walls * 100).toFixed(0) + '%',
@@ -906,5 +912,72 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     'save KB',
     JSON.stringify(w.save()).length >> 10,
   );
+}
+// The steamy crater: bare lava stays bare, soil has to be made and held, and what you carry goes with you
+for (const seed of picked.length ? picked : [1, 2, 3]) {
+  const names = (w) => w.kinds.filter((k) => w.awake[k]).map((k) => SPECIES[k].id);
+  let w = new World(seed, false, 'crater');
+  assert(
+    w.kinds.every((k) => SPECIES[k].home === 'crater'),
+    'only its own plants grow there',
+  );
+  for (let t = 0; t < 3 * YEAR; t++) w.tick();
+  assert.deepEqual(names(w), BIOMES.crater.starters, 'nothing else wakes on bare lava');
+  assert(avg(w.soil) < 2 && avg(w.rock) > 60, 'bare lava stays bare');
+  w = new World(seed, false, 'crater');
+  const home = new World(seed);
+  home.food.fill(9);
+  home.made.bread = 3;
+  home.seeds[0] = 7;
+  w.board(home);
+  assert(w.food[0] === 9 && w.made.bread === 3 && w.seeds[0] === 7, 'the pantry and the vault travel with you');
+  w.food.fill(0);
+  const ever = new Set();
+  for (let t = 0; t < 24 * YEAR; t++) {
+    const R = 7 + (t / YEAR) * 0.55,
+      spot = () => {
+        const x = Math.round(48 + (w.rand() * 2 - 1) * R),
+          y = Math.round(38 + (w.rand() * 2 - 1) * R);
+        return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x;
+      };
+    if (t % 6 === 0) {
+      for (let n = 0, got = 0; n < 160 && got < 12; n++) {
+        const i = spot();
+        if (i >= 0) for (let l = 0; l < w.sp.length; l++) if (w.gather(l, i)) got++;
+      }
+      for (let n = 0; n < 25; n++) {
+        const i = spot();
+        if (i < 0) continue;
+        let pick = -1,
+          score = 0.5;
+        for (const k of w.kinds) {
+          const s = SPECIES[k],
+            q = w.fit(k, i);
+          if (q <= 0.5 || !w.seeds[k] || !w.room(k, i) || (s.layer === 2 && (i + ((i / W) | 0)) % 2)) continue;
+          const now = s.stage * 0.5 + q + w.rand() * 1.3;
+          if (now > score) ((score = now), (pick = k));
+        }
+        if (pick >= 0) w.plant(pick, i);
+      }
+      w.make(DISHES.find((d) => d.id === 'chocolate'));
+    }
+    w.wait(1 / 1.6);
+    w.tick();
+    if (t % 48 === 0) for (const id in w.stats.grown) if (w.stats.grown[id] > 2) ever.add(id);
+  }
+  const { goals } = w.bio;
+  console.log(
+    `crater ${seed}: goal ${w.goal} of ${goals.length}, grown ${ever.size} of ${w.kinds.length}, cover ${fmt(w.stats.cover)}, soil ${avg(w.soil).toFixed(1)}`,
+  );
+  assert.equal(
+    ever.size,
+    w.kinds.length,
+    'everything can grow there: ' + w.kinds.map((k) => SPECIES[k].id).filter((id) => !ever.has(id)),
+  );
+  assert(w.goal >= goals.length - 2, 'and the last goals are within reach');
+  const z = World.load(JSON.parse(JSON.stringify(w.save())));
+  assert(z.bio === BIOMES.crater && z.goal === w.goal && z.food.every((v, k) => v === w.food[k]), 'it is saved as a crater');
+  assert.deepEqual([...z.sp[1]], [...w.sp[1]]);
+  for (const a of [w.temp, w.hum, w.water, w.soil, w.nitro, w.elev]) assert(a.every(Number.isFinite));
 }
 console.log('ok');

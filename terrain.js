@@ -145,4 +145,46 @@ class Terrain {
     return h;
   }
 }
-if (typeof module !== 'undefined') module.exports = { Terrain, rng, clamp, smooth };
+/* The inside of an old volcano: a wide floor of lava benches under a ring of cliffs. A stream has cut through the wall on both sides. */
+class Crater extends Terrain {
+  constructor(seed) {
+    super(seed);
+    this.spires = this.spires.filter((s) => Math.abs(s.x) < 90 && Math.abs(s.z) < 58);
+  }
+  h(x, z) {
+    const n = (a, b) => this.n(a, b),
+      d = Math.hypot(x, z);
+    if (d < 9) return 0;
+    const open = smooth(9, 30, d),
+      rib = n(x * 0.13, z * 0.13) * 3 + n(x * 0.4 + 3, z * 0.4) * 1.3,
+      X = x + n(x * 0.028 + 5, z * 0.028) * 16 + rib,
+      Z = z + n(x * 0.028, z * 0.028 + 9) * 16 + rib * 0.8;
+    let h = (n(x * 0.02, z * 0.02) * 2 + n(x * 0.06, z * 0.06) * 1.2 + n(x * 0.19, z * 0.19) * 0.45) * open;
+    // Where one flow stopped on top of another: low, broken steps
+    const m = n(X * 0.02 + 31, Z * 0.02) + n(X * 0.05, Z * 0.05 + 4) * 0.35 - (1 - smooth(18, 44, d)) * 0.8,
+      soft = smooth(-0.05, 0.25, n(x * 0.03 + 40, z * 0.03));
+    for (const [t, s] of [
+      [0.12, 2.4],
+      [0.27, 3.2],
+      [0.4, 4],
+    ])
+      h += s * smooth(t, t + 0.014 + soft * 0.2, m);
+    // The crater wall, in three great steps, falling away again on the far side
+    const e = Math.hypot(X / 124, Z / 96);
+    for (const [t, s] of [
+      [0.92, 11],
+      [1.04, 15],
+      [1.2, 22],
+    ])
+      h += s * (0.82 * smooth(t, t + 0.03, e) + 0.18 * smooth(t - 0.09, t + 0.12, e));
+    h -= 30 * smooth(1.5, 2.6, e);
+    for (const s of this.spires) {
+      const q = Math.hypot(x - s.x, z - s.z);
+      if (q < s.r * 2.6) h += s.h * 0.6 * (1 - smooth(0.6, 1.1, q / s.r + n(x * 0.5 + s.s, z * 0.5) * 0.5));
+    }
+    const b = this.bed(x, z);
+    if (b > 0) h += (-2.1 + n(x * 0.05, z * 0.05) * 0.9 + n(x * 0.2, z * 0.2) * 0.25 - h) * b;
+    return h;
+  }
+}
+if (typeof module !== 'undefined') module.exports = { Terrain, Crater, rng, clamp, smooth };

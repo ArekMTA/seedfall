@@ -1,6 +1,6 @@
 /* The planet's diary in numbers: a reading every four weeks of every kind of plant and of the land itself.
    Drawn by graphs.js and kept in the save. No DOM in here. */
-if (typeof module !== 'undefined') Object.assign(globalThis, require('./species.js'));
+if (typeof module !== 'undefined') Object.assign(globalThis, require('./species.js'), require('./biomes.js'));
 
 // Dry weight in kg of a plant at full size (for ground cover, one patch of it). Rough field figures, good for comparing.
 const MASS = {
@@ -24,7 +24,7 @@ const MASS = {
   kapok: 7000,
   fern: 0.5,
 };
-for (const s of SPECIES) s.mass = MASS[s.id];
+for (const s of SPECIES) s.mass ??= MASS[s.id];
 
 /* What is read off the land. `sum` readings are running totals, shown as the change over the past year.
    `floor` false lets the scale start above zero, for things that never come near it. */
