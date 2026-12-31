@@ -1,7 +1,7 @@
 /* A small stage high above the world, where every plant and find has its portrait taken and the vault shows its plant in 3D. */
 class Studio {
   static Y = 600;
-  static SIZE = 168;
+  static SIZE = 224;
   constructor(scene, plants, sky, gl) {
     Object.assign(this, { scene, sky, gl, taken: 0 });
     const group = (this.group = new THREE.Group()),
@@ -15,10 +15,20 @@ class Studio {
     floor.position.y = Y;
     floor.receiveShadow = true;
     group.add(floor);
+    // Food is served on a cloth
+    this.cloth = new THREE.Mesh(
+      new THREE.CircleGeometry(60, 40).rotateX(-Math.PI / 2),
+      litMaterial({
+        frag: 'vec4 a=nz(vW.xz*1.3);float t=step(.5,fract(vW.x*3.))*.5+step(.5,fract(vW.z*3.))*.5;alb=vec3(.035,.13,.13)*(.8+.22*t+.35*a.r);',
+      }),
+    );
+    this.cloth.position.y = Y + 0.002;
+    this.cloth.receiveShadow = true;
+    group.add(this.cloth);
     group.visible = false;
     scene.add(group);
     this.at = new THREE.Vector3(0, Y, 0);
-    // Sitters: the species in order, then the finds
+    // Sitters: the species in order, then the finds, the foods and the dishes (see Studio.FOOD and Studio.DISH)
     this.sitters = SPECIES.map((s, k) => {
       const { geometry, material } = plants.kinds[k].lod[0],
         m = new THREE.InstancedMesh(geometry, material, 1);
@@ -28,9 +38,13 @@ class Studio {
       return m;
     });
     this.relicMat = madeMaterial({ clean: true });
-    this.relics = FINDS.map((f, k) => {
+    this.relics = [
+      ...FINDS.map((f) => (g) => f.make(g, col)),
+      ...FOODS.map((f) => FOOD_ART[f.id]),
+      ...DISHES.map((d) => DISH_ART[d.id]),
+    ].map((make, k) => {
       const g = new Geo(rng(k + 70));
-      f.make(g, col);
+      make(g);
       return g.done();
     });
     for (const g of this.relics) {
@@ -57,6 +71,7 @@ class Studio {
   show(on, k = -1) {
     this.group.visible = on;
     this.sitters.forEach((m, i) => (m.visible = i === k));
+    this.cloth.visible = k >= Studio.FOOD;
   }
   // Points a camera at sitter k and returns how big it is
   frame(k, cam, angle, fill = 1) {
@@ -64,8 +79,9 @@ class Studio {
       h = Math.max(k < SPECIES.length ? 0.35 : 0.12, b.max.y),
       w = Math.max(b.max.x - b.min.x, b.max.z - b.min.z),
       r = Math.max(h * 0.66, w * 0.68),
-      d = ((r / Math.tan((cam.fov * Math.PI) / 360)) * 1.22) / fill;
-    cam.position.set(Math.sin(angle) * d, Studio.Y + h * 0.5 + d * 0.17, Math.cos(angle) * d);
+      food = k >= Studio.FOOD, // seen from above and close by, as on a table
+      d = ((r / Math.tan((cam.fov * Math.PI) / 360)) * (food ? 0.98 : 1.22)) / fill;
+    cam.position.set(Math.sin(angle) * d, Studio.Y + h * 0.5 + d * (food ? 0.62 : 0.17), Math.cos(angle) * d);
     cam.lookAt(0, Studio.Y + h * 0.49, 0);
     cam.updateMatrixWorld();
     return Math.max(h, w);
@@ -122,6 +138,9 @@ class Studio {
     return c;
   }
 }
+// Where the foods and the dishes start among the portraits
+Studio.FOOD = SPECIES.length + FINDS.length;
+Studio.DISH = Studio.FOOD + FOODS.length;
 /* Takes a picture without ever making the graphics card stop and wait: ask for it now, collect it some frames later. */
 class Snap {
   constructor(gl, w, h) {

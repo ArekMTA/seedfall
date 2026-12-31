@@ -314,14 +314,14 @@ function spreading(s) {
   if (keep) out.push(`They can sleep in the soil for ${Math.round(keep / 48)} years, until conditions suit them.`);
   if (guard) out.push(`Holds back most other seedlings within ${guard[1] * T_} m.`);
   if (bold) out.push('Its seedlings also come up beside plants that hold others back.');
-  const [what] = YIELD[s.id] || [];
-  if (what) out.push(`Grown ones give ${STUFF[what]} for the camp.`);
+  const f = foodOf(s);
+  if (f) out.push(`Food when ripe: ${FOODS[f[0]].name.toLowerCase()}.`);
   return out.join(' ');
 }
 const T_ = 2; // metres to a tile
 const GATHER = {
-  name: 'Gather seeds',
-  note: 'Seeds float over every ripe plant, a different one for each kind. Tap or click one to gather it, however far off it is. Once your pouch of a kind is full, its seeds no longer show.',
+  name: 'Gather',
+  note: 'Seeds float over every ripe plant, a different one for each kind. Tap or click one to gather it, however far off it is. Food is picked along with the seeds. Once your pouch of a kind is full, only its food shows.',
   does: [
     'Any full-size plant sets seed, wild or planted by you. Stunted ones never do',
     'Ripe seeds hang for a few months, then the plant spreads them itself',

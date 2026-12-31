@@ -42,11 +42,11 @@ const ACTS = [
   ['scan', 'Scan', 'F'],
   ['about', 'About', 'E'],
   ['rest', 'Rest', 'C'],
-  ['camp', 'Camp', 'B'],
+  ['galley', 'Food', 'B'],
 ];
 // The year a week falls in, counting from 1
 const year = (w) => ((w / YEAR) | 0) + 1;
-const SCREENS = { KeyQ: 'vault', Tab: 'vault', KeyM: 'map', KeyJ: 'notes', KeyN: 'graphs', KeyB: 'camp' }; // these keys open and close them
+const SCREENS = { KeyQ: 'vault', Tab: 'vault', KeyM: 'map', KeyJ: 'notes', KeyN: 'graphs', KeyB: 'galley' }; // these keys open and close them
 // Every other key that does one thing
 const KEYS = { KeyR: 'size', KeyF: 'scan', KeyE: 'about', KeyC: 'rest', KeyG: 'same', KeyX: 'swap', Escape: 'menu' };
 const SPEEDS = [
@@ -154,7 +154,7 @@ const HELP = {
     ['Tools', 'Tap the one in hand to put it away'],
     ['Round map', 'Open the map and its layers'],
     ['Season dial', 'Open your field notes'],
-    ['Camp', 'What you could build by the lander'],
+    ['Food', 'What the ship can make from what you grow'],
   ],
   keys: [
     ['W A S D', 'Walk. Shift to run, Space to jump'],
@@ -169,7 +169,7 @@ const HELP = {
     ['M', 'Map'],
     ['J', 'Field notes'],
     ['N', 'Graphs'],
-    ['B', 'Camp: what you could build'],
+    ['B', 'Food: what the ship can make'],
     ['C', 'Sit and rest, or sleep until morning'],
     ['H', 'Hide everything but the view'],
     ['T, P', 'Faster time, pause time'],

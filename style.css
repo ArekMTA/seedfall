@@ -1029,7 +1029,8 @@ body.onmap #legend {
 }
 /* Field notes */
 #notes,
-#camp,
+#galley,
+#meal,
 #graphs {
   background: rgba(9, 26, 29, 0.72);
   overflow: auto;
@@ -1847,72 +1848,119 @@ body.free #acts [data-do='size'] {
 #lapse input {
   flex: 1;
 }
-/* The camp */
-#camp {
+/* Food, and the meal you have just made */
+#galley,
+#meal {
   background: rgba(9, 26, 29, 0.88);
 }
 .turn + .turn {
   margin-left: 20px;
 }
-#campword {
+#craving {
   margin-top: 10px;
   max-width: 56ch;
 }
-#goods {
+#dishes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(92px, max-content));
-  gap: 10px 12px;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 26px 20px;
 }
-#plans {
-  list-style: none;
+#dishes > div {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 14px;
+  grid-template-columns: 92px 1fr;
+  column-gap: 14px;
+  align-content: start;
+  justify-items: start;
 }
-#plans li {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 14px 18px 16px;
-  border-radius: 20px;
-  background: rgba(253, 241, 218, 0.07);
+#dishes canvas {
+  width: 92px;
+  height: 92px;
+  border-radius: 18px;
+  grid-row: 1 / span 5;
 }
-#plans h4 {
-  margin: 0 0 4px;
-  font-size: 20px;
+#dishes .no canvas {
+  filter: grayscale(0.75) brightness(0.55);
 }
-#plans p {
+#dishes h4 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+#dishes p {
+  margin-top: 8px;
   font-size: 15px;
   color: var(--dim);
 }
-#plans .chips {
-  margin: 10px 0 0;
+#dishes .needs {
+  margin: 0;
 }
-#plans .chips .ok {
-  background: var(--leaf);
-  color: var(--ink);
+#dishes .ok {
+  color: var(--leaf);
 }
-#plans .big {
-  margin-top: 12px;
+#dishes .big {
+  margin-top: 10px;
   min-height: 44px;
 }
-#plans em {
-  font-style: normal;
-  color: var(--leaf);
-  margin-top: 8px;
-}
-#sources {
-  list-style: none;
+#meal {
   display: grid;
-  gap: 6px;
-  max-width: 62ch;
-  color: var(--dim);
+  place-items: center;
+  padding: 24px;
 }
-#sources b {
-  color: var(--paper);
+#meal > div {
+  display: flex;
+  align-items: center;
+  gap: 36px;
+  max-width: 720px;
 }
-#sources b::first-letter {
-  text-transform: uppercase;
+#plate {
+  flex: none;
+  width: min(280px, 38vw);
+}
+#plate canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 32px;
+  animation: printed 2.6s linear both;
+}
+#meal .told {
+  animation: told 0.9s 2.6s both;
+}
+#memory {
+  margin: 12px 0;
+  font: 400 20px/1.45 var(--serif);
+}
+#meal .big {
+  margin-top: 16px;
+}
+@keyframes printed {
+  from {
+    clip-path: inset(100% 0 0 0 round 32px);
+  }
+  to {
+    clip-path: inset(0 round 32px);
+  }
+}
+@keyframes told {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #plate canvas,
+  #meal .told {
+    animation: none;
+  }
+}
+@media (max-width: 620px) {
+  #meal > div {
+    flex-direction: column;
+    text-align: center;
+    gap: 22px;
+  }
+  #plate {
+    width: 220px;
+  }
 }
 /* Smaller windows and phones */
 @media (max-width: 1080px) {

@@ -48,7 +48,7 @@
       plants = new Plants(out),
       stones = new Walls(out, ground),
       home = buildHome(out, ground),
-      camp = new Camp(out, ground, home),
+      windfall = new Windfall(out),
       creepers = new Creepers(out),
       life = new Life(out),
       hand = new Hand(cam),
@@ -110,7 +110,7 @@
       ground.use(world);
       stones.build(world, ground);
       home.place();
-      camp.use(world);
+      windfall.week = -1;
       plants.settle(world);
       creepers.use(world, ground);
       dirty = true;
@@ -443,9 +443,9 @@
       };
       let t;
       if (got && (tool === 'gather' || tool === 'clear') && performance.now() - got.at < 2600) {
-        t = got.text || got.stuff;
+        t = got.text || got.crop;
         if (got.text) chips.push(['ok', got.note]);
-        if (got.stuff) chips.push(['ok', `${got.stuff} for the camp`]);
+        if (got.crop) chips.push(['ok', got.text ? got.crop : 'Into the pantry']);
       } else if (world.wall[i]) t = tool === 'plant' ? 'Stone wall. Nothing grows on it' : 'Stone wall';
       else if (tool === 'plant' && world.cliff[i] > 0.5) t = 'Bare rock. Nothing can root here';
       else if (tool === 'plant') {
@@ -479,8 +479,10 @@
             k = world.sp[l][j] - 1,
             g = world.stature(l, j);
           t = SPECIES[k].name;
-          if (world.seeds[k] >= SPECIES[k].seed.most) chips.push(['', 'Your pouch is full']);
-          else if (g.ripe) chips.push(['ok', 'Seeds are ripe']);
+          const f = foodOf(SPECIES[k]),
+            room = world.seeds[k] < SPECIES[k].seed.most;
+          if (!room && !world.hasRoom(k)) chips.push(['', 'Your pouch is full']);
+          else if (g.ripe) chips.push(['ok', f ? `${FOODS[f[0]].name}${room ? ' and seeds' : ''}, ripe` : 'Seeds are ripe']);
           else if (world.mature(l, j)) chips.push(['', `Seeds ripen in about ${g.weeks} week${g.weeks > 1 ? 's' : ''}`]);
           else chips.push(['', `${g.word}, too small to set seed`]);
           chips.push(['', `${world.seeds[k]} in the vault`]);
@@ -771,60 +773,86 @@
         },
         photo,
       }),
-      reading = () => screen === 'notes' || screen === 'graphs' || screen === 'camp'; // time waits, and the land rests behind the page
+      reading = () => screen === 'notes' || screen === 'graphs' || screen === 'galley' || screen === 'meal'; // time waits, and the land rests behind the page
     let refit = 0;
     addEventListener('resize', () => {
       clearTimeout(refit);
       if (screen === 'graphs') refit = setTimeout(() => screen === 'graphs' && graphs.draw(), 150);
     });
-    // What the camp could have, what each thing takes, and what you have for it
-    function plans() {
-      const { goods } = world,
-        cost = ([k, n]) => `<span class="${goods[k] >= n ? 'ok' : ''}">${Math.min(goods[k], n)} of ${n} ${STUFF[k]}</span>`,
-        from = (k) =>
-          listed(
-            Object.keys(YIELD)
-              .filter((id) => YIELD[id][0] === k)
-              .map((id) => SPECIES[kindOf(id)])
-              .sort((a, b) => a.stage - b.stage)
-              .map((s) => s.name.toLowerCase()),
-          );
-      $('#goods').innerHTML = Object.keys(STUFF)
-        .map((k) => `<div><b>${goods[k]}</b><span>${STUFF[k]}</span></div>`)
-        .join('');
-      $('#plans').previousElementSibling.dataset.count = `${world.camp.length} of ${PROJECTS.length}`;
-      $('#plans').innerHTML = PROJECTS.map((p, k) => {
-        const built = world.camp.includes(p.id);
-        return `<li class="${built ? 'built' : ''}"><h4>${p.name}</h4><p>${p.note}</p>${
-          built
-            ? '<em>Built</em>'
-            : `<div class="chips">${Object.entries(p.cost).map(cost).join('')}</div>` +
-              (world.canMake(p) ? `<button class="big" data-make="${k}">Build</button>` : '')
-        }</li>`;
-      }).join('');
-      $('#sources').innerHTML = Object.keys(STUFF)
-        .map((k) => `<li><b>${STUFF[k]}</b> ${from(k)}</li>`)
-        .join('');
+    // What is in the pantry, and what the ship can make of it. Dishes you could make now come first, then the closest ones
+    function galley() {
+      const { food, made } = world,
+        n = Object.keys(made).length;
+      $('#craving').textContent = !n
+        ? 'Every meal on the way here came out of this printer. It only ever had beige powder to work with. Feed it something that grew, and see what it remembers.'
+        : n < DISHES.length
+          ? 'The printer is learning. So am I.'
+          : 'Everything I missed, all of it. I could stay here.';
+      $('#pantry').replaceChildren(
+        ...FOODS.map((f, k) =>
+          el(
+            'div',
+            food[k] ? '' : 'no',
+            photo(Studio.FOOD + k),
+            f.name,
+            el(
+              'small',
+              '',
+              food[k]
+                ? `${food[k]}${food[k] >= PANTRY ? ', full' : ''}`
+                : `From ${listed(Object.keys(f.from).map((id) => SPECIES[kindOf(id)].name))}`,
+            ),
+          ),
+        ),
+      );
+      const have = (d) => {
+        const ks = FOODS.map((f, k) => k).filter((k) => d.need[FOODS[k].id]);
+        return ks.reduce((a, k) => a + Math.min(1, food[k] / d.need[FOODS[k].id]), 0) / ks.length;
+      };
+      $('#dishes').previousElementSibling.dataset.count = `${n} of ${DISHES.length}`;
+      $('#dishes').replaceChildren(
+        ...DISHES.map((d, k) => ({ d, k, h: have(d) }))
+          .sort((a, b) => (b.h >= 1) - (a.h >= 1) || (a.d.id in made) - (b.d.id in made) || b.h - a.h || a.k - b.k)
+          .map(({ d, k, h }) => {
+            const old = d.id in made,
+              e = el('div', old || h >= 1 ? '' : 'no', photo(Studio.DISH + k), el('h4', '', d.name));
+            const chips = el('p', 'needs');
+            FOODS.forEach((f, q) => {
+              const w = d.need[f.id];
+              if (w)
+                chips.append(
+                  chips.childNodes.length ? ', ' : '',
+                  el('span', food[q] >= w ? 'ok' : '', `${w} × ${f.name.toLowerCase()}`),
+                );
+            });
+            e.append(chips);
+            if (h >= 1) {
+              const b = el('button', 'big', old ? 'Make again' : 'Make');
+              b.dataset.make = k;
+              e.append(b);
+            }
+            if (old) e.append(el('p', '', d.memory));
+            return e;
+          }),
+      );
     }
-    // It rises out of the ground in front of you, if you are near enough to see
-    function make(p) {
-      if (!world.make(p)) return;
-      camp.use(world, p.id);
-      notes.seen.camp = 1;
+    // The ship prints it, layer by layer, and then you remember
+    function make(k) {
+      const d = DISHES[k],
+        first = !(d.id in world.made);
+      if (!world.make(d)) return;
+      const all = first && Object.keys(world.made).length === DISHES.length;
+      $('#plate').replaceChildren(photo(Studio.DISH + k));
+      $('#dish').textContent = d.name;
+      $('#memory').textContent = d.memory;
+      $('#count').textContent = all
+        ? 'That was the last one. You have made everything you remember.'
+        : first
+          ? `${Object.keys(world.made).length} of ${DISHES.length} remembered`
+          : '';
+      show('meal');
+      sound.print(still ? 0.2 : 2.6);
       stock();
-      replant();
-      dirty = true;
-      show('play');
-      const [x, z] = p.at,
-        d = Math.hypot(x - me.x, z - me.z);
-      if (d < 30) {
-        me.yaw = yaw + Math.atan2(Math.sin(Math.atan2(me.x - x, me.z - z) - yaw), Math.cos(Math.atan2(me.x - x, me.z - z) - yaw));
-        me.pitch = Math.atan2(ground.at(x, z) + 0.6 - me.y - EYE, d);
-        fx.dust(x, ground.at(x, z), z, 10, EARTH.sand, p.r * 0.7, 0.35);
-      }
-      sound.note('stone');
-      setTimeout(() => sound.note('found'), 500);
-      toast(p.name, d < 30 ? p.note : 'It stands by the lander now', 5000);
       save();
     }
     function journal() {
@@ -927,8 +955,8 @@
         if (e) {
           once(
             'ripe',
-            `Your ${SPECIES[world.sp[e.l][e.i] - 1].name} has ripe seeds`,
-            `${touch ? 'Choose Gather' : 'Press 7 to gather'}, then ${touch ? 'tap' : 'click'} the seeds. Whatever you leave, the plant spreads itself`,
+            `Your ${SPECIES[world.sp[e.l][e.i] - 1].name} is ripe`,
+            `${touch ? 'Choose Gather' : 'Press 7 to gather'}, then ${touch ? 'tap' : 'click'} the picture over it. You get seeds, and often something to eat`,
             8000,
           );
           return;
@@ -1001,7 +1029,8 @@
         else if (from === 'play' && name !== 'rest') sound.note('open');
       }
       screen = name;
-      for (const n of ['vault', 'map', 'menu', 'notes', 'graphs', 'camp', 'rest', 'flight']) $('#' + n).hidden = n !== name;
+      for (const n of ['vault', 'map', 'menu', 'notes', 'graphs', 'galley', 'meal', 'rest', 'flight'])
+        $('#' + n).hidden = n !== name;
       document.body.classList.toggle('still', name !== 'play');
       document.body.classList.toggle('onmap', name === 'map');
       document.body.classList.toggle('title', !begun);
@@ -1049,9 +1078,9 @@
         journal();
         $('#notes').scrollTop = 0;
       }
-      if (name === 'camp') {
-        plans();
-        $('#camp').scrollTop = 0;
+      if (name === 'galley') {
+        galley();
+        $('#galley').scrollTop = 0;
       }
       if (from === 'notes') lapse.stop();
       if (name === 'graphs') {
@@ -1063,7 +1092,7 @@
         $('#blurb').textContent = !begun
           ? world.week
             ? `Year ${year(world.week)}. Your planet has been waiting for you.`
-            : 'A dead desert planet, a small ship, and a vault with every kind of seed you could need. Nothing here is in a hurry.'
+            : 'Years in space, and every meal came out of the printer. Below is a dead desert, and aboard is every seed you could need. Bring it to life, and make the food you remember.'
           : `${season()}, year ${year(world.week)}. Time waits while you are here.`;
         const last = Store.read(Store.LAST);
         $('#last').hidden = !last;
@@ -1411,7 +1440,7 @@
     const narrow = () => innerWidth <= 860 && innerHeight > 480,
       act = {
         more: () => $('#seed').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }),
-        ...Object.fromEntries(['vault', 'map', 'menu', 'notes', 'graphs', 'camp', 'rest'].map((n) => [n, () => show(n)])),
+        ...Object.fromEntries(['vault', 'map', 'menu', 'notes', 'graphs', 'galley', 'rest'].map((n) => [n, () => show(n)])),
         sleep,
         wake,
         close: () => show('play'),
@@ -1505,7 +1534,7 @@
         sortBy(d.sort, { ready: d.sort !== 'stage' }); // plants that help, the ones ready for this spot first
       else if (d.do) act[d.do]();
       else if (d.t) pickTool(d.t);
-      else if (d.make) make(PROJECTS[d.make]);
+      else if (d.make) make(+d.make);
       else if (d.v)
         +d.v || speed ? setSpeed(+d.v) : act.pause(); // pause again to go on as before
       else if (d.l) setLayer(d.l);
@@ -1753,7 +1782,7 @@ void main(){
       );
       at(
         'on',
-        list.flatMap((e) => [0, world.sp[e.l][e.i] - 1]),
+        list.flatMap((e) => [0, e.food ? SEED_FOOD + foodOf(SPECIES[world.sp[e.l][e.i] - 1])[0] : world.sp[e.l][e.i] - 1]),
         2,
       );
     };
@@ -1943,7 +1972,7 @@ void main(){
           return;
         }
         world.sprinkle(toTX(aim.x), toTY(aim.z), m / T, dt * [26, 17, 9][size]);
-        can = Math.max(0, can - dt / (world.camp.includes('barrel') ? 48 : 24));
+        can = Math.max(0, can - dt / 24);
         dugAt = now;
         work.tone = 2400;
         dirty = true;
@@ -2050,7 +2079,7 @@ void main(){
       cleared = aim.i;
       let n = 0;
       const had = world.seeds.slice(),
-        goods = { ...world.goods };
+        food = world.food.slice();
       // Walls are no longer built, but planets that have some keep them until they are taken down
       const walls = aim.tiles.filter((i) => world.wall[i]);
       if (world.build(walls, false)) {
@@ -2071,7 +2100,7 @@ void main(){
       if (n) sound.note(tool);
       const by = {};
       world.seeds.forEach((v, k) => v > had[k] && (by[k] = v - had[k]));
-      if (Object.keys(by).length || Object.keys(goods).some((k) => world.goods[k] > goods[k])) gained(by, goods);
+      if (Object.keys(by).length || world.food.some((n, k) => n > food[k])) gained(by, food);
       if (n || walls.length) {
         hand.kick = 1;
         stock();
@@ -2084,33 +2113,38 @@ void main(){
     let got = null;
     function gained(by, had) {
       const ks = Object.keys(by),
-        stuff = Object.keys(STUFF).filter((k) => world.goods[k] > had[k]);
+        crop = listed(
+          FOODS.map((f, k) => [world.food[k] - had[k], f.name.toLowerCase()])
+            .filter(([n]) => n > 0)
+            .map(([n, name]) => `${n} ${name}`),
+        );
       got = {
         at: performance.now(),
         text: ks
           .slice(0, 3)
           .map((k) => `${by[k]} ${SPECIES[k].name}`)
           .join(', '),
-        note:
-          ks.length > 1
+        note: !ks.length
+          ? ''
+          : ks.length > 1
             ? 'Into the vault'
             : world.seeds[ks[0]] >= SPECIES[ks[0]].seed.most
               ? 'That pouch is full now'
               : `${world.seeds[ks[0]]} in the vault`,
-        stuff: listed(stuff.map((k) => `${world.goods[k] - had[k]} ${STUFF[k]}`)),
+        crop,
       };
-      if (stuff.length && !guide.on)
+      if (crop && !guide.on)
         once(
-          'goods',
-          'Something to build with',
-          `Grown plants also give wood, fibre and more for your camp. ${touch ? 'Tap Camp' : 'Press B'} to see what you could make`,
+          'food',
+          'Real food',
+          `After all those years of printed rations. ${touch ? 'Tap Food' : 'Press B'} to see what the ship could make of it`,
           8000,
         );
     }
     // Ripe seeds hop from the plants into your hand
     function reap(now, list = aim.ripe.filter((e) => e.on)) {
       const by = {},
-        goods = { ...world.goods };
+        food = world.food.slice();
       let hops = 0,
         picked = 0,
         full = '';
@@ -2118,11 +2152,11 @@ void main(){
         if (world.ripe[l][i] < 1) continue;
         const k = world.sp[l][i] - 1,
           n = world.gather(l, i);
-        if (!n) {
+        if (world.ripe[l][i] >= 1) {
           full = SPECIES[k].name;
           continue;
         }
-        by[k] = (by[k] || 0) + n;
+        if (n) by[k] = (by[k] || 0) + n;
         picked++;
         const x = toX(world.px(l, i)),
           z = toZ(world.py(l, i));
@@ -2135,16 +2169,16 @@ void main(){
             c: col('#c99a55'),
           });
       }
-      const ks = Object.keys(by);
-      if (ks.length) {
-        gained(by, goods);
+      if (picked) {
+        gained(by, food);
+        windfall.week = -1;
         hand.kick = 0.3;
         sound.pops(picked);
         if (aim) aim.week = -1;
         marks.week = -1;
         stock();
         notes.seen.gather = 1;
-      } else if (full) tell(`Your ${full} pouch is full`, now);
+      } else if (full) tell(`There is no more room for ${full}`, now);
       else if (!work.asked) sound.note('no');
       work.asked = true;
     }
@@ -2275,7 +2309,6 @@ void main(){
       push(2.35, 0.35, 0.55);
       push(2.35, -0.42, 0.5);
       push(-1.9, 1.1, 0.75);
-      for (const c of camp.solid) push(...c);
       nearby(toTX(X1), toTY(Z1), 1, (n, u, w) => {
         const z = world.size[2][n];
         if (world.sp[2][n] && z >= 0.3)
@@ -2611,7 +2644,7 @@ void main(){
       ground.pools();
       if (stones.count) stones.build(world, ground);
       home.place();
-      camp.place();
+      windfall.week = -1;
       dirty = true;
     }
     // Earth on the move, and everything on it
@@ -2864,16 +2897,6 @@ void main(){
         life.boom = 0;
       }
       home.lamp(U.uLampA.value);
-      camp.step(dt);
-      if (camp.has('fire') && U.uNight.value > 0) {
-        const [x, z] = PROJECTS[0].at;
-        U.uLampA.value.set(
-          x * 0.8,
-          camp.flame.position.y + 1.3,
-          z * 0.8,
-          U.uNight.value * (3.4 + Math.sin(clock * 9) * 0.18 + Math.sin(clock * 5.3) * 0.2),
-        );
-      }
       hand.muzzle(tipV);
       U.uLampB.value.set(tipV.x, tipV.y + 0.1, tipV.z, screen === 'play' || screen === 'rest' ? U.uNight.value * 0.55 : 0);
       if (screen === 'vault') {
@@ -2904,9 +2927,13 @@ void main(){
       if (screen === 'play' || screen === 'vault') guide.update(dt);
       yearbook(now);
       if (every('ui', 180, now)) {
-        const plan = $('#acts [data-do=camp]');
-        plan.hidden = guide.on || !(notes.seen.goods || world.camp.length); // once you have something to build with
-        plan.toggleAttribute('data-new', !plan.hidden && PROJECTS.some((p) => world.canMake(p)));
+        const plan = $('#acts [data-do=galley]');
+        plan.hidden = guide.on;
+        plan.toggleAttribute(
+          'data-new',
+          DISHES.some((d) => !(d.id in world.made) && world.canMake(d)),
+        ); // something you haven't had yet
+        if (screen === 'play') windfall.lay(world, ground, me);
         status();
         nudges();
         if (screen === 'play') {
@@ -2927,6 +2954,11 @@ void main(){
       // Portraits are taken one at a time, less often while you play
       if (frames > 4 && !studio.done && studio.collect() && !studio.done && frames % (screen === 'play' ? 4 : 2) === 0)
         takePhoto();
+      if (studio.done && !sheet.food) {
+        sheet.food = 1;
+        foodSheet(sheet.image, (k) => studio.photos[Studio.FOOD + k]);
+        sheet.needsUpdate = true;
+      }
       if (studio.taken >= SPECIES.length && !at.shot) {
         at.shot = 1;
         $('#tools [data-t=plant] .face').replaceChildren(photo(seed));
@@ -2955,7 +2987,7 @@ void main(){
     // For tests and the curious
     window.game = {
       marks,
-      camp,
+      windfall,
       album,
       make,
       guide,

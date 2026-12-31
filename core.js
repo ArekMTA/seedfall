@@ -97,6 +97,7 @@ function showCrowd(m, n = m.count) {
   m.visible = n > 0;
   if (n)
     for (const b of [m.instanceMatrix, m.instanceColor]) {
+      if (!b) continue; // not every crowd is tinted
       b.clearUpdateRanges();
       b.addUpdateRange(0, n * b.itemSize);
       b.needsUpdate = true;

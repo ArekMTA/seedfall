@@ -546,35 +546,43 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     assert(wild(0.9, 1, 'gather') > 0 && wild(0.9, 1, 'clear') > 0, 'wild plants give their crop');
     assert.equal(wild(0.9, 0.2, 'clear'), 1);
     assert.equal(wild(0.2, 0, 'clear'), 0);
-    // The camp: grown plants give what it is built from, what is built keeps its ground clear, and all of it is saved
+    // Food: ripe plants give it even when their seed pouch is full, dishes use it up, and both are saved
     {
       const q = new World(4),
-        fire = PROJECTS[0],
-        [f] = q.keep(fire);
-      q.kept.fill(0);
+        i = 2000,
+        bush = kindOf('saltbush'),
+        salt = FOODS.findIndex((f) => f.id === 'salt'),
+        bread = DISHES[0];
       assert(
-        PROJECTS.every((p) => Object.keys(p.cost).every((k) => k in STUFF)) && Object.keys(YIELD).every((id) => kindOf(id) >= 0),
+        FOODS.every((f) => Object.keys(f.from).every((id) => kindOf(id) >= 0) && DISHES.some((d) => d.need[f.id])),
+        'every food is used',
       );
-      assert(!q.make(fire), 'nothing comes from nothing');
-      const bush = kindOf('saltbush');
-      for (let n = 0; n < 8; n++) {
-        q.place(bush, f);
-        q.size[q.put][f] = 0.9;
-        q.ripe[q.put][f] = 1;
-        n % 2 ? q.gather(q.put, f) : q.clear(f);
-        q.clear(f);
-      }
-      assert(q.goods.wood >= 8);
-      const had = q.goods.wood;
-      q.place(bush, f);
-      assert(q.make(fire) && q.goods.wood === had - 8 && !q.make(fire));
-      assert(!q.room(bush, f) && !q.sp.some((a) => a[f]), 'no plants in the fire');
+      assert(DISHES.every((d) => Object.entries(d.need).every(([id, n]) => n <= PANTRY && FOODS.some((f) => f.id === id))));
+      const ripen = () => {
+        q.place(bush, i);
+        q.size[q.put][i] = 0.9;
+        q.ripe[q.put][i] = 1;
+      };
+      ripen();
+      q.seeds[bush] = SPECIES[bush].seed.most;
+      q.gather(q.put, i);
+      assert(q.food[salt] === 2 && q.ripe[q.put][i] === 0, 'a full pouch still leaves the food');
+      q.food[salt] = PANTRY;
+      ripen();
+      q.gather(q.put, i);
+      assert(q.ripe[q.put][i] === 1, 'no room for either, so it stays on the plant');
+      q.food[salt] = 5;
+      assert(!q.make(bread));
+      q.food[FOODS.findIndex((f) => f.id === 'grain')] = 4;
+      assert(q.make(bread) && q.food[salt] === 4 && q.made.bread === q.week);
       const again = World.load(JSON.parse(JSON.stringify(q.save())));
-      assert(again.camp.includes('fire') && again.kept[f] && again.goods.wood === q.goods.wood);
+      assert(again.food[salt] === 4 && again.made.bread === q.week);
       const old = q.save();
-      delete old.cp;
-      delete old.cg;
-      assert(World.load(old).camp.length === 0);
+      delete old.fd;
+      delete old.ds;
+      old.cg = { wood: 5 };
+      old.cp = ['fire'];
+      assert(World.load(old).food.every((n) => n === 0));
     }
     // Paths fade once nobody walks them
     p.tread.fill(9);

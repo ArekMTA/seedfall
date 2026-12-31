@@ -100,8 +100,10 @@ class Sower {
       for (let i = 0; i < N; i++) {
         if (world.ripe[l][i] < 1) continue;
         const k = world.sp[l][i] - 1;
-        if (k >= 0 && world.seeds[k] < SPECIES[k].seed.most)
-          o.push({ l, i, x: toX(world.px(l, i)), z: toZ(world.py(l, i)), on: false });
+        const seeds = k >= 0 && world.seeds[k] < SPECIES[k].seed.most;
+        // With the pouch full its seeds aren't shown, but its food still is
+        if (seeds || (k >= 0 && world.hasRoom(k)))
+          o.push({ l, i, x: toX(world.px(l, i)), z: toZ(world.py(l, i)), on: false, food: !seeds });
       }
     return o;
   }

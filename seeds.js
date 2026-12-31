@@ -1,10 +1,10 @@
 /* A small picture of every plant's seed, drawn after the real ones, for the markers over ripe plants.
    All sit in one texture of COLS by ROWS squares, in the order of SPECIES. */
 const SEED_COLS = 5,
-  SEED_ROWS = 4;
+  SEED_ROWS = 7, // the last three are for foods
+  SEED_FOOD = 20; // the square of the first food
 const SEED_ART = (() => {
-  const P = (d) => new Path2D(d),
-    TAU = Math.PI * 2;
+  const P = (d) => new Path2D(d);
   // Every shape gets the same dark outline inside a pale rim, so it reads against sand, leaves and sky alike
   const rim = (c, paths) => {
     c.lineJoin = c.lineCap = 'round';
@@ -325,4 +325,19 @@ function seedSheet(cell = 128) {
     c.restore();
   });
   return e;
+}
+// The foods go in as photographs, once their portraits have been taken
+function foodSheet(e, photo) {
+  const c = e.getContext('2d'),
+    cell = e.width / SEED_COLS;
+  FOODS.forEach((f, k) => {
+    const n = SEED_FOOD + k;
+    c.save();
+    c.translate(((n % SEED_COLS) + 0.5) * cell, (((n / SEED_COLS) | 0) + 0.5) * cell);
+    c.beginPath();
+    c.arc(0, 0, cell * 0.47, 0, TAU);
+    c.clip();
+    c.drawImage(photo(k), -cell / 2, -cell / 2, cell, cell);
+    c.restore();
+  });
 }
