@@ -81,6 +81,26 @@ const noiseTex = (() => {
   t.needsUpdate = true;
   return t;
 })();
+// Many copies of one shape, drawn together. `tinted`: each copy has a colour of its own
+function crowd(scene, shape, material, most, tinted, props) {
+  const m = new THREE.InstancedMesh(shape, material, most);
+  if (tinted) m.setColorAt(0, new THREE.Color(1, 1, 1));
+  m.count = 0;
+  m.frustumCulled = false;
+  scene.add(m);
+  return Object.assign(m, props);
+}
+// Sends the copies in use to the graphics card, and hides a crowd of none
+function showCrowd(m, n = m.count) {
+  m.count = n;
+  m.visible = n > 0;
+  if (n)
+    for (const b of [m.instanceMatrix, m.instanceColor]) {
+      b.clearUpdateRanges();
+      b.addUpdateRange(0, n * b.itemSize);
+      b.needsUpdate = true;
+    }
+}
 const dataTex = (a, w, h, opt = {}) => {
   const t = new THREE.DataTexture(a, w, h, opt.format || THREE.RGBAFormat, opt.type || THREE.UnsignedByteType);
   t.magFilter = t.minFilter = opt.filter || THREE.LinearFilter;

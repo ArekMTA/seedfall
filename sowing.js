@@ -22,25 +22,20 @@ class Sower {
       }
     return (this.pattern = Object.assign(p, { key }));
   }
+  // Metres from a point to the plant in one place of a tile
+  far(world, l, i, x, z) {
+    return Math.hypot(toX(world.px(l, i)) - x, toZ(world.py(l, i)) - z);
+  }
   // The nearest plant to a point, in metres. l: only this layer. keep: only those this seed can't replace.
   nearest(world, x, z, l = -1, keep = -1) {
-    const tx = Math.floor(toTX(x)),
-      ty = Math.floor(toTY(z)),
-      R = l === 2 ? 3 : 2,
-      o = { d: 99, i: -1, l: 0 };
-    for (let b = Math.max(0, ty - R); b <= Math.min(H - 1, ty + R); b++)
-      for (let a = Math.max(0, tx - R); a <= Math.min(W - 1, tx + R); a++) {
-        const i = b * W + a;
-        for (let q = 0; q < PLACES.length; q++) {
-          if ((l >= 0 && PLACES[q] !== l) || !world.sp[q][i] || (keep >= 0 && world.room(keep, i))) continue;
-          const d = Math.hypot(toX(world.px(q, i)) - x, toZ(world.py(q, i)) - z);
-          if (d < o.d) {
-            o.d = d;
-            o.i = i;
-            o.l = q;
-          }
-        }
+    let o = { d: 99, i: -1, l: 0 };
+    nearby(toTX(x), toTY(z), l === 2 ? 3 : 2, (i) => {
+      for (let q = 0; q < PLACES.length; q++) {
+        if ((l >= 0 && PLACES[q] !== l) || !world.sp[q][i] || (keep >= 0 && world.room(keep, i))) continue;
+        const d = this.far(world, q, i, x, z);
+        if (d < o.d) o = { d, i, l: q };
       }
+    });
     return o;
   }
   // Is there bare earth enough at a point for this seed? Its own kind likes some distance, other kinds need only a little,
@@ -48,21 +43,18 @@ class Sower {
   open(world, k, x, z, size) {
     const l = SPECIES[k].layer,
       own = GAP[l] * (size ? 0.85 : 0.4),
-      other = l === 2 ? own : [0.35, 0.8][l],
-      tx = Math.floor(toTX(x)),
-      ty = Math.floor(toTY(z)),
-      R = l === 2 ? 3 : 1;
-    for (let b = Math.max(0, ty - R); b <= Math.min(H - 1, ty + R); b++)
-      for (let a = Math.max(0, tx - R); a <= Math.min(W - 1, tx + R); a++) {
-        const i = b * W + a;
-        for (let q = 0; q < PLACES.length; q++) {
-          const o = world.sp[q][i];
-          if (!o || PLACES[q] !== l || (o - 1 !== k && (q === UNDER || k === 0))) continue;
-          if (o - 1 !== k && SPECIES[o - 1].stage < SPECIES[k].stage && world.placeIn(k, i) === q) continue; // it would give way
-          if (Math.hypot(toX(world.px(q, i)) - x, toZ(world.py(q, i)) - z) < (o - 1 === k ? own : other)) return false;
-        }
+      other = l === 2 ? own : [0.35, 0.8][l];
+    let free = true;
+    nearby(toTX(x), toTY(z), l === 2 ? 3 : 1, (i) => {
+      for (let q = 0; q < PLACES.length; q++) {
+        const o = world.sp[q][i] - 1;
+        if (o < 0 || PLACES[q] !== l || (o !== k && (q === UNDER || k === 0))) continue;
+        if (o !== k && SPECIES[o].stage < SPECIES[k].stage && world.placeIn(k, i) === q) continue; // it would give way
+        if (this.far(world, q, i, x, z) < (o === k ? own : other)) free = false;
       }
-    return true;
+      return !free;
+    });
+    return free;
   }
   // Where the seeds would go from here. A taken tile gives way to the nearest free one beside it.
   spots(world, seed, size, x, z) {
@@ -82,33 +74,16 @@ class Sower {
         Z1 = z + oz,
         u = toTX(X1),
         v = toTY(Z1),
-        tx = Math.floor(u),
-        ty = Math.floor(v);
+        cell = (t, n) => clamp((t * FINE) | 0, n * FINE, n * FINE + FINE - 1); // the fine cell of tile n nearest to t
       let best = null,
         bd = 0.56;
-      for (let b = ty - 1; b <= ty + 1; b++)
-        for (let a = tx - 1; a <= tx + 1; a++) {
-          const i = b * W + a;
-          if (
-            a < 0 ||
-            b < 0 ||
-            a >= W ||
-            b >= H ||
-            taken.has(i) ||
-            !world.room(seed, i) ||
-            world.bed[
-              clamp((v * FINE) | 0, b * FINE, b * FINE + FINE - 1) * FW + clamp((u * FINE) | 0, a * FINE, a * FINE + FINE - 1)
-            ]
-          )
-            continue;
-          const p = clamp(u, a + 0.03, a + 0.97),
-            q = clamp(v, b + 0.03, b + 0.97),
-            d = Math.hypot(p - u, q - v);
-          if (d < bd) {
-            bd = d;
-            best = { i, x: p, y: q };
-          }
-        }
+      nearby(u, v, 1, (i, a, b) => {
+        if (taken.has(i) || !world.room(seed, i) || world.bed[cell(v, b) * FW + cell(u, a)]) return;
+        const p = clamp(u, a + 0.03, a + 0.97),
+          q = clamp(v, b + 0.03, b + 0.97),
+          d = Math.hypot(p - u, q - v);
+        if (d < bd) [bd, best] = [d, { i, x: p, y: q }];
+      });
       if (!best) continue;
       const bx = toX(best.x),
         bz = toZ(best.y);
@@ -118,7 +93,7 @@ class Sower {
     }
     return o;
   }
-  // Ripe plants close to you (`by`), but none whose pouch is already full: { l, i, x, z, on: within reach of the ring }
+  // Every ripe plant on the map, but none whose pouch is already full: { l, i, x, z, on: within reach of the ring }
   ripe(world) {
     const o = [];
     for (let l = 0; l < PLACES.length; l++)
@@ -141,17 +116,11 @@ class Sower {
       this.only = n.l; // just the one you point at
       return n.d < 1.3 ? [n.i] : [];
     }
-    const tx = toTX(x) | 0,
-      ty = toTY(z) | 0,
-      r = Math.ceil(R / T) + 1;
-    for (let b = Math.max(0, ty - r); b <= Math.min(H - 1, ty + r); b++)
-      for (let a = Math.max(0, tx - r); a <= Math.min(W - 1, tx + r); a++) {
-        const j = b * W + a;
-        let d = world.wall[j] ? Math.hypot(toX(a + 0.5) - x, toZ(b + 0.5) - z) : 99;
-        for (let l = 0; l < PLACES.length; l++)
-          if (world.sp[l][j]) d = Math.min(d, Math.hypot(toX(world.px(l, j)) - x, toZ(world.py(l, j)) - z));
-        if (d < R) o.push(j);
-      }
+    nearby(toTX(x), toTY(z), Math.ceil(R / T) + 1, (j, a, b) => {
+      let d = world.wall[j] ? Math.hypot(toX(a + 0.5) - x, toZ(b + 0.5) - z) : 99;
+      for (let l = 0; l < PLACES.length; l++) if (world.sp[l][j]) d = Math.min(d, this.far(world, l, j, x, z));
+      if (d < R) o.push(j);
+    });
     return o;
   }
 }

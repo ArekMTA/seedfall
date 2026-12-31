@@ -34,8 +34,6 @@
     gl.shadowMap.enabled = true;
     gl.shadowMap.type = THREE.PCFSoftShadowMap;
     gl.shadowMap.autoUpdate = false;
-    gl.info.autoReset = true;
-    gl.toneMapping = THREE.NoToneMapping;
     const scene = new THREE.Scene(),
       out = new THREE.Group(),
       cam = new THREE.PerspectiveCamera(68, 1, 0.06, 1900);
@@ -55,16 +53,10 @@
       hand = new Hand(cam),
       sound = new Sound();
     sound.vol = { music: prefs.music, world: prefs.sound };
-    ground.use(world);
     plants.takePictures(gl);
-    stones.build(world, ground);
-    home.place();
-    plants.settle(world);
-    creepers.use(world, ground);
 
     // Player and state
-    const me = Object.assign({ x: 5.5, z: 14, y: 0, vy: 0, yaw: 0.34, pitch: -0.06, step: 0 }, data && data.me);
-    me.vy = 0;
+    const me = { ...LANDING, step: 0, ...data?.me };
     let yaw = me.yaw,
       pitch = me.pitch;
     let tool = 'plant',
@@ -75,6 +67,7 @@
       layer = 'land',
       lastScan = 'fit',
       speed = 1,
+      pace = 1, // the speed to go back to after a pause
       sort = 'stage', // or the id of an effect
       only = { ready: false, none: false }, // these two can be on together, and with an effect
       order = SPECIES.map((s, k) => k),
@@ -82,7 +75,7 @@
       begun = false,
       using = false,
       aim = null,
-      plantedAt = '',
+      cleared = -1, // where the remove tool was last used, so holding it doesn't work the same spot over and over
       goalSeen = world.goal,
       owed = 0,
       hour = data?.hour ?? 16.6;
@@ -109,6 +102,37 @@
       sat = 0;
     const keys = new Set(),
       move = { x: 0, y: 0 };
+    // Draws every plant again, as seen from here
+    const replant = () => plants.all(world, ground, me, quality);
+    // Puts the world that is loaded on the screen
+    function present() {
+      ground.use(world);
+      stones.build(world, ground);
+      home.place();
+      plants.settle(world);
+      creepers.use(world, ground);
+      dirty = true;
+    }
+    present();
+    // When each slow job last ran. True when it is due again, at most once in so many ms
+    const at = {},
+      every = (job, ms, now = performance.now()) => now - (at[job] ?? -1e9) > ms && ((at[job] = now), true);
+    // True the first time only. With a text, it is shown then
+    const once = (id, ...text) => {
+      if (notes.seen[id]) return false;
+      notes.seen[id] = 1;
+      if (text.length) toast(...text);
+      return true;
+    };
+    // A colour from 0 to 255 as light, for the shaders
+    const light = (c) => c.map((v) => (v / 255) ** 2),
+      RED = [255, 140, 125];
+    // The tile under a point, or -1 off the map
+    const tileAt = (x, z) => {
+      const a = Math.floor(toTX(x)),
+        b = Math.floor(toTY(z));
+      return a < 0 || b < 0 || a >= W || b >= H ? -1 : b * W + a;
+    };
 
     const fx = new Effects(out);
     const flight = new Flight(home, sky, out, fx);
@@ -164,10 +188,8 @@
       `<select aria-label="Best plants for a job"><option value="">Best for\u2026</option>${EFFECTS.map((e) => `<option value="${e.id}">${e.name}</option>`).join('')}</select>`;
     $('#sorts select').addEventListener('change', (e) => sortBy(e.target.value || 'stage', only));
     const packets = SPECIES.map((s, k) => {
-      const b = document.createElement('button');
-      b.className = 'seed';
+      const b = el('button', 'seed', photo(k));
       b.dataset.k = k;
-      b.append(photo(k));
       b.insertAdjacentHTML('beforeend', `<b hidden></b><q></q><span>${s.name}</span><u hidden><i></i></u><em></em>`);
       return b;
     });
@@ -198,11 +220,7 @@
         if (!q) return;
         const e = $('#toast');
         e.textContent = q.t;
-        if (q.sub) {
-          const s = document.createElement('small');
-          s.textContent = q.sub;
-          e.append(s);
-        }
+        if (q.sub) e.append(el('small', '', q.sub));
         e.classList.add('on');
         setTimeout(() => {
           e.classList.remove('on');
@@ -215,6 +233,22 @@
     const bullets = (a) => `<ul>${a.map((c) => `<li>${c}</li>`).join('')}</ul>`,
       target = () => (aim ? aim.i : spot()),
       amount = (n, v) => (n.id === 'wind' ? v.toFixed(1) : v.toFixed(0)) + n.factor.unit;
+    const lackList = (list, line) =>
+        list.length
+          ? `<ul class="lacks">${list.map((n, j) => `<li class="${n.state || 'poor'}">${line(n, j)}</li>`).join('')}</ul>`
+          : '',
+      measured = (n) =>
+        `<b>${n.wrong}</b> <span>${amount(n, n.v)}, wants ${amount(n, n.aim)} or ${n.side === 'low' ? 'more' : 'less'}</span>`,
+      advice = (n, j) =>
+        `<b>${n.wrong || `Needs ${n.want}`}</b><p>${n.fix}</p>${n.helps && !j ? `<button data-sort="${n.helps}">Show plants that help</button>` : ''}`,
+      named = (label, list) =>
+        list.length ? `<p class="fine">${label}: ${list.map((n) => n.factor.name.toLowerCase()).join(', ')}</p>` : '',
+      about = (s) =>
+        `<h4>What it does for the land</h4><div class="gives">${effects(s)
+          .map((e) => `<span>${e.name}</span><div><i style="width:${Math.max(6, e.level * 100)}%"></i></div>`)
+          .join('')}</div>${s.gives.fix < 0 ? '<p class="fine">Uses up some nitrogen</p>' : ''}` +
+        `<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p>`,
+      more = (html) => `<details><summary>More about this plant</summary>${html}</details>`;
     // A seed that is still asleep: what the planet has to become first
     function asleep(k, best) {
       const s = SPECIES[k],
@@ -222,35 +256,19 @@
       return (
         `<p class="note">${s.note}</p>${best}<p class="verdict asleep">Still asleep</p>` +
         `<p class="fine">${c.tiles} of the ${ROOM} tiles it needs</p><div class="gives one"><div><i style="width:${clamp(c.tiles / ROOM) * 100}%"></i></div></div>` +
-        (c.short.length
-          ? `<ul class="lacks">${c.short
-              .slice(0, 2)
-              .map(
-                (n, j) =>
-                  `<li class="poor"><b>Needs ${n.want}</b><p>${n.fix}</p>${n.helps && !j ? `<button data-sort="${n.helps}">Show plants that help</button>` : ''}</li>`,
-              )
-              .join('')}</ul>`
-          : `<p>Everything it needs exists somewhere, but not yet all in the same place.</p>`) +
-        `<details><summary>More about this plant</summary>${c.met.length ? `<p class="fine">Ready for it: ${c.met.map((n) => n.factor.name.toLowerCase()).join(', ')}</p>` : ''}<h4>What it does for the land</h4>${gives(s)}<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p></details>`
+        (lackList(c.short.slice(0, 2), advice) ||
+          '<p>Everything it needs exists somewhere, but not yet all in the same place.</p>') +
+        more(named('Ready for it', c.met) + about(s))
       );
     }
-    const gives = (s) =>
-      `<div class="gives">${effects(s)
-        .map((e) => `<span>${e.name}</span><div><i style="width:${Math.max(6, e.level * 100)}%"></i></div>`)
-        .join('')}</div>${costs(s)
-        .map((t) => `<p class="fine">${t}</p>`)
-        .join('')}`;
     function overview(k, i) {
       const s = SPECIES[k],
         c = checkup(world, k, i);
       return (
         `<p class="note">${s.note}</p><p class="verdict ${c.state}">${world.wall[i] ? 'A wall stands here' : c.word}</p>` +
-        (c.missing.length
-          ? `<ul class="lacks">${c.missing.map((n) => `<li class="${n.state}"><b>${n.wrong}</b> <span>${amount(n, n.v)}, wants ${amount(n, n.aim)} or ${n.side === 'low' ? 'more' : 'less'}</span></li>`).join('')}</ul>`
-          : '') +
-        (c.good.length ? `<p class="fine">Fine here: ${c.good.map((n) => n.factor.name.toLowerCase()).join(', ')}</p>` : '') +
-        `<h4>What it does for the land</h4>${gives(s)}` +
-        `<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p>`
+        lackList(c.missing, measured) +
+        named('Fine here', c.good) +
+        about(s)
       );
     }
     const prefsSave = () => Store.write(PREFS, prefs);
@@ -292,10 +310,8 @@
             TOOLS.findIndex((x) => x[0] === t),
           );
         if (!t || t === 'clear' || guide.on) card(false);
-        else if (!notes.seen['t-' + (t === 'plant' ? SPECIES[seed].id : t)]) {
-          notes.seen['t-' + (t === 'plant' ? SPECIES[seed].id : t)] = 1;
-          card(true, true);
-        } else if (!$('#card').hidden) card(true);
+        else if (once('t-' + (t === 'plant' ? SPECIES[seed].id : t))) card(true, true);
+        else if (!$('#card').hidden) card(true);
       } else if (!$('#card').hidden) card(true, true); // never describe the seed before
       label();
     }
@@ -324,12 +340,13 @@
       if (l !== 'land') lastScan = l;
       press('#layers button', 'l', l);
       dirty = true;
-      at.paint = 0;
+      delete at.paint; // now
       legend();
       label();
     }
     function setSpeed(v) {
       speed = v;
+      pace = v || pace;
       press('#speeds button', 'v', v);
     }
     function label() {
@@ -413,7 +430,7 @@
           within = aim.ripe.filter((e) => e.on);
         if (got && performance.now() - got.at < 2600) {
           t = got.text;
-          chips.push(...got.chips);
+          chips.push(['ok', got.note]);
         } else if (within.length > 1) t = `${within.length} plants with ripe seeds`;
         else if (within.length || (p.i >= 0 && p.d < 1.6)) {
           const { l, i: j } = within[0] || p,
@@ -444,17 +461,11 @@
             ['', `Ground ${h < 13 ? 'dry' : h < 24 ? 'damp' : h < 78 ? 'wet' : 'soaked'}`],
             [can < 0.15 ? 'poor' : '', can <= 0 ? 'Can empty' : `Can ${Math.ceil(can * 100)}%`],
           );
-        } else
-          chips.push(
-            ['', lay()],
-            [
-              tool === 'raise' && world.load < 0.05 ? 'poor' : '',
-              world.load < 0.05 ? 'Hopper empty' : `Hopper ${world.load.toFixed(1)} m³`,
-            ],
-          );
-        if (tool === 'plant' && world.clay[i] > 18) {
-          const t = texture(world.clay[i], world.silty[i]);
-          chips.push(['', t[0].toUpperCase() + t.slice(1)]);
+        } else {
+          const none = world.load < 0.05;
+          chips.push(['', lay()]);
+          if (tool in TERRA)
+            chips.push([none && tool === 'raise' ? 'poor' : '', none ? 'Hopper empty' : `Hopper ${world.load.toFixed(1)} m³`]);
         }
       }
       const asleep = tool === 'plant' || tool === 'gather' ? [0, 1, 2].filter((l) => world.dorm[l][i]) : [];
@@ -497,9 +508,7 @@
         return;
       }
       $('#pick').classList.remove('no');
-      const c = checkup(world, seed, i),
-        lacks = (list, full) =>
-          `<ul class="lacks">${list.map((n, j) => `<li class="${n.state}"><b>${n.wrong}</b> ${full ? `<span>${amount(n, n.v)}, wants ${amount(n, n.aim)} or ${n.side === 'low' ? 'more' : 'less'}</span>` : `<p>${n.fix}</p>${n.helps && !j ? `<button data-sort="${n.helps}">Show plants that help</button>` : ''}`}</li>`).join('')}</ul>`;
+      const c = checkup(world, seed, i);
       $('#seed').innerHTML =
         top +
         `<p class="note">${s.note}</p>${best}` +
@@ -507,19 +516,22 @@
           ? ''
           : `<p class="verdict poor">None left</p><p>Gather more when grown plants ripen.${n ? '' : ' As none are growing, the ship is slowly raising a few for you.'}</p>`) +
         `<p class="verdict ${c.state}">${world.wall[i] ? 'A wall stands here' : world.waits(seed, i) ? 'Would wait in the soil here' : c.word}</p>` +
-        (c.missing.length ? lacks(c.missing.slice(0, 2)) : '') +
-        `<details><summary>More about this plant</summary>${c.missing.length ? `<h4>What is wrong here</h4>${lacks(c.missing, true)}` : ''}<h4>What it does for the land</h4>${gives(s)}<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p><h4>The soil here</h4>${triangle(world, i)}${mixBar(world, i)}<h4>Every condition</h4>` +
-        Object.entries({ ...s.needs, ...s.young })
-          .map(([id, r]) => {
-            const n = FKEYS.indexOf(id),
-              f = FACTORS[n],
-              v = world.value(n, i, s),
-              p = (x) => clamp((x - f.min) / (f.max - f.min)) * 100,
-              band = (a, b, c) => `<u class="${c}" style="left:${p(a)}%;right:${100 - p(b)}%"></u>`;
-            return `<div class="need${v < r[1] || v > r[2] ? ' bad' : ''}"><span>${f.name}</span><div>${band(r[0], r[3], '')}${band(r[1], r[2], 'ok')}<s style="left:${p(v)}%"></s></div><span>${v.toFixed(id === 'wind' ? 1 : 0)}${f.unit}</span></div>`;
-          })
-          .join('') +
-        '</details><button class="big" data-do="take">Take these seeds</button>';
+        lackList(c.missing.slice(0, 2), advice) +
+        more(
+          (c.missing.length ? `<h4>What is wrong here</h4>${lackList(c.missing, measured)}` : '') +
+            `${about(s)}<h4>The soil here</h4>${triangle(world, i)}${mixBar(world, i)}<h4>Every condition</h4>` +
+            Object.entries({ ...s.needs, ...s.young })
+              .map(([id, r]) => {
+                const n = FKEYS.indexOf(id),
+                  f = FACTORS[n],
+                  v = world.value(n, i, s),
+                  p = (x) => clamp((x - f.min) / (f.max - f.min)) * 100,
+                  band = (a, b, c) => `<u class="${c}" style="left:${p(a)}%;right:${100 - p(b)}%"></u>`;
+                return `<div class="need${v < r[1] || v > r[2] ? ' bad' : ''}"><span>${f.name}</span><div>${band(r[0], r[3], '')}${band(r[1], r[2], 'ok')}<s style="left:${p(v)}%"></s></div><span>${v.toFixed(id === 'wind' ? 1 : 0)}${f.unit}</span></div>`;
+              })
+              .join(''),
+        ) +
+        '<button class="big" data-do="take">Take these seeds</button>';
       $('#seed').scrollTop = 0;
       $('#pick span').innerHTML = `<b>${s.name}</b>${c.word}`;
     }
@@ -569,33 +581,36 @@
         ...groups
           .filter((g) => !g[1] || g[1].length)
           .map(([t, ks]) => {
-            const d = document.createElement('div');
-            d.className = 'tray';
-            d.innerHTML = `<h3>${t}</h3><div></div>`;
-            d.lastChild.append(
-              ...(ks || []).map((k) => {
-                const b = packets[k],
-                  c = C1[k],
-                  u = b.querySelector('u');
-                u.hidden = !eff;
-                u.firstChild.style.width = (eff ? clamp(SPECIES[k].gives[sort] / eff.max) : 0) * 100 + '%';
-                const id = SPECIES[k].id,
-                  awake = world.awake[k],
-                  had = notes.planted[id] || alive[k];
-                b.dataset.state = !awake ? 'asleep' : notes.fresh[id] ? 'new' : c.state;
-                b.querySelector('em').textContent = !awake ? 'Asleep' : (notes.fresh[id] ? 'New, ' : '') + `${share(k)} of map`;
-                const n = b.querySelector('b');
-                n.hidden = !had;
-                n.textContent = alive[k];
-                n.classList.toggle('gone', !alive[k]);
-                const q = b.querySelector('q');
-                q.textContent = world.seeds[k];
-                q.classList.toggle('gone', !world.seeds[k]);
-                b.title = `${awake ? c.word : 'Still asleep'}. ${world.seeds[k]} seeds left. ${had ? `${alive[k]} growing now` : 'Not planted yet'}`;
-                return b;
-              }),
+            return el(
+              'div',
+              'tray',
+              el('h3', '', t),
+              el(
+                'div',
+                '',
+                ...(ks || []).map((k) => {
+                  const b = packets[k],
+                    c = C1[k],
+                    u = b.querySelector('u');
+                  u.hidden = !eff;
+                  u.firstChild.style.width = (eff ? clamp(SPECIES[k].gives[sort] / eff.max) : 0) * 100 + '%';
+                  const id = SPECIES[k].id,
+                    awake = world.awake[k],
+                    had = notes.planted[id] || alive[k];
+                  b.dataset.state = !awake ? 'asleep' : notes.fresh[id] ? 'new' : c.state;
+                  b.querySelector('em').textContent = !awake ? 'Asleep' : (notes.fresh[id] ? 'New, ' : '') + `${share(k)} of map`;
+                  const n = b.querySelector('b');
+                  n.hidden = !had;
+                  n.textContent = alive[k];
+                  n.classList.toggle('gone', !alive[k]);
+                  const q = b.querySelector('q');
+                  q.textContent = world.seeds[k];
+                  q.classList.toggle('gone', !world.seeds[k]);
+                  b.title = `${awake ? c.word : 'Still asleep'}. ${world.seeds[k]} seeds left. ${had ? `${alive[k]} growing now` : 'Not planted yet'}`;
+                  return b;
+                }),
+              ),
             );
-            return d;
           }),
       );
     }
@@ -643,34 +658,16 @@
         o.setAttribute('cy', 33 - Math.sin(a) * 19);
         o.style.fill = day ? 'var(--sun)' : '#cfe0ff';
       }
-      if (G) {
-        const [a, b] = world.progress(),
-          n = (v) => (G.unit ? (v < 10 ? v.toFixed(1).replace('.0', '') : v.toFixed(0)) : v);
-        e.querySelector('h2').textContent = G.text;
-        e.querySelector('i').style.width = clamp(a / b) * 100 + '%';
-        e.querySelector('p').textContent = `${G.hint} So far: ${n(a)}${G.unit}.`;
-      } else {
-        e.querySelector('h2').textContent = 'This world is alive';
-        e.querySelector('i').style.width = '100%';
-        e.querySelector('p').textContent = 'Every goal is met. Wander, rest, and see how far the green will spread.';
-      }
+      const [a, b] = G ? world.progress() : [1, 1],
+        n = (v) => (G.unit ? (v < 10 ? v.toFixed(1).replace('.0', '') : v.toFixed(0)) : v);
+      e.querySelector('h2').textContent = G ? G.text : 'This world is alive';
+      e.querySelector('i').style.width = clamp(a / b) * 100 + '%';
+      e.querySelector('p').textContent = G
+        ? `${G.hint} So far: ${n(a)}${G.unit}.`
+        : 'Every goal is met. Wander, rest, and see how far the green will spread.';
       if (world.goal > goalSeen) {
         toast(
-          GOALS[world.goal - 1].text.replace(
-            /^(Make|Bring|Turn|Raise|Hold|Grow|Establish|Shelter|Keep)/,
-            (m) =>
-              ({
-                Make: 'You made',
-                Bring: 'You brought',
-                Turn: 'You turned',
-                Raise: 'You raised',
-                Hold: 'You held',
-                Grow: 'You grew',
-                Establish: 'You established',
-                Shelter: 'You sheltered',
-                Keep: 'You kept',
-              })[m],
-          ),
+          GOALS[world.goal - 1].text.replace(/^\w+/, (m) => 'You ' + DONE[m]),
           G ? 'Next: ' + G.text.toLowerCase() : 'Every goal is met. This world is alive again.',
           6000,
         );
@@ -706,12 +703,9 @@
         ['moss', s.walls > 0.03, 'Moss is climbing the cliffs', 'Ferns and hanging plants follow it'],
         ['blue', g > 0.4, 'The dust is clearing from the sky', ''],
       ])
-        if (on && !notes.seen[id]) {
-          notes.seen[id] = 1;
-          if (status.ready) {
-            toast(t, sub);
-            sound.note('found');
-          }
+        if (on && once(id) && status.ready) {
+          toast(t, sub);
+          sound.note('found');
         }
       status.ready = true;
       if (screen === 'map')
@@ -742,43 +736,34 @@
         ? 'Nothing grows here yet. Saltbush, wheat and living crust can stand the bare sand. Everything else is waiting for them to go first.'
         : `Year ${y}. ${n} of ${SPECIES.length} kinds of plant have taken hold, and ${Math.round(world.stats.any * 100)}% of the land is green.`;
       $('#goals').replaceChildren(
-        ...GOALS.map((g, i) => {
-          const li = document.createElement('li');
-          li.className = i < world.goal ? 'done' : i === world.goal ? 'now' : '';
-          li.textContent = g.text;
-          return li;
-        }),
+        ...GOALS.map((g, i) => el('li', i < world.goal ? 'done' : i === world.goal ? 'now' : '', g.text)),
       );
-      $('#found').replaceChildren(
-        ...SPECIES.map((s, k) => {
-          const d = document.createElement('div'),
-            w = notes.found[s.id];
-          d.className = w === undefined ? 'no' : '';
-          d.append(photo(k), s.name);
-          const m = document.createElement('small');
-          m.textContent = w === undefined ? 'Not yet' : `Since year ${year(w)}`;
-          d.append(m);
-          return d;
-        }),
-      );
-      const shelf = (id, list, first, got, no, yes) =>
+      // Pictures of what you have found. no and yes: what to write under those you haven't, and those you have
+      const tally = (id, n, all) => ($(id).previousElementSibling.dataset.count = `${n} of ${all}`);
+      tally('#goals', world.goal, GOALS.length);
+      const shelf = (id, list, first, got, no, yes) => {
+        tally(id, list.filter((s) => got[s.id] !== undefined).length, list.length);
         $(id).replaceChildren(
           ...list.map((s, k) => {
-            const d = document.createElement('div'),
-              w = got[s.id],
-              m = document.createElement('small');
-            d.className = w === undefined ? 'no' : '';
-            m.textContent = w === undefined ? no(s) : yes(s, w);
-            d.append(photo(first + k), w === undefined && id === '#finds' ? 'Not found yet' : s.name, m);
-            return d;
+            const w = got[s.id],
+              none = w === undefined;
+            return el(
+              'div',
+              none ? 'no' : '',
+              photo(first + k),
+              none && first ? 'Not found yet' : s.name,
+              el('small', '', none ? no : yes(s, w)),
+            );
           }),
         );
+      };
+      shelf('#found', SPECIES, 0, notes.found, 'Not yet', (s, w) => `Since year ${year(w)}`);
       shelf(
         '#finds',
         FINDS,
         SPECIES.length,
         notes.finds,
-        () => 'Somewhere under the sand',
+        'Somewhere under the sand',
         (s, n) => s.note + (n > 1 ? ` You have ${n}.` : ''),
       );
     }
@@ -841,8 +826,8 @@
       if (!notes.seen.ripe && !notes.seen.gather && tool !== 'gather') {
         const e = sower.ripe(world).find((e) => Math.hypot(e.x - me.x, e.z - me.z) < NEAR);
         if (e) {
-          notes.seen.ripe = 1;
-          toast(
+          once(
+            'ripe',
             `Your ${SPECIES[world.sp[e.l][e.i] - 1].name} has ripe seeds`,
             `${touch ? 'Choose Gather' : 'Press 7 to gather'}, then ${touch ? 'tap' : 'click'} the seeds. Whatever you leave, the plant spreads itself`,
             8000,
@@ -854,8 +839,8 @@
       const alive = living(),
         k = SPECIES.findIndex((s, k) => notes.planted[s.id] > 4 && !alive[k]);
       if (k < 0) return;
-      notes.seen.lost = 1;
-      toast(
+      once(
+        'lost',
         `Your ${SPECIES[k].name} didn't make it`,
         'Choose it in the seed vault to see what this spot is missing, or scan for green ground first',
         7500,
@@ -883,15 +868,10 @@
       said.length = Math.min(said.length, 1);
       fx.clear();
       life.clear();
-      Object.assign(me, { x: 5.5, z: 14, y: 0, vy: 0, gx: 0, gz: 0, yaw: 0.34, pitch: -0.06 }, d?.me);
-      ground.use(world);
+      Object.assign(me, LANDING, d?.me);
+      present();
+      replant();
       me.y = me.eye = ground.at(me.x, me.z);
-      stones.build(world, ground);
-      home.place();
-      dirty = true;
-      plants.settle(world);
-      plants.all(world, ground, me, quality);
-      creepers.use(world, ground);
       save();
       show('menu');
     }
@@ -957,13 +937,13 @@
       if (name !== 'play' && name !== 'rest') {
         plants.view = null;
         view.yaw = 99;
-        if (name !== 'vault' && name !== 'map') plants.all(world, ground, me, quality);
+        if (name !== 'vault' && name !== 'map') replant();
       }
       if (name === 'map') {
         Object.assign(mapAt, { x: 0, z: 0, k: 1 });
-        plants.all(world, ground, { x: 0, z: 0 }, { near: [0, 0, 0], mid: [0, 0, 40], far: [999, 999, 999] });
+        plants.all(world, ground, mapAt, FROM_ABOVE);
         status();
-      } else if (from === 'map') plants.all(world, ground, me, quality);
+      } else if (from === 'map') replant();
       if (name === 'notes') {
         journal();
         $('#notes').scrollTop = 0;
@@ -998,27 +978,18 @@
       e.className = '';
       void e.offsetWidth;
       e.classList.add('on');
-      const count = () =>
-          SPECIES.map((s, k) => {
-            let n = 0;
-            for (const l of placesFor(k)) for (const o of world.sp[l]) n += o === k + 1;
-            return n;
-          }),
-        was = count(),
+      const was = living(),
         any = world.stats.any,
         goal = world.goal,
         showers = world.showers;
       let left = 10;
       const night = () => {
-        for (let n = 0; n < 2 && left; n++, left--) {
-          world.tick();
-        }
+        for (let n = 0; n < 2 && left; n++, left--) world.tick();
         if (left) return setTimeout(night, 30);
         world.measure();
         hour = 6.7;
         owed = 0;
-        const now = count(),
-          grew = now.map((n, k) => n - was[k]),
+        const grew = living().map((n, k) => n - was[k]),
           up = grew.reduce((a, b) => a + Math.max(0, b), 0),
           best = grew.indexOf(Math.max(...grew)),
           lines = [];
@@ -1040,17 +1011,11 @@
         if (world.goal > goal) lines.push('And something you were working towards has happened.');
         if (!lines.length) lines.push('The desert kept still. Wind, sand and a good many stars.');
         e.querySelector('h1').textContent = 'Morning';
-        e.querySelector('ul').replaceChildren(
-          ...lines.map((t) => {
-            const li = document.createElement('li');
-            li.textContent = t;
-            return li;
-          }),
-        );
+        e.querySelector('ul').replaceChildren(...lines.map((t) => el('li', '', t)));
         dirty = relief = true;
         ground.pools();
         plants.settle(world);
-        plants.all(world, ground, me, quality);
+        replant();
         sky.life = green();
         setTimeout(() => {
           e.classList.add('dawn');
@@ -1164,7 +1129,7 @@
       ground.grassMat.uniforms.uReach.value = quality.greach;
       post.rayOn = quality.rays;
       life.motes.geometry.setDrawRange(0, quality.motes);
-      plants.all(world, ground, me, quality);
+      replant();
       resize();
     }
     function resize() {
@@ -1328,6 +1293,7 @@
       });
       for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, (e) => P.delete(e.pointerId));
     }
+    let ask0 = 0; // how long the question on the New planet button stands
     // Earth tools come in three widths, everything else as one or a patch
     const widths = () => (tool in TERRA ? DIGS : SIZES).length;
     function resizeTool(n) {
@@ -1339,16 +1305,12 @@
     const narrow = () => innerWidth <= 860 && innerHeight > 480,
       act = {
         more: () => $('#seed').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }),
-        vault: () => show('vault'),
-        map: () => show('map'),
-        menu: () => show('menu'),
-        notes: () => show('notes'),
-        graphs: () => show('graphs'),
-        rest: () => show('rest'),
-        sleep: () => sleep(),
-        wake: () => wake(),
+        ...Object.fromEntries(['vault', 'map', 'menu', 'notes', 'graphs', 'rest'].map((n) => [n, () => show(n)])),
+        sleep,
+        wake,
         close: () => show('play'),
         skip: () => screen === 'flight' && settleIn(),
+        pause: () => setSpeed(speed ? 0 : pace),
         take: () => {
           if (!world.awake[seed]) return;
           setSeed(seed, true);
@@ -1395,21 +1357,15 @@
         return;
       }
       if (screen !== 'play') {
-        if (
-          (k === 'Escape' && (begun || screen !== 'menu')) ||
-          (k === 'KeyQ' && screen === 'vault') ||
-          (k === 'KeyM' && screen === 'map') ||
-          (k === 'KeyJ' && screen === 'notes') ||
-          (k === 'KeyN' && screen === 'graphs')
-        ) {
+        const to = k !== 'Tab' && SCREENS[k];
+        if (to === screen || (k === 'Escape' && (begun || screen !== 'menu'))) {
           e.preventDefault();
           show('play');
           return;
         }
         if (!begun || e.repeat) return;
-        // Straight from one screen to another
-        const to = { KeyQ: 'vault', KeyM: 'map', KeyJ: 'notes', KeyN: 'graphs' }[k];
-        if (to) show(to);
+        if (to)
+          show(to); // straight from one screen to another
         else if (screen === 'vault' && k === 'Enter' && !document.activeElement?.closest('button')) act.take();
         return;
       }
@@ -1422,24 +1378,8 @@
       else if (guide.on && k === 'KeyK') guide.end();
       else if (k === 'KeyH') hush(!quiet);
       else if (k === 'KeyT') setSpeed({ 0: 1, 1: 3, 3: 8, 8: 1 }[speed]);
-      else if (k === 'KeyP') setSpeed(speed ? 0 : 1);
-      else {
-        const a = {
-          KeyQ: 'vault',
-          Tab: 'vault',
-          KeyR: 'size',
-          KeyF: 'scan',
-          KeyE: 'about',
-          KeyM: 'map',
-          KeyJ: 'notes',
-          KeyN: 'graphs',
-          KeyC: 'rest',
-          KeyG: 'same',
-          KeyX: 'swap',
-          Escape: 'menu',
-        }[k];
-        if (a) act[a]();
-      }
+      else if (k === 'KeyP') act.pause();
+      else act[SCREENS[k] || KEYS[k]]?.();
     });
     addEventListener('keyup', (e) => keys.delete(e.code));
     addEventListener('blur', () => {
@@ -1459,7 +1399,8 @@
         sortBy(d.sort, { ready: d.sort !== 'stage' }); // plants that help, the ones ready for this spot first
       else if (d.do) act[d.do]();
       else if (d.t) pickTool(d.t);
-      else if (d.v) setSpeed(+d.v);
+      else if (d.v)
+        +d.v || speed ? setSpeed(+d.v) : act.pause(); // pause again to go on as before
       else if (d.l) setLayer(d.l);
       else if (d.k) {
         setSeed(+d.k, true);
@@ -1514,16 +1455,15 @@
           land(w, d);
         } else toast("That planet can't be opened");
       } else if (b.id === 'new') {
-        if (!b.classList.contains('sure')) {
-          b.classList.add('sure');
-          b.textContent = 'Start again? This one is kept';
-          setTimeout(() => {
-            b.classList.remove('sure');
-            b.textContent = 'New planet';
-          }, 6000);
-        } else {
-          b.classList.remove('sure');
-          b.textContent = 'New planet';
+        const sure = b.classList.contains('sure'),
+          ask = (on) => {
+            b.classList.toggle('sure', on);
+            b.textContent = on ? 'Start again? This one is kept' : 'New planet';
+          };
+        clearTimeout(ask0);
+        ask(!sure);
+        if (!sure) ask0 = setTimeout(ask, 6000, false);
+        else {
           save();
           Store.write(Store.LAST, Store.read(KEY));
           land(new World());
@@ -1708,9 +1648,7 @@ void main(){
     // Light up the ones that would be gathered
     marks.light = () => {
       const a = marks.geometry.attributes.on;
-      marks.list.forEach((e, n) => {
-        a.array[n * 2] = +e.on;
-      });
+      marks.list.forEach((e, n) => (a.array[n * 2] = +e.on));
       a.needsUpdate = true;
     };
     out.add(marks);
@@ -1724,39 +1662,33 @@ void main(){
           n,
           new THREE.Matrix4().compose(rp.set(x, ground.at(x, z) + 0.035, z), rq.setFromUnitVectors(UP, rn), rs.set(r, r, r)),
         );
-        rings.setColorAt(n++, rc.setRGB((c[0] / 255) ** 2, (c[1] / 255) ** 2, (c[2] / 255) ** 2));
+        rings.setColorAt(n++, rc.setRGB(...light(c)));
       }
       rings.count = n;
       rings.instanceMatrix.needsUpdate = rings.instanceColor.needsUpdate = true;
     }
     const fitTint = (i) => {
       const n = ((clamp(world.fit(seed, i)) * 255) | 0) * 3;
-      return [LUT.fit[n], LUT.fit[n + 1], LUT.fit[n + 2]];
+      return [...LUT.fit.subarray(n, n + 3)];
     };
     const ring = ground.uni.uRing.value,
       ringTone = ground.uni.uRingCol.value.clone(),
-      ring0 = () => {
-        ring.z = 0;
-      },
       dirV = new THREE.Vector3(),
       tipV = new THREE.Vector3();
     // Stop aiming, and take every mark off the ground. Never clear `aim` by itself, or its circle stays behind.
     function unaim() {
       aim = null;
       marks.week = -1;
-      ring0();
+      ring.z = 0;
       ground.uni.uDisc.value = 0;
       encircle([]);
       ground.highlight([], null);
     }
     const stone = (x, z) => {
-        const a = Math.floor(toTX(x)),
-          b = Math.floor(toTY(z));
-        if (a < 0 || b < 0 || a >= W || b >= H || !world.wall[b * W + a]) return 0;
+        const i = tileAt(x, z);
+        if (i < 0 || !world.wall[i]) return 0;
         let d = 9;
-        wallNear(world.wall, a, b, x, z, (p, q) => {
-          d = Math.min(d, Math.hypot(x - p, z - q));
-        });
+        wallNear(world.wall, i % W, (i / W) | 0, x, z, (p, q) => (d = Math.min(d, Math.hypot(x - p, z - q))));
         return d < 0.32 ? 1.55 : 0;
       },
       solid = (x, z) => ground.at(x, z) + stone(x, z);
@@ -1787,21 +1719,18 @@ void main(){
         x = clamp(C1.x + dirV.x * f, toX(0.5), toX(W - 0.5));
         z = clamp(C1.z + dirV.z * f, toZ(0.5), toZ(H - 0.5));
       }
-      const tx = Math.floor(toTX(x)),
-        ty = Math.floor(toTY(z));
-      if (!hit || quiet || (!tool && layer === 'land') || tx < 0 || ty < 0 || tx >= W || ty >= H) {
+      const i0 = hit ? tileAt(x, z) : -1;
+      if (i0 < 0 || quiet || (!tool && layer === 'land')) {
         if (aim) unaim();
         marks.visible = tool === 'gather' && !quiet;
         return;
       }
-      const key =
-          `${tx},${ty},${tool},${seed},${size}` + (tool === 'gather' ? `,${me.yaw.toFixed(2)},${me.pitch.toFixed(2)}` : ''),
+      const key = `${i0},${tool},${seed},${size}` + (tool === 'gather' ? `,${me.yaw.toFixed(2)},${me.pitch.toFixed(2)}` : ''),
         shaping = tool in TERRA;
-      const exact = tool === 'plant' || tool === 'clear' || tool === 'gather',
-        i0 = ty * W + tx;
+      const exact = tool === 'plant' || tool === 'clear' || tool === 'gather';
       if (!aim || aim.key !== key || aim.week !== world.week || (exact && Math.hypot(aim.x - x, aim.z - z) > 0.03)) {
-        aim = { key, i: i0, tx, ty, week: world.week, tiles: [], spots: [], x, z };
-        if (!shaping) ring0();
+        aim = { key, i: i0, week: world.week, tiles: [], spots: [], x, z };
+        if (!shaping) ring.z = 0;
         if (tool === 'plant') {
           aim.spots = sower.spots(world, seed, size, x, z).slice(0, world.seeds[seed]); // no more than you have
           if (!size && !world.wall[i0])
@@ -1812,8 +1741,8 @@ void main(){
           encircle(size ? [] : at1);
           // Many seeds at once: one soft circle, in the colour of how well they would do here on the whole
           if (size) {
-            const c = at1.length ? [0, 1, 2].map((n) => at1.reduce((a, s) => a + s[3][n], 0) / at1.length) : [255, 140, 125];
-            ground.uni.uRingCol.value.setRGB((c[0] / 255) ** 2, (c[1] / 255) ** 2, (c[2] / 255) ** 2);
+            const c = at1.length ? [0, 1, 2].map((n) => at1.reduce((a, s) => a + s[3][n], 0) / at1.length) : RED;
+            ground.uni.uRingCol.value.setRGB(...light(c));
           }
         } else if (tool === 'gather') {
           marks.load();
@@ -1844,7 +1773,7 @@ void main(){
           for (const j of aim.tiles)
             for (let l = 0; l < PLACES.length; l++)
               if (world.sp[l][j] && (aim.only < 0 || l === aim.only))
-                list.push([toX(world.px(l, j)), toZ(world.py(l, j)), [0.3, 0.46, 0.72][PLACES[l]], [255, 140, 125]]);
+                list.push([toX(world.px(l, j)), toZ(world.py(l, j)), [0.3, 0.46, 0.72][PLACES[l]], RED]);
           encircle(list);
         } else if (shaping) {
           aim.doomed = '';
@@ -1853,7 +1782,7 @@ void main(){
         } else encircle([]);
         ground.highlight(
           aim.tiles.filter((j) => world.wall[j]),
-          () => [255, 140, 125],
+          () => RED,
         );
       }
       marks.visible = tool === 'gather';
@@ -1871,29 +1800,23 @@ void main(){
             id = list.join(';');
           if (id !== aim.doomed) {
             aim.doomed = id;
-            encircle(
-              list.map(([l, i]) => [toX(world.px(l, i)), toZ(world.py(l, i)), [0.26, 0.4, 0.62][PLACES[l]], [255, 150, 130]]),
-            );
+            encircle(list.map(([l, i]) => [toX(world.px(l, i)), toZ(world.py(l, i)), [0.26, 0.4, 0.62][PLACES[l]], RED]));
           }
         }
       }
     }
     let flatTo = 0,
-      toldAt = 0,
       dugAt = 0,
       spin = 0;
     const tell = (t, now) => {
-      if (now - toldAt > 6000) {
-        toldAt = now;
-        toast(t);
-      }
+      if (every('tell', 6000, now)) toast(t);
     };
     function press1() {
       if (screen !== 'play' || glide) return;
       if (quiet) return hush(false);
       using = true;
       if (aim) flatTo = ground.at(aim.x, aim.z);
-      plantedAt = '';
+      cleared = -1;
       sown = null;
       work.asked = false;
       card.t && !$('#card').hidden && innerWidth <= 860 && card(false);
@@ -1913,8 +1836,7 @@ void main(){
         work.tone = 2400;
         dirty = true;
         hand.muzzle(tipV);
-        if (now - (work.clod || 0) > 30) {
-          work.clod = now;
+        if (every('clod', 30, now)) {
           for (let n = 0; n < 2; n++) {
             const a = Math.random() * 6.283,
               d = Math.sqrt(Math.random()) * m,
@@ -1971,17 +1893,13 @@ void main(){
               : world.level(x, y, r, flatTo, rate * dt);
         if (tool === 'dig' && v < 1e-5) {
           const c = clamp((toTY(aim.z) * FINE) | 0, 0, FH - 1) * FW + clamp((toTX(aim.x) * FINE) | 0, 0, FW - 1);
-          if (now - (work.clink || 0) > 420) {
-            work.clink = now;
-            sound.hit(2300, 5, 0.05, 0.06);
-          }
+          if (every('clink', 420, now)) sound.hit(2300, 5, 0.05, 0.06);
           tell(world.bed[c] ? 'Solid rock. The spade just rings' : 'This is as deep as you can dig', now);
         }
         if (tool === 'level' && v < 1e-5 && had < 0.001 && ground.at(aim.x, aim.z) < flatTo - 0.05)
           tell('Your hopper is empty, so there is nothing to fill with', now);
         if (v > 0) {
-          if (now - (work.scoop || 0) > 340) {
-            work.scoop = now;
+          if (every('scoop', 340, now)) {
             hand.kick = Math.max(hand.kick, tool === 'raise' ? 0.15 : 0.32);
             const f = 0.9 + Math.random() * 0.2;
             tool === 'raise'
@@ -1990,8 +1908,7 @@ void main(){
           }
           dugAt = now;
           work.tone = 420 + rock * 900 - (tool === 'raise' ? 160 : 0);
-          if (now - (work.clod || 0) > 40) {
-            work.clod = now;
+          if (every('clod', 40, now)) {
             const o = tool === 'raise' || (tool === 'level' && world.load < had),
               L = world.load || 1,
               h = world.hopper,
@@ -2017,37 +1934,31 @@ void main(){
       }
       if (tool === 'plant') return sow();
       if (tool === 'gather') return reap(now);
-      const at = aim.tx + ',' + aim.ty;
-      if (at === plantedAt) return;
-      plantedAt = at;
+      if (aim.i === cleared) return;
+      cleared = aim.i;
       let n = 0;
-      if (tool === 'clear') {
-        // Walls are no longer built, but planets that have some keep them until they are taken down
-        if (world.build(aim.tiles, false)) {
-          stones.build(world, ground);
-          sound.note('stone');
-          hand.kick = 1;
-          aim.tiles.forEach((i) => {
-            const x = toX((i % W) + 0.5),
-              z = toZ(((i / W) | 0) + 0.5);
-            fx.dust(x, ground.at(x, z) + 0.1, z, 4, EARTH.rock, 0.8, 0.3);
-          });
-          dirty = true;
-          aim.week = -1;
-          plants.all(world, ground, me, quality);
+      // Walls are no longer built, but planets that have some keep them until they are taken down
+      const walls = aim.tiles.filter((i) => world.wall[i]);
+      if (world.build(walls, false)) {
+        stones.build(world, ground);
+        sound.note('stone');
+        for (const i of walls) {
+          const x = toX((i % W) + 0.5),
+            z = toZ(((i / W) | 0) + 0.5);
+          fx.dust(x, ground.at(x, z) + 0.1, z, 4, EARTH.rock, 0.8, 0.3);
         }
       }
       for (const i of aim.tiles) {
-        const l = aim.only >= 0 ? aim.only : TALLEST.find((l) => world.sp[l][i]),
-          x = l === undefined ? 0 : world.px(l, i),
-          y = l === undefined ? 0 : world.py(l, i);
+        const l = aim.only >= 0 ? aim.only : (TALLEST.find((l) => world.sp[l][i]) ?? 0),
+          x = world.px(l, i),
+          y = world.py(l, i);
         if (world.clear(i, aim.only) && n++ < 8) fx.dust(toX(x), ground.height(x, y) + 0.2, toZ(y), 1, col('#8f9a58'), 0.3, 0.2);
       }
-      if (n) {
+      if (n) sound.note(tool);
+      if (n || walls.length) {
         hand.kick = 1;
-        sound.note(tool);
         stock();
-        plants.all(world, ground, me, quality);
+        replant();
         dirty = true;
         aim.week = -1;
       }
@@ -2088,17 +1999,12 @@ void main(){
             .slice(0, 3)
             .map((k) => `${by[k]} ${SPECIES[k].name}`)
             .join(', '),
-          chips:
+          note:
             ks.length > 1
-              ? [['ok', 'Into the vault']]
-              : [
-                  [
-                    'ok',
-                    world.seeds[ks[0]] >= SPECIES[ks[0]].seed.most
-                      ? 'That pouch is full now'
-                      : `${world.seeds[ks[0]]} in the vault`,
-                  ],
-                ],
+              ? 'Into the vault'
+              : world.seeds[ks[0]] >= SPECIES[ks[0]].seed.most
+                ? 'That pouch is full now'
+                : `${world.seeds[ks[0]]} in the vault`,
         };
         hand.kick = 0.3;
         sound.pops(picked);
@@ -2145,14 +2051,13 @@ void main(){
         notes.planted[SPECIES[seed].id] = (notes.planted[SPECIES[seed].id] || 0) + done.length;
         hand.kick = 0.45;
         stock();
-        if (!notes.seen.sleeper && done.some((s) => s.l < 0)) {
-          notes.seen.sleeper = 1;
-          toast(
+        if (done.some((s) => s.l < 0))
+          once(
+            'sleeper',
             'These seeds will wait',
             `${SPECIES[seed].name} sleeps in the soil until the ground is kind enough, even for years`,
             6500,
           );
-        }
         if (!world.seeds[seed])
           toast(`That was your last ${SPECIES[seed].name} seed`, 'Grown plants ripen more. Gather them with the last tool');
         sound.note('plant');
@@ -2192,13 +2097,13 @@ void main(){
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || (touch && l > 0.95),
         i = spot(),
         wade = 1 - 0.5 * smooth(0.12, 0.9, ground.surface(me.x, me.z) - ground.at(me.x, me.z)),
-        rise = ground.at(me.x + (me.gx || 0) * 0.09, me.z + (me.gz || 0) * 0.09) - ground.at(me.x, me.z),
+        rise = ground.at(me.x + me.gx * 0.09, me.z + me.gz * 0.09) - ground.at(me.x, me.z),
         v = ((run ? 8 : 4.1) * wade) / (1 + Math.max(0, rise - 0.22) * 4),
         c = Math.cos(yaw),
         s = Math.sin(yaw),
         ease = Math.min(1, dt * (l > 0.01 ? 7 : 9));
-      me.gx = (me.gx || 0) + ((x * c + y * s) * v - (me.gx || 0)) * ease;
-      me.gz = (me.gz || 0) + ((y * c - x * s) * v - (me.gz || 0)) * ease;
+      me.gx += ((x * c + y * s) * v - me.gx) * ease;
+      me.gz += ((y * c - x * s) * v - me.gz) * ease;
       let X1 = me.x + me.gx * dt,
         Z1 = me.z + me.gz * dt;
       // Cliffs: you can walk along the foot of one, or drop off the top, but not up it
@@ -2238,27 +2143,12 @@ void main(){
       push(2.35, 0.35, 0.55);
       push(2.35, -0.42, 0.5);
       push(-1.9, 1.1, 0.75);
-      const tx = toTX(X1) | 0,
-        ty = toTY(Z1) | 0;
-      for (let b = -1; b < 2; b++)
-        for (let a = -1; a < 2; a++) {
-          const u = tx + a,
-            w = ty + b,
-            n = w * W + u;
-          if (u < 0 || w < 0 || u >= W || w >= H || !world.sp[2][n] || world.size[2][n] < 0.3) continue;
-          push(
-            toX(world.px(2, n)),
-            toZ(world.py(2, n)),
-            Math.max(0.35, SPECIES[world.sp[2][n] - 1].tall * 0.075 * world.size[2][n]) + 0.25,
-          );
-        }
-      for (let b = -1; b < 2; b++)
-        for (let a = -1; a < 2; a++) {
-          const u = tx + a,
-            w = ty + b;
-          if (u >= 0 && w >= 0 && u < W && w < H && world.wall[w * W + u])
-            wallNear(world.wall, u, w, X1, Z1, (p, q) => push(p, q, 0.62));
-        }
+      nearby(toTX(X1), toTY(Z1), 1, (n, u, w) => {
+        const z = world.size[2][n];
+        if (world.sp[2][n] && z >= 0.3)
+          push(toX(world.px(2, n)), toZ(world.py(2, n)), Math.max(0.35, SPECIES[world.sp[2][n] - 1].tall * 0.075 * z) + 0.25);
+        if (world.wall[n]) wallNear(world.wall, u, w, X1, Z1, (p, q) => push(p, q, 0.62));
+      });
       me.x = clamp(X1, (-W * T) / 2 - 12, (W * T) / 2 + 12);
       me.z = clamp(Z1, (-H * T) / 2 - 12, (H * T) / 2 + 12);
       // Where the river is deeper than your chest you float
@@ -2353,9 +2243,10 @@ void main(){
       list.slice(0, 14).forEach((p) => {
         const x = toX(p.x),
           z = toZ(p.y),
-          h = [0.25, 0.8, 2.6][p.l] * (0.2 + p.size),
+          l = PLACES[p.l],
+          h = [0.25, 0.8, 2.6][l] * (0.2 + p.size),
           y = ground.height(p.x, p.y),
-          n = Math.min(9, (3 + p.l * 2 + p.size * 3) | 0);
+          n = Math.min(9, (3 + l * 2 + p.size * 3) | 0);
         for (let q = 0; q < n; q++) {
           const g = Math.random();
           fx.puff({
@@ -2377,10 +2268,7 @@ void main(){
           });
         }
       });
-      if (!notes.seen.lift) {
-        notes.seen.lift = 1;
-        toast('Plants come up with the earth', 'They go into your hopper as organic matter. Pour it where the soil is poor');
-      }
+      once('lift', 'Plants come up with the earth', 'They go into your hopper as organic matter. Pour it where the soil is poor');
     }
     // Seeds leaving on the wind: a little fluff from the plants nearby, never a blizzard
     const FLUFF = { cottonwood: 9, kapok: 13, willow: 4, cattail: 1.6 };
@@ -2388,12 +2276,9 @@ void main(){
       let n = 0;
       const L = 1.25 - U.uNight.value * 0.95,
         list = world.aloft.splice(0);
-      for (let e = 0; e < list.length && n < 4; e += 2) {
-        const k = list[e],
-          i = list[e + 1],
-          h = FLUFF[SPECIES[k].id],
-          l = SPECIES[k].layer;
-        if (!h || screen !== 'play') continue;
+      for (const [l, i] of list) {
+        const h = FLUFF[SPECIES[world.sp[l][i] - 1]?.id];
+        if (n >= 4 || !h || screen !== 'play') continue;
         const x = toX(world.px(l, i)),
           z = toZ(world.py(l, i));
         if (Math.hypot(x - me.x, z - me.z) > 48) continue;
@@ -2417,6 +2302,40 @@ void main(){
             a: 0.3,
           });
       }
+    }
+    // Autumn: now and then a tree near you lets a leaf go
+    const SHEDS = ['cottonwood', 'willow', 'mesquite', 'kapok', 'fig'];
+    function leafFall() {
+      let i = -1;
+      for (let n = 0; n < 8 && i < 0; n++) {
+        const a = Math.random() * 6.283,
+          d = 2 + Math.random() * 14;
+        i = tileAt(me.x + Math.sin(a) * d, me.z + Math.cos(a) * d);
+        if (!SHEDS.includes(SPECIES[world.sp[2][i] - 1]?.id) || world.size[2][i] < 0.4) i = -1;
+      }
+      if (i < 0) return;
+      const wide = 1.2 + world.size[2][i] * 1.6,
+        x = toX(world.px(2, i)) + rnd(wide),
+        z = toZ(world.py(2, i)) + rnd(wide),
+        L = 1.15 - U.uNight.value * 0.9,
+        gold = Math.random();
+      fx.puff({
+        x,
+        y: ground.at(x, z) + Math.min(9, SPECIES[world.sp[2][i] - 1].tall * world.size[2][i] * 0.7),
+        z,
+        vx: life.wind * 0.09 + rnd(0.3),
+        vy: -0.45,
+        vz: rnd(0.3),
+        g: 0.06,
+        drag: 0.05,
+        life: 8,
+        z0: 0.06,
+        z1: 0.06,
+        r: mix(0.72, 0.8, gold) * L,
+        gg: mix(0.26, 0.55, gold) * L,
+        b: 0.09 * L,
+        a: 1.2,
+      });
     }
     // Something old in the ground: it lifts out, turns in the light, and comes to hand
     const items = [];
@@ -2456,12 +2375,8 @@ void main(){
     }
     // Grass is only drawn where there is some near you
     function carpet() {
-      const x0 = toTX(me.x) | 0,
-        y0 = toTY(me.z) | 0,
-        R = ((quality.greach * 0.9) / T) | 0;
       let any = false;
-      for (let y = Math.max(0, y0 - R); y <= Math.min(H - 1, y0 + R) && !any; y++)
-        for (let x = Math.max(0, x0 - R); x <= Math.min(W - 1, x0 + R) && !any; x++) any = ground.cov[(y * W + x) * 4] > 36;
+      nearby(toTX(me.x), toTY(me.z), ((quality.greach * 0.9) / T) | 0, (i) => (any = ground.cov[i * 4] > 36));
       ground.lush = any;
       if (screen !== 'map') ground.grass.visible = any;
     }
@@ -2476,17 +2391,14 @@ void main(){
       label();
       return w.length > 3 ? `${w[0].name}, ${w[1].name} and ${w.length - 2} more` : listed(w.map((s) => s.name));
     }
-    // The moment the desert has been working towards. Time slows to let you watch it.
     // The first time each kind of weather comes, say what it does. After that its name beside the climate is enough.
     let spellSeen = null;
     function newWeather() {
       spellSeen = world.spell;
       const s = world.air;
-      if (!s || !$dream.hidden) return;
-      if (notes.seen['air-' + s.id]) return;
-      notes.seen['air-' + s.id] = 1;
-      toast(s.name, s.note, 7000);
+      if (s && $dream.hidden) once('air-' + s.id, s.name, s.note, 7000);
     }
+    // The moment the desert has been working towards. Time slows to let you watch it.
     function firstRain() {
       if (speed > 1) setSpeed(1);
       toast('Rain', 'The first this planet has seen. The air you made can hold clouds now', 9000);
@@ -2495,14 +2407,11 @@ void main(){
     let slipping = 0,
       last = 0,
       clock = 0,
-      uiAt = 0,
       slow = 0,
       frames = 0;
     const qA = new THREE.Quaternion(),
       bands = [],
       view = { x: 0, z: 0, c: -2, yaw: 99, left: 0 };
-    // When each slow job last ran, in ms
-    const at = {};
     // Time passes: the week's work and the hour of the day
     function simulate(dt) {
       // The week's work is dealt out in parts over the frames it lasts, so growing never makes the picture stumble
@@ -2522,14 +2431,13 @@ void main(){
         if (world.showers && !rainSeen) firstRain();
         if (world.spell !== spellSeen) newWeather();
         rainSeen = world.showers > 0;
-        if (!notes.seen.flood && world.stats.river > 0.3) {
-          notes.seen.flood = 1;
-          toast(
+        if (world.stats.river > 0.3)
+          once(
+            'flood',
             'The riverbed is filling',
             'It will sink away again. Every rain leaves more clay behind, and the water stays longer',
             8000,
           );
-        }
         const woke = wakened();
         if (woke) {
           toast(`${woke} woke up`, 'There is ground that suits it now. Look in the seed vault', 5200);
@@ -2539,18 +2447,15 @@ void main(){
       if (speed) hour = (hour + ((dt * 24) / DAYLEN) * Math.min(speed, 3) * (hour > 20.4 || hour < 4.6 ? 1.7 : 1)) % 24;
     }
     // Water keeps moving between the weeks, even while time stands still, so what you dig fills as you watch
-    const brook = { owed: 0, at: 0 };
+    let brook = 0; // steps owed
     function runWater(now, dt) {
       if (ground.wetNow) {
-        brook.owed = Math.min(brook.owed + dt * 30, 3);
-        if (brook.owed >= 1) {
-          world.swash(brook.owed | 0, false);
-          brook.owed %= 1;
+        brook = Math.min(brook + dt * 30, 3);
+        if (brook >= 1) {
+          world.swash(brook | 0, false);
+          brook %= 1;
         }
-        if (now - brook.at > 160) {
-          brook.at = now;
-          ground.pools();
-        }
+        if (every('brook', 160, now)) ground.pools();
       }
       ground.ripple(dt);
     }
@@ -2560,60 +2465,54 @@ void main(){
       const x = toTX(me.x),
         y = toTY(me.z);
       let most = 0;
-      for (let b = Math.max(0, (y | 0) - 7); b <= Math.min(H - 1, (y | 0) + 7); b++)
-        for (let a = Math.max(0, (x | 0) - 7); a <= Math.min(W - 1, (x | 0) + 7); a++) {
-          const j = b * W + a;
-          if (world.pool[j] < POOL) continue;
-          const near = 1 - Math.hypot(a + 0.5 - x, b + 0.5 - y) / 8,
-            fast = Math.min(1, Math.hypot(ground.vx[j], ground.vz[j]) * 1.6);
-          if (near > 0) most = Math.max(most, near * near * (0.25 + fast) * Math.min(1, world.pool[j] / 60));
-        }
+      nearby(x, y, 7, (j, a, b) => {
+        const near = 1 - Math.hypot(a + 0.5 - x, b + 0.5 - y) / 8,
+          fast = Math.min(1, Math.hypot(ground.vx[j], ground.vz[j]) * 1.6);
+        if (near > 0 && world.pool[j] >= POOL)
+          most = Math.max(most, near * near * (0.25 + fast) * Math.min(1, world.pool[j] / 60));
+      });
       return clamp(most);
     }
-    // Earth on the move, and everything that rests on it
+    // What rests on the ground follows it
+    function rest() {
+      ground.pools();
+      if (stones.count) stones.build(world, ground);
+      home.place();
+      dirty = true;
+    }
+    // Earth on the move, and everything on it
     function settle(now, dt) {
       if (world.uprooted) {
         world.uprooted = false;
-        gone(now);
-        plants.all(world, ground, me, quality);
+        gone();
+        replant();
       }
-      if (world.dug?.length) unearthed();
+      if (world.dug.length) unearthed();
       if (world.aloft.length) drift();
       showItems(dt);
       if (relief) world.touch(0, 0, W - 1, H - 1);
       if (world.touched) {
         const t = world.touched,
-          big = (t[2] - t[0]) * (t[3] - t[1]) > 1500;
-        if (big && !relief && now - (at.big || 0) > 400) {
-          at.big = now;
-          world.touched = null;
-          for (let y = t[1]; y <= t[3]; y += 16) bands.push([t[0], y, t[2], Math.min(t[3], y + 15)]);
-        } else if (relief || !big) {
+          big = !relief && (t[2] - t[0]) * (t[3] - t[1]) > 1500;
+        if (!big) {
           world.touched = null;
           if (relief) bands.length = 0;
           relief = false;
           ground.patch(t);
-          if (now - (at.soak || 0) > 90) {
-            at.soak = now;
-            ground.pools();
-            if (stones.count) stones.build(world, ground);
-          }
-          home.place();
+          if (every('rest', 90, now)) rest();
           if (aim) aim.week = -1;
           dirty = true;
+        } else if (every('bands', 400, now)) {
+          // Big changes are spread over a few frames
+          world.touched = null;
+          for (let y = t[1]; y <= t[3]; y += 16) bands.push([t[0], y, t[2], Math.min(t[3], y + 15)]);
         }
       }
       if (bands.length) {
         ground.patch(bands.shift());
-        if (!bands.length) {
-          ground.pools();
-          if (stones.count) stones.build(world, ground);
-          home.place();
-          dirty = true;
-        }
-      } // big changes are spread over a few frames
-      if (world.stale && now - (at.form || 0) > 350) {
-        at.form = now;
+        if (!bands.length) rest();
+      }
+      if (world.stale && every('reform', 350, now)) {
         world.reform();
         ground.pools();
         dirty = true;
@@ -2663,12 +2562,11 @@ void main(){
         h = innerHeight,
         A = $('#shelf').getBoundingClientRect(),
         B = $('#seed').getBoundingClientRect(),
-        mx = nar ? w / 2 : (A.right - 40 + B.left + 40) / 2,
+        mx = nar ? w / 2 : (A.right + B.left) / 2,
         my = nar ? h * 0.21 : h * 0.52,
-        room = nar ? (0.4 * h) / h : Math.min(1, (B.left - A.right + 70) / h);
-      cam.fov = 28;
+        room = nar ? 0.4 : Math.min(1, (B.left - A.right + 70) / h);
       const zoom = 1 / Math.max(0.34, room);
-      cam.setViewOffset(w, h, w / 2 - mx * 1, h / 2 - my, w, h);
+      cam.setViewOffset(w, h, w / 2 - mx, h / 2 - my, w, h);
       cam.fov = (2 * Math.atan(Math.tan((14 * Math.PI) / 180) * zoom) * 180) / Math.PI;
       cam.updateProjectionMatrix();
       cam.updateMatrixWorld();
@@ -2732,12 +2630,14 @@ void main(){
     }
     function draw(now) {
       const real = (now - last) / 1000 || 0,
-        dt = Math.min(0.05, real);
+        dt = Math.min(0.05, real),
+        upright = innerWidth < innerHeight,
+        cover = screen === 'menu' && !begun; // the title page
       last = now;
       clock += dt;
       U.uTime.value = clock;
       if (flight.stage === 'space') {
-        flight.cross(dt, cam, innerWidth < innerHeight);
+        flight.cross(dt, cam, upright);
         hand.root.visible = false;
         shadowBox(7);
         gl.shadowMap.needsUpdate = true;
@@ -2757,10 +2657,8 @@ void main(){
       }
       sky.brew += ((world.rained ? 1 : clamp(world.stats.cloud / RAIN.share) * 0.7) - sky.brew) * Math.min(1, dt * 0.3);
       if (prefs.nights === 'off' && (hour > 18.6 || hour < 6.6)) hour = 6.6;
-      {
-        const w = (world.week % YEAR) / YEAR;
-        U.uAutumn.value = smooth(0.66, 0.78, w) * (1 - smooth(0.95, 1, w));
-      }
+      const when = (world.week % YEAR) / YEAR;
+      U.uAutumn.value = smooth(0.66, 0.78, when) * (1 - smooth(0.95, 1, when));
       if (screen === 'play' || screen === 'rest') {
         walk(dt);
         if (glide) {
@@ -2776,24 +2674,19 @@ void main(){
         if (screen === 'play' && !glide) {
           look();
           work(now, dt);
-        } else {
-          if (aim) unaim();
-        }
+        } else if (aim) unaim();
       } else if (screen === 'flight') {
         hand.root.visible = false;
-        if (flight.fall(dt, cam, ground, innerWidth < innerHeight)) return settleIn();
-      } else if (screen === 'menu' && !begun) {
+        if (flight.fall(dt, cam, ground, upright)) return settleIn();
+      } else if (cover) {
         const a = 0.95 + (still ? 0 : Math.sin(clock * 0.035) * 0.55),
           up = smooth(0.04, 0.35, g),
-          d = (innerWidth < innerHeight ? 13 : 9.4) + up * 5,
+          d = (upright ? 13 : 9.4) + up * 5,
           x = Math.sin(a) * d,
           z = Math.cos(a) * d;
         cam.position.set(x, Math.max(ground.at(x, z) + 0.9, home.position.y + 1.5 + up * 5.4 + Math.sin(clock * 0.05) * 0.3), z);
-        cam.lookAt(
-          innerWidth < innerHeight ? 0 : -Math.cos(a) * 2.4,
-          home.position.y + (innerWidth < innerHeight ? 0.9 : 2.5) + up * 0.8,
-          innerWidth < innerHeight ? 0 : Math.sin(a) * 2.4,
-        );
+        const aside = upright ? 0 : 2.4; // room for the words
+        cam.lookAt(-Math.cos(a) * aside, home.position.y + (upright ? 0.9 : 2.5) + up * 0.8, Math.sin(a) * aside);
         hand.root.visible = false;
       } else if (screen !== 'map' && screen !== 'vault') {
         hand.root.visible = false;
@@ -2809,23 +2702,17 @@ void main(){
       }
       settle(now, dt);
       runWater(now, dt);
-      if (dirty && now - (at.paint || 0) > 180) {
+      if (dirty && every('paint', 180, now)) {
         dirty = false;
-        at.paint = now;
         ground.paint(layer, seed);
         minimap.paint(world, ground, layer);
         U.uScan.value = layer === 'land' || screen === 'vault' ? 0 : 1;
         for (let i = 0; i < N; i++) windPx[i] = clamp(world.wind[i] / 11) * 255;
         windTex.needsUpdate = true;
-        if (screen === 'map' && now - (at.mapPlants || 0) > 900) {
-          at.mapPlants = now;
-          plants.all(world, ground, { x: 0, z: 0 }, { near: [0, 0, 0], mid: [0, 0, 40], far: [999, 999, 999] });
-        }
+        if (screen === 'map' && every('mapPlants', 900, now)) plants.all(world, ground, { x: 0, z: 0 }, FROM_ABOVE);
       }
-      if (now - (at.fl || 0) > 1700) {
-        at.fl = now;
-        carpet();
-      }
+      if (every('carpet', 1700, now)) carpet();
+      if (U.uAutumn.value > 0.2 && going && !still && every('leaf', 400, now)) leafFall();
       if (screen === 'play' || screen === 'rest') {
         refresh();
         creepers.step(dt, world, plants, me, quality.moss);
@@ -2850,17 +2737,8 @@ void main(){
       } else if (screen === 'map') {
         drawMap(dt, g);
       } else {
-        if (screen !== 'menu' || begun) shadowBox(quality.reach);
-        sky.update(
-          dt,
-          E,
-          screen === 'menu' && !begun ? (fresh ? 17.7 : hour) : hour,
-          g,
-          life.here,
-          quality.reach * 2,
-          life.mood,
-          life.flash,
-        );
+        if (!cover) shadowBox(quality.reach);
+        sky.update(dt, E, cover && fresh ? 17.7 : hour, g, life.here, quality.reach * 2, life.mood, life.flash);
         sky.uni.uBow.value = life.bow * (1 - life.here);
       }
       if (sound.x) {
@@ -2880,8 +2758,7 @@ void main(){
         });
       }
       if (screen === 'play' || screen === 'vault') guide.update(dt);
-      if (now - uiAt > 180) {
-        uiAt = now;
+      if (every('ui', 180, now)) {
         status();
         nudges();
         if (screen === 'play') {
@@ -2893,8 +2770,10 @@ void main(){
         readout();
       }
       if (frames % quality.shade === 0) gl.shadowMap.needsUpdate = true;
-      if ((!reading() && (screen !== 'menu' || !begun)) || frames % 4 === 0) {
-        post.last.uniforms.blurK.value = reading() || (screen === 'menu' && begun) ? 0.8 : 0;
+      // Behind a page the picture is blurred, and drawn less often
+      const page = reading() || (screen === 'menu' && begun);
+      if (!page || frames % 4 === 0) {
+        post.last.uniforms.blurK.value = page ? 0.8 : 0;
         post.render(scene, cam, U.uSunDir.value, U.uNight.value);
       }
       // Portraits are taken one at a time, less often while you play
@@ -2907,8 +2786,8 @@ void main(){
       adapt(real);
     }
     // One bad frame must not end the game: the next is asked for first, and a fault is reported once
-    let faults = 0;
-    let drawn = 0;
+    let faults = 0,
+      drawn = 0;
     function frame(now) {
       requestAnimationFrame(frame);
       // A fast screen draws more than anyone needs, which costs a phone its battery. The margin lets a 90 Hz screen through.
@@ -2934,11 +2813,9 @@ void main(){
       },
       set world(w) {
         world = w;
-        ground.use(w);
-        stones.build(w, ground);
-        plants.settle(w);
-        plants.all(w, ground, me, quality);
-        dirty = relief = true;
+        present();
+        replant();
+        relief = true;
       },
       me,
       show,
@@ -3000,10 +2877,9 @@ void main(){
         glide = null;
       },
       refresh() {
-        relief = dirty = true;
-        stones.build(world, ground);
-        plants.settle(world);
-        plants.all(world, ground, me, quality);
+        present();
+        replant();
+        relief = true;
       },
     };
     setTouch(autoTouch());

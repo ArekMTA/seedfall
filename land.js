@@ -115,7 +115,7 @@ if(uScan>.5){vec3 s=texture2D(uMap,at).rgb;s=s*s;s=mix(vec3(dot(s,vec3(.3,.6,.1)
 // The spots a tool would touch, as soft discs of light
 vec4 mk=texture2D(uMark,at);if(mk.a>.5&&in_>.5){vec2 c=fract(at*vec2(${W}.,${H}.))-.5;float r=length(c);float d=smoothstep(.46,.40,r)*(.30+.70*smoothstep(.27,.42,r));vec3 mc=mk.rgb*mk.rgb;alb=mix(alb,mc,d*.55);glow+=mc*d*(.32+.10*sin(uTime*2.6))*(.35+.65*(1.-uNight));}
 if(uRing.z>0.&&uDisc>0.){float r=length(vW.xz-uRing.xy)/uRing.z,q=1.-smoothstep(.62,1.12,r);vec3 rc=uRingCol*(.35+.65*(1.-uNight));q*=uDisc*(.8+.2*smoothstep(.2,.85,r));alb=mix(alb,rc,q*.30);glow+=rc*q*.16;}
-else if(uRing.z>0.){float r=length(vW.xz-uRing.xy),w=.028+dist*.0035;float e=1.-smoothstep(w*.35,w,abs(r-uRing.z));float in2=smoothstep(uRing.z,uRing.z*.25,r)*0.+step(r,uRing.z)*.06;glow+=uRingCol*(e*.55+in2);}`.replace(
+else if(uRing.z>0.){float r=length(vW.xz-uRing.xy),w=.028+dist*.0035;float e=1.-smoothstep(w*.35,w,abs(r-uRing.z));glow+=uRingCol*(e*.55+step(r,uRing.z)*.06);}`.replace(
         'uniform',
         'uniform',
       ),
@@ -340,14 +340,9 @@ gl_FragColor=vec4(air(col,vW),clamp(smoothstep(-.01,.05,dep)*mix(.62,.94,max(d,s
     this.rockMat = litMaterial({ uniforms: { uCov: this.uni.uCov }, fhead: 'uniform sampler2D uCov;', frag: Ground.stone });
     this.rockKinds = [5, 23, 41, 67].map((s) => {
       // Smooth up close, simple when it is only a few pixels across
-      return [4, 1].map((detail) => {
-        const m = new THREE.InstancedMesh(shape(s, detail), this.rockMat, 130);
-        m.castShadow = m.receiveShadow = true;
-        m.frustumCulled = false;
-        m.count = 0;
-        scene.add(m);
-        return m;
-      });
+      return [4, 1].map((detail) =>
+        crowd(scene, shape(s, detail), this.rockMat, 130, false, { castShadow: true, receiveShadow: true }),
+      );
     });
     const r = rng(12);
     this.rockAt = Array.from({ length: 520 }, (_, i) => {
@@ -364,7 +359,7 @@ gl_FragColor=vec4(air(col,vW),clamp(smoothstep(-.01,.05,dep)*mix(.62,.94,max(d,s
       if (Math.hypot(x - W / 2, y - H / 2) < 7) x += 11;
       return [x, y, 0.1 + r() ** 4 * (inside ? 0.95 : 7), r() * 6.28, r()];
     });
-    this.rockAt.forEach((k, i) => k.push(i % 4, Math.floor(i / 4)));
+    this.rockAt.forEach((k, i) => k.push(i % 4));
     this.rock0 = this.rockAt;
     this.rockPose = new Float32Array(this.rockAt.length * 16);
     this.rockWait = 0;
@@ -484,7 +479,7 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
     if (L) {
       const s = smooth(0, 3, d),
         e = this.height(toTX(x), toTY(z));
-      return (L.h(x, z) - e) * s + d * 0 + Math.max(0, d - 260) * 0.012;
+      return (L.h(x, z) - e) * s + Math.max(0, d - 260) * 0.012;
     }
     const k = smooth(4, 95, d),
       u = x * 0.021 + Math.sin(z * 0.017) * 1.5,
@@ -989,7 +984,7 @@ function wallNear(w, x, y, mx, mz, f) {
   for (const [a, b] of wallArms(w, x, y)) {
     const ax = (a * T) / 2,
       az = (b * T) / 2,
-      t = Math.max(0, Math.min(1, ((mx - cx) * ax + (mz - cz) * az) / (ax * ax + az * az)));
+      t = clamp(((mx - cx) * ax + (mz - cz) * az) / (ax * ax + az * az));
     f(cx + ax * t, cz + az * t);
   }
 }
@@ -1009,7 +1004,8 @@ class Walls {
         q[i + 1] += Math.sin(x * 3.4 + a[2]) * 0.06;
         q[i + 2] += Math.sin(x * 3 + a[3]) * 0.06 + Math.sin(y * 4 + a[4]) * 0.05;
       }
-      const m = new THREE.InstancedMesh(
+      return crowd(
+        scene,
         g.done(),
         litMaterial({
           vertexColors: true,
@@ -1020,13 +1016,9 @@ class Walls {
           frag: Ground.stone.replace('vec4 cv=', 'alb=mix(alb,vec3(dot(alb,vec3(.33)))*vec3(1.08,.98,.93),.72)*vT;vec4 cv='),
         }),
         9000,
+        true,
+        { castShadow: true, receiveShadow: true },
       );
-      m.setColorAt(0, col('#fff'));
-      m.castShadow = m.receiveShadow = true;
-      m.frustumCulled = false;
-      m.count = 0;
-      scene.add(m);
-      return m;
     });
   }
   build(world, ground) {

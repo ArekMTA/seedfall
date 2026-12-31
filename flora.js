@@ -1841,27 +1841,18 @@ class Plants {
         const g = new PlantGeo(rng(k * 97 + 5 + v * 1009), q, rng(k * 131 + v * 7 + 3), v);
         F.make(g);
         g.warp(s.id === 'saguaro' ? 0.04 : 0.1);
-        const m = new THREE.InstancedMesh(g.done(), far ? thin : mat, far === 2 ? 1500 : far ? 700 : [400, 300, 150][l]);
-        m.setColorAt(0, col('#fff'));
-        m.customDepthMaterial = plantDepth;
-        m.count = 0;
-        m.visible = false;
-        m.frustumCulled = false;
-        m.receiveShadow = true;
-        m.castShadow = l > 0 && far < 2;
-        scene.add(m);
-        return m;
+        return crowd(scene, g.done(), far ? thin : mat, far === 2 ? 1500 : far ? 700 : [400, 300, 150][l], true, {
+          customDepthMaterial: plantDepth,
+          visible: false,
+          receiveShadow: true,
+          castShadow: l > 0 && far < 2,
+        });
       };
       // Up close, middle and far for each form in turn
       const lod = [];
       for (let v = 0; v < SHAPES; v++) lod.push(model(1, 0, v), model(0.3, 1, v), model(0.1, 2, v));
       // And last, the picture. Its size and texture come from takePictures.
-      const card = new THREE.InstancedMesh(new THREE.BufferGeometry(), cardMaterial(F, l), N);
-      card.setColorAt(0, col('#fff'));
-      card.count = 0;
-      card.visible = card.frustumCulled = false;
-      scene.add(card);
-      lod.push(card);
+      lod.push(crowd(scene, new THREE.BufferGeometry(), cardMaterial(F, l), N, true, { visible: false }));
       return { s, k, lod };
     });
   }
@@ -2045,19 +2036,7 @@ class Plants {
       K[o][j * 3 + 1] = b * (1 - sick * 0.22);
       K[o][j * 3 + 2] = b * (1 - w - sick * 0.5);
     }
-    lod.forEach((m, o) => {
-      m.count = n[o];
-      m.visible = n[o] > 0;
-      if (!n[o]) return;
-      for (const [b, w] of [
-        [m.instanceMatrix, 16],
-        [m.instanceColor, 3],
-      ]) {
-        b.clearUpdateRanges();
-        b.addUpdateRange(0, n[o] * w);
-        b.needsUpdate = true;
-      }
-    });
+    lod.forEach((m, o) => showCrowd(m, n[o]));
   }
   step(world, ground, eye, q, n = 2) {
     for (let i = 0; i < n; i++) {

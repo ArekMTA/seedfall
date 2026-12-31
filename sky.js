@@ -60,7 +60,7 @@ void main(){
      float bn=q.y*1.6+q.x*.25+nz(q*.12).r*.35;vec3 pc=mix(vec3(.93,.66,.52),vec3(.98,.86,.70),smoothstep(.2,.8,nz(vec2(.1,bn*.55)).r));pc=mix(pc,vec3(.75,.48,.50),smoothstep(.55,.7,nz(vec2(.6,bn*.9)).g)*.5);
      vec2 e=mat2(.94,.34,-.34,.94)*q;float rr=length(e*vec2(1.,4.6));float ring=smoothstep(1.32,1.36,rr)*smoothstep(2.35,2.25,rr)*(.45+.55*nz(vec2(rr*.35,.2)).g)*(1.-smoothstep(.02,.0,abs(rr-1.86))*.8);float front=step(0.,-e.y);
      float vis=mix(.52,.95,uNight)*smoothstep(.0,.14,up);vec3 hazeC=c;vec3 pl=hazeC*mix(.93,.5,uNight)+pc*lit*mix(.36,.75,uNight);c=mix(c,pl,disc*vis);
-     float rl=ring*(1.-disc*(1.-front))*vis;c+=vec3(1.,.86,.72)*rl*mix(.20,.38,uNight)*(1.-smoothstep(.9,1.,1.-abs(q.x-L.x*-1.2))*.0);}}
+     float rl=ring*(1.-disc*(1.-front))*vis;c+=vec3(1.,.86,.72)*rl*mix(.20,.38,uNight);}}
   // Small moon
   {float m=dot(d,uMoon);float md=smoothstep(.99965,.9997,m);c=mix(c,vec3(1.,.97,.9)*mix(.9,1.8,uNight),md*mix(.45,1.,uNight));c+=vec3(.5,.6,.9)*pow(max(m,0.),420.)*uNight*.35;}
   // Sun

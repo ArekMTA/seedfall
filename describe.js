@@ -172,8 +172,6 @@ const effects = (s) =>
     text: phrase(s.gives[e.id], e.words),
     level: Math.max(0, Math.min(1, s.gives[e.id] / e.max)),
   })).filter((e) => e.text);
-const costs = (s) => (s.gives.fix < 0 ? ['Uses up some nitrogen'] : []);
-const changes = (s) => [...effects(s).map((e) => e.text), ...costs(s)];
 
 /* What to say when a condition is wrong: [short want, what is wrong, how to fix it, effect that helps]. */
 const LACKS = {
@@ -327,7 +325,7 @@ const GATHER = {
   ],
   care: 'If you run out and none are grown enough to gather from, the ship slowly grows you a few more.',
 };
-if (typeof module !== 'undefined') module.exports = { spreading, suitedTo, changes, effects, checkup, waiting, EFFECTS };
+if (typeof module !== 'undefined') module.exports = { spreading, suitedTo, effects, checkup, waiting, EFFECTS };
 
 /* The terraforming tools, described the same way as seeds. */
 const TERRA = {

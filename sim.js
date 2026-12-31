@@ -40,11 +40,27 @@ const AROUND = [
   [-1, 1, 1.4],
   [-1, -1, 1.4],
 ];
-const smooth = (a, b, v) => {
-  v = v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a);
-  return v * v * (3 - 2 * v);
+// Runs f(tile, x, y) for every tile within r tiles of a point, and stops if f says true
+const nearby = (x, y, r, f) => {
+  const x0 = Math.max(0, Math.floor(x) - r),
+    x1 = Math.min(W - 1, Math.floor(x) + r),
+    y1 = Math.min(H - 1, Math.floor(y) + r);
+  for (let b = Math.max(0, Math.floor(y) - r); b <= y1; b++)
+    for (let a = x0; a <= x1; a++) if (f(b * W + a, a, b) === true) return;
 };
-const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
+// The average of a tile's four neighbours. Past the edge of the map, the tile counts for itself
+const beside = (v, i) => {
+  const x = i % W;
+  return (v[x ? i - 1 : i] + v[x < W - 1 ? i + 1 : i] + v[i >= W ? i - W : i] + v[i < N - W ? i + W : i]) / 4;
+};
+// What the wind brings to a tile (x > 0) from the column before it
+const upwind = (v, x, y) => {
+  const p = Math.max(0, y - SLOPE),
+    j = p | 0,
+    m = p - j,
+    a = j * W + x - 1;
+  return v[a] * (1 - m) + v[j + 1 < H ? a + W : a] * m;
+};
 
 // The soil triangle: the twelve standard names for a mix of clay, silt and sand, in %
 const texture = (clay, silt) => {
@@ -78,15 +94,6 @@ for (const s of SPECIES) {
   s.packedYoung = pack({ ...s.needs, ...(s.young || {}) });
 }
 
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 // Smooth value noise, 0..1
 function noiseField(rand, cell, octaves = 3) {
   const out = new Float32Array(N);
@@ -115,6 +122,30 @@ function noiseField(rand, cell, octaves = 3) {
   return out.map((v) => v / tot);
 }
 
+// Packing numbers into text for the save: one byte each, or two bytes in thousandths
+const bytes = (a) => {
+  let s = '';
+  for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192));
+  return btoa(s);
+};
+const pack = (a, by) => bytes(Uint8ClampedArray.from(a, (v) => v * by)); // rounds and clamps by itself
+const unpack = (s, to, by = 1) => {
+  const t = atob(s);
+  if (t.length !== N) throw Error('bad save');
+  for (let i = 0; i < N; i++) to[i] = t.charCodeAt(i) / by;
+};
+const pairs = (a) => bytes(new Uint8Array(Uint16Array.from(a, (v) => Math.round(v * 1000) + 32768).buffer));
+const unpair = (s) => {
+  const t = atob(s);
+  return Float32Array.from(
+    { length: t.length / 2 },
+    (_, i) => (t.charCodeAt(i * 2) + t.charCodeAt(i * 2 + 1) * 256 - 32768) / 1000,
+  );
+};
+// The fine cells of a tile
+const cells = (i) =>
+  Array.from({ length: FINE * FINE }, (_, k) => (((i / W) | 0) * FINE + ((k / FINE) | 0)) * FW + (i % W) * FINE + (k % FINE));
+
 class World {
   constructor(seed = (Math.random() * 1e9) | 0, flat = false) {
     this.seed = seed;
@@ -122,41 +153,56 @@ class World {
     this.rand = rng(seed);
     const r = this.rand;
     const f = () => new Float32Array(N);
+    // One number per tile for each of these
+    for (const k of [
+      ...['land', 'cliff', 'high', 'lofty', 'gravel'], // the lie of the land: see carve and shape
+      ...['temp', 'hum', 'wind', 'water', 'soil', 'nitro', 'shade', 'shadeShrub', 'shadeTree', 'brew'], // conditions
+      ...['rock', 'dead', 'grip', 'silt'], // rock in %, litter not yet rotted, how firmly the ground is held in %, and earth carried by water in metres
+      ...['wet', 'pool', 'fx', 'fy', 'seep'], // water: see below
+      ...['lee', 'walls'], // wind and shade caused by the lie of the land
+      ...['lichen', 'moss', 'vine'], // these come by themselves, 0..100. A vine under 40 is only moss getting older
+      ...['asleep', 'guard'], // years left for the seeds in the soil, and how far nearby plants hold back seedlings, 0..1
+      ...['_s', '_q', '_h', '_o', '_t', '_u'], // room to work in
+    ])
+      this[k] = f();
     // Fixed character of the land. Flat, but not uniform.
-    const g = noiseField(r, 26),
-      h = noiseField(r, 14),
-      v = noiseField(r, 20);
+    const [g, h, v] = [26, 14, 20].map((n) => noiseField(r, n));
     this.ground0 = g.map((a) => clamp((a - 0.48) * 4.2) * 100); // groundwater within root reach of the original surface, %
     this.hollow = h.map((a) => clamp((a - 0.5) * 3)); // shallow dips where runoff collects
     this.vary = v.map((a) => a - 0.5);
     // The landform: mesas, cliffs and the wash, in metres per fine cell. It never changes. `fine` and `elev` below are measured from it,
     // so digging, sand and floods work the same on a mesa top as on the flat. `bed` marks bare cliff, too steep to hold anything.
     this.base = new Float32Array(FN);
-    this.land = f();
     this.bed = new Uint8Array(FN);
-    this.cliff = f();
     this.terrain = flat ? null : new Terrain(seed);
-    this.high = f();
-    this.lofty = f();
-    this.gravel = f();
     if (!flat) this.carve();
     // Height of the ground in metres. elev0 is how you found it: gentle dips, never deeper than 30 cm.
     this.elev0 = this.hollow.map((a) => -a * 0.3);
     this.elev = this.elev0.slice();
     this.ground = this.ground0.slice();
-    // What the ground is made of. `soil` is organic matter in %, `stone` is how much of the rest is rock (0..1), and what remains is sand.
-    // `rock` is the same rock as a % of everything. `dead` is litter lying on top that has not rotted yet.
-    const st = noiseField(rng(seed ^ 0x51ed), 17);
+    // What the ground is made of. `soil` is organic matter in %, `stone` is how much of the rest is rock (0..1), and what remains is fine earth.
+    // Of that, `clay` and `silty` are % and sand is the rest, so every tile has a place on the soil triangle (see `texture`).
+    // The desert starts sandy, with a few old lakebeds: hard clay with few stones in it.
+    const st = noiseField(rng(seed ^ 0x51ed), 17),
+      fines = noiseField(rng(seed ^ 0x3c0a), 15),
+      lake = noiseField(rng(seed ^ 0x77e1), 13);
     this.stone0 = st.map((a, i) =>
       clamp((a - 0.5) * 2.1 + 0.34 + this.cliff[i] * 0.5 + clamp(this.land[i] / 12) * 0.2, 0.04, 0.92),
     );
+    this.clay = fines.map((v, i) => 2 + v * 11 + (flat ? 0 : smooth(0.7, 0.86, lake[i]) * 42 * (1 - this.cliff[i])));
+    this.silty = fines.map((v, i) => clamp(6 + (1 - v) * 14 + this.hollow[i] * 8 + smooth(0.6, 0.86, lake[i]) * 14, 0, 60));
+    if (!flat)
+      for (let i = 0; i < N; i++) {
+        this.clay[i] *= 1 - 0.75 * this.gravel[i];
+        this.silty[i] *= 1 - 0.75 * this.gravel[i];
+        this.stone0[i] *= 1 - 0.85 * smooth(0.64, 0.82, lake[i]) * (1 - this.cliff[i]);
+      }
+    this.clay0 = this.clay.slice();
     this.stone = this.stone0.slice();
-    this.rock = f();
-    this.dead = f();
-    // The ground in detail. `fine` is height per cell, `elev` the average of each tile; `loose` marks earth that has been moved, `cut` earth freshly exposed.
-    this.fine = new Float32Array(FN);
-    this.loose = new Float32Array(FN);
-    this.cut = new Float32Array(FN);
+    // The ground in detail. `fine` is height per cell, `elev` the average of each tile; `loose` marks earth that has been moved,
+    // `cut` earth freshly exposed and `tread` where you have walked
+    for (const k of ['fine', 'loose', 'cut']) this[k] = new Float32Array(FN);
+    this.tread = new Uint8Array(FN);
     this.active = new Uint8Array(N);
     this.slid = 0;
     this.touched = null;
@@ -165,70 +211,32 @@ class World {
     this.lay(this.elev0);
     this.average();
     this.elev0.set(this.elev);
-    this.pool = f(); // standing water on the surface
-    // Water in motion: what passes to the tile east and the tile south in one step. It has momentum, so floods travel and pools settle level.
-    this.fx = f();
-    this.fy = f();
-    this._o = f();
+    // Water. `wet` is what the ground holds now and `water` its running average; `pool` stands on top, and seeps sideways into the banks.
+    // `fx` and `fy` are what passes to the tile east and south in one step. It has momentum, so floods travel and pools settle level.
     this._list = new Uint16Array(N * 2);
-    // The fine earth: `clay` and `silty` are % of it, and sand is the rest, so every tile has a place on the soil triangle (see `texture`).
-    // The desert starts sandy, with a few old lakebeds of hard clay.
-    // Still water and rotting plants seal the ground, so an old pond drains far slower than a new one. Digging breaks the seal.
-    {
-      const a = noiseField(rng(seed ^ 0x3c0a), 15),
-        b = noiseField(rng(seed ^ 0x77e1), 13);
-      this.clay = a.map((v, i) => 2 + v * 11 + (flat ? 0 : smooth(0.7, 0.86, b[i]) * 42 * (1 - this.cliff[i])));
-      this.silty = a.map((v, i) => clamp(6 + (1 - v) * 14 + this.hollow[i] * 8 + smooth(0.6, 0.86, b[i]) * 14, 0, 60));
-      if (!flat) for (let i = 0; i < N; i++) for (const k of ['clay', 'silty']) this[k][i] *= 1 - 0.75 * this.gravel[i];
-      // A lakebed is fine mud with few stones in it
-      if (!flat)
-        for (let i = 0; i < N; i++) {
-          this.stone0[i] *= 1 - 0.85 * smooth(0.64, 0.82, b[i]) * (1 - this.cliff[i]);
-          this.stone[i] = this.stone0[i];
-        }
-      this.clay0 = this.clay.slice();
-    }
-    this.seep = f(); // damp that spreads sideways from open water into its banks, %
     this.table = 0; // how full the water table under the riverbed is, 0..1. Every shower tops it up.
     this.surge = 0; // the flood still coming down from the hills
     this.steady = 0; // weeks the river has run without a break
     this.river();
-    this.lee = f();
-    this.walls = f();
-    this._s = f();
-    this._q = f(); // wind and shade caused by the lie of the land
-    // Conditions
-    this.temp = f();
-    this.hum = f().fill(12);
-    this.wind = f();
-    this.water = f();
-    this.soil = f();
-    this.nitro = f();
-    this.shade = f();
-    this.wet = f(); // water right now; `water` is its running average
-    this.shadeShrub = f();
-    this.shadeTree = f();
-    this._t = f();
     // Plants, per place in the tile (see PLACES): species index + 1, size 0..1, health 0..1, age in weeks
     this.sp = PLACES.map(() => new Uint8Array(N));
+    for (const k of ['size', 'hp', 'age']) this[k] = PLACES.map(f);
+    this.ripe = PLACES.map(f); // seeds on the plant: 1 and over is ripe
+    this.vigour = PLACES.map(f); // how well each plant has done lately. Not saved: it starts again from the present
     // Where in its tile each plant stands, in 1/256 of a tile from the middle. Looks only: the climate works in whole tiles.
     this.sx = PLACES.map(() => new Int8Array(N));
     this.sy = PLACES.map(() => new Int8Array(N));
     this.dice = rng(seed ^ 0x2f6b);
-    this.size = PLACES.map(f);
-    this.hp = PLACES.map(f);
-    this.age = PLACES.map(f);
-    this.ripe = PLACES.map(f); // seeds on the plant: 1 and over is ripe
     // Seeds waiting in the soil, one kind per tile and layer: which (species + 1), and how much longer, in steps of 8 weeks
     this.dorm = [0, 1, 2].map(() => new Uint8Array(N));
     this.left = [0, 1, 2].map(() => new Uint8Array(N));
-    this.asleep = f(); // the same in years, for the map
-    this.guard = f(); // how far nearby plants hold back seedlings, 0..1
     this.seeds = SPECIES.map((s) => s.seed.start); // in your vault
-    this.aloft = []; // kinds and places of seeds that have just taken to the wind, for the picture
-    this.vigour = PLACES.map(f); // how well each plant has done lately. Not saved: it starts again from the present
+    this.aloft = []; // plants that have just let seeds go on the wind, for the picture: [place, tile]
+    this.sown = new Set(); // plants you put in yourself, by place * N + tile
+    this.lost = []; // plants that just came out of the ground with the earth
     for (let i = 0; i < N; i++) {
       this.temp[i] = 37.5 + this.vary[i] * 5;
+      this.hum[i] = 12;
       this.wind[i] = 8.2;
       this.wet[i] = this.water[i] = 7 + this.hollow[i] * 6 + this.ground[i] * 0.03;
       this.soil[i] = 2 + this.hollow[i] * 3;
@@ -244,39 +252,29 @@ class World {
     this.calm = mixed(CALM, this.fate()); // seconds until the next one
     this.births = this.deaths = 0; // plants, ever
     this.rained = this.showers = 0;
-    this.brew = f();
     this.guest = [W / 2, H / 2]; // where the player stands
     this.part = 0;
     this.goal = 0;
     this.best = {};
     this.storms = [];
     this.green = 0;
-    this.wall = new Uint8Array(N);
-    this._h = f(); // stone walls, and ground height including them
-    this.silt = f();
-    this.grip = f(); // earth carried by water, in metres; how firmly the ground is held, %
+    this.wall = new Uint8Array(N); // stone walls
     // Things buried in the ground, waiting for a spade: [fine cell, depth in metres, which kind, found]
-    {
-      const q = rng(seed ^ 0x3b1d);
-      this.buried = [];
-      for (let n = 0; n < 900 && this.buried.length < 84; n++) {
-        const c = (q() * FN) | 0,
-          i = this.tileOf(c);
-        if (this.bed[c] || this.cliff[i] > 0.3 || Math.hypot((i % W) - W / 2, ((i / W) | 0) - H / 2) < 4) continue;
-        this.buried.push([c, 0.22 + q() * q() * 1.5, this.buried.length % 12, 0]);
-      }
+    this.buried = [];
+    this.dug = [];
+    const q = rng(seed ^ 0x3b1d);
+    for (let n = 0; n < 900 && this.buried.length < 84; n++) {
+      const c = (q() * FN) | 0,
+        i = this.tileOf(c);
+      if (this.bed[c] || this.cliff[i] > 0.3 || Math.hypot((i % W) - W / 2, ((i / W) | 0) - H / 2) < 4) continue;
+      this.buried.push([c, 0.22 + q() * q() * 1.5, this.buried.length % 12, 0]);
     }
-    this.tread = new Uint8Array(FN);
-    this.lost = []; // where you have walked; plants that just came out of the ground
-    // Lichen and moss come by themselves once the air is humid enough, on ground, cliffs, boulders and trunks. Both 0..100.
-    this.lichen = f();
-    this.moss = f();
-    this.vine = f(); // on the tree in each tile. Up to 40 the moss is only getting older, above that vines are growing
     // Every seed is aboard, but each stays asleep until the planet has room for it
     this.awake = new Uint8Array(SPECIES.length);
     for (const s of STARTERS) this.awake[SPECIES.findIndex((p) => p.id === s)] = 1;
     this.woke = []; // seeds that have just woken, for the game to announce
     this.turn = 0;
+    this.felt = FKEYS.map((k) => this[k]); // what plants feel, in the order of FACTORS
     this.shape();
     this.lee0 = this.lee.slice();
     this.climate();
@@ -307,10 +305,7 @@ class World {
   creepers() {
     const { hum, shade, cliff } = this,
       go = (a, i, want, rate) => {
-        const x = i % W,
-          v = a[i],
-          near = ((x ? a[i - 1] : v) + (x < W - 1 ? a[i + 1] : v) + (i >= W ? a[i - W] : v) + (i < N - W ? a[i + W] : v)) / 400;
-        a[i] += (want - v) * (want > v ? rate * (0.3 + near) : 0.012);
+        a[i] += (want - a[i]) * (want > a[i] ? rate * (0.3 + beside(a, i) / 100) : 0.012);
       };
     for (let i = 0; i < N; i++) {
       const rough = clamp(cliff[i] * 4);
@@ -324,14 +319,11 @@ class World {
     const { vine, moss } = this,
       k = this.sp[2][i] - 1;
     if (k < 0 || SPECIES[k].id === 'fanpalm' || SPECIES[k].id === 'saguaro') return;
-    const high = SPECIES[k].tall * this.size[2][i];
+    const high = SPECIES[k].tall * this.size[2][i],
+      up = vine[i] > 40; // vines take a while to reach the crown, and wither slowly if the air dries out
     if (high < 4) return;
-    if (vine[i] > 40) {
-      // They need a while to reach the crown, and wither slowly if the air dries out
-      if (moss[i] > 30) vine[i] = Math.min(100, vine[i] + 0.4);
-      else vine[i] = Math.max(0, vine[i] - 0.4);
-    } else if (moss[i] < 45) vine[i] = Math.max(0, vine[i] - 0.4);
-    else if (vine[i] < 40) vine[i] = Math.min(40, vine[i] + 40 / (4 * YEAR));
+    if (up ? moss[i] <= 30 : moss[i] < 45) vine[i] = Math.max(0, vine[i] - 0.4);
+    else if (vine[i] !== 40) vine[i] = Math.min(up ? 100 : 40, vine[i] + (up ? 0.4 : 40 / (4 * YEAR)));
     else if (this.dice() < 0.007 * ((high - 3) / 18) ** 2) vine[i] = 41;
   }
   tileOf(c) {
@@ -396,26 +388,9 @@ class World {
   }
   // The value a given species experiences: roots reach groundwater, and shade counts only what is above it.
   value(f, i, s) {
-    switch (f) {
-      case 0:
-        return this.temp[i];
-      case 1:
-        return this.hum[i];
-      case 2:
-        return this.wind[i];
-      case 3:
-        return this.sip(i, s);
-      case 4:
-        return this.soil[i];
-      case 5:
-        return this.nitro[i];
-      case 7:
-        return this.rock[i];
-      case 8:
-        return this.clay[i];
-      default:
-        return s.layer === 0 ? this.shade[i] : s.layer === 1 ? this.shadeTree[i] : this.shadeNext(i);
-    }
+    if (f === WATER) return this.sip(i, s);
+    if (f !== SHADE) return this.felt[f][i];
+    return s.layer === 0 ? this.shade[i] : s.layer === 1 ? this.shadeTree[i] : this.shadeNext(i);
   }
   // Deep roots reach groundwater when the soil above is dry. They only ever quench a thirst: they never drown the plant.
   sip(i, s) {
@@ -486,9 +461,9 @@ class World {
       for (let n = 0; n < 3; n++) {
         const x = r() * W,
           y = r() * H;
-        for (let b = Math.max(0, (y - 4) | 0); b < Math.min(H, y + 4); b++)
-          for (let a = Math.max(0, (x - 4) | 0); a < Math.min(W, x + 4); a++)
-            this.nitro[b * W + a] = Math.min(100, this.nitro[b * W + a] + 7 * Math.max(0, 1 - Math.hypot(a - x, b - y) / 4));
+        nearby(x, y, 4, (i, a, b) => {
+          this.nitro[i] = Math.min(100, this.nitro[i] + 7 * Math.max(0, 1 - Math.hypot(a - x, b - y) / 4));
+        });
       }
     } else if (id === 'dust')
       // Fine dust settles wherever plants or walls slow the wind
@@ -669,9 +644,7 @@ class World {
       const deep = -elev[i] - 1;
       if (deep > 0 && this.ground0[i] > 35 && pool[i] < deep * DEEP * 0.4) pool[i] += this.ground0[i] * 0.03 * Math.min(1, deep);
       // Water spreads through the ground beside it, so banks stay damp
-      const x = i % W,
-        beside = (seep[x ? i - 1 : i] + seep[x < W - 1 ? i + 1 : i] + seep[i >= W ? i - W : i] + seep[i < N - W ? i + W : i]) / 4;
-      seep[i] += ((pool[i] > POOL ? 100 : beside * 0.94) - seep[i]) * 0.12;
+      seep[i] += ((pool[i] > POOL ? 100 : beside(seep, i) * 0.94) - seep[i]) * 0.12;
       // Ground wetter than it can hold drains to the depths, quickly through sand and slowly through clay. Beside water it stays damp.
       if (pool[i] <= POOL && wet[i] > FULL) wet[i] -= (wet[i] - FULL) * 0.11 * (1 - clay[i] * 0.007) * (1 - seep[i] * 0.006);
       if (pool[i] <= 0.01) {
@@ -722,22 +695,11 @@ class World {
           g = wall[i] ? 1 : clamp(1 - (1 - held) / ((1 - soil[i] * 0.004) * (1 - rock[i] * 0.006))),
           w = (lee[i] / lee0[i]) * (1 - _t[i] * 0.92),
           can = Q * clamp((w - 0.3) / 0.7, 0, 1.6);
-        let load = Q;
-        if (x) {
-          const p = Math.max(0, y - SLOPE),
-            j = p | 0,
-            m = p - j,
-            a = j * W + x - 1;
-          load = q[a] * (1 - m) + q[j + 1 < H ? a + W : a] * m;
-        }
-        if (cliff[i] > 0.4) {
-          q[i] = load;
+        let load = x ? upwind(q, x, y) : Q;
+        if (cliff[i] > 0.4 || wall[i]) {
+          q[i] = load * (cliff[i] > 0.4 ? 1 : 0.1); // a wall stops most of the sand
           continue;
         }
-        if (wall[i]) {
-          q[i] = load * 0.1;
-          continue;
-        } // a wall stops most of the sand
         load *= 1 - 0.3 * g;
         if (load > can) {
           const d = Math.min((load - can) * 0.3 * (1 - 0.9 * g), MAX_H - e[i]);
@@ -775,7 +737,7 @@ class World {
   mean(i) {
     let s = 0;
     const o = ((i / W) | 0) * FINE * FW + (i % W) * FINE;
-    for (let b = 0; b < FINE; b++) for (let a = 0; a < FINE; a++) s += this.fine[o + b * FW + a];
+    for (let k = 0; k < FINE * FINE; k++) s += this.fine[o + ((k / FINE) | 0) * FW + (k % FINE)];
     return s / (FINE * FINE);
   }
   average() {
@@ -793,15 +755,29 @@ class World {
     }
   }
   touch(x0, y0, x1, y1) {
-    const t = this.touched;
-    this.touched = t ? [Math.min(t[0], x0), Math.min(t[1], y0), Math.max(t[2], x1), Math.max(t[3], y1)] : [x0, y0, x1, y1];
+    const t = this.touched || [W, H, 0, 0];
+    this.touched = [
+      Math.max(0, Math.min(t[0], x0)),
+      Math.max(0, Math.min(t[1], y0)),
+      Math.min(W - 1, Math.max(t[2], x1)),
+      Math.min(H - 1, Math.max(t[3], y1)),
+    ];
   }
 
   /* Weathering, every few weeks. Wind and rain blur small bare features, moved earth packs down, and any bank that has become
      too steep for its new dampness is woken up so it can slide. */
   creep() {
     const { fine: F, loose, cut, grip, active, tread } = this,
-      d = (this._f ||= new Float32Array(FN));
+      d = (this._f ||= new Float32Array(FN)),
+      even = (c, o, k) => {
+        const s = F[c + o] - F[c],
+          m = s * 0.014 * k;
+        d[c] += m;
+        d[c + o] -= m;
+        most = Math.max(most, Math.abs(s));
+      },
+      fade = this.week % 12 === 1; // paths nobody walks are gone in about twenty years
+    let most = 0;
     d.fill(0);
     for (let ty = 0; ty < H; ty++)
       for (let tx = 0; tx < W; tx++) {
@@ -810,7 +786,7 @@ class World {
           kx = tx < W - 1 ? Math.min(k, 1 - grip[t + 1] / 100) : 0,
           ky = ty < H - 1 ? Math.min(k, 1 - grip[t + W] / 100) : 0;
         this.bank(t);
-        let most = 0;
+        most = 0;
         for (let b = 0; b < FINE; b++)
           for (let a = 0; a < FINE; a++) {
             const x = tx * FINE + a,
@@ -818,23 +794,9 @@ class World {
               c = y * FW + x;
             loose[c] *= 0.86;
             cut[c] *= 0.8;
-            if (tread[c] && this.week % 12 === 0) tread[c]--;
-            if (x < FW - 1) {
-              const s = F[c + 1] - F[c],
-                m = s * 0.014 * (a === FINE - 1 ? kx : k);
-              d[c] += m;
-              d[c + 1] -= m;
-              if (s > most) most = s;
-              else if (-s > most) most = -s;
-            }
-            if (y < FH - 1) {
-              const s = F[c + FW] - F[c],
-                m = s * 0.014 * (b === FINE - 1 ? ky : k);
-              d[c] += m;
-              d[c + FW] -= m;
-              if (s > most) most = s;
-              else if (-s > most) most = -s;
-            }
+            if (fade && tread[c]) tread[c] = Math.max(0, tread[c] - 3);
+            if (x < FW - 1) even(c, 1, a === FINE - 1 ? kx : k);
+            if (y < FH - 1) even(c, FW, b === FINE - 1 ? ky : k);
           }
         if (most > this._lim * CELL * 1.08) {
           active[t] = 3;
@@ -984,7 +946,7 @@ class World {
             this.blend(u, this.stone[t], this.soil[t], this.wet[t], dz, this.clay[t], this.silty[t]);
             this.bare(t, dz);
           }
-          this.touch(Math.max(0, tx - 1), Math.max(0, ty - 1), Math.min(W - 1, tx + 1), Math.min(H - 1, ty + 1));
+          this.touch(tx - 1, ty - 1, tx + 1, ty + 1);
         }
       }
       if (!busy) break;
@@ -1015,7 +977,7 @@ class World {
         }
       }
     const [x0, y0, x1, y1] = box.map((v) => (v / FINE) | 0);
-    this.touch(Math.max(0, x0 - 1), Math.max(0, y0 - 1), Math.min(W - 1, x1 + 1), Math.min(H - 1, y1 + 1));
+    this.touch(x0 - 1, y0 - 1, x1 + 1, y1 + 1);
     for (let v = Math.max(0, y0 - 1); v <= Math.min(H - 1, y1 + 1); v++)
       for (let u = Math.max(0, x0 - 1); u <= Math.min(W - 1, x1 + 1); u++) this.active[v * W + u] = 4;
     this.stale = true;
@@ -1106,8 +1068,8 @@ class World {
   }
   // Eases everything under the brush to one height: shaves the high parts into the hopper, fills the low parts from it
   level(x, y, r, to, rate) {
-    let v = 0;
-    let cut = 0;
+    let v = 0,
+      cut = 0;
     for (const up of [false, true])
       this.each(x, y, r, (c, t, k) => {
         const d = to - this.fine[c] - this.base[c];
@@ -1121,16 +1083,11 @@ class World {
   }
   // Which plants stand inside a circle: [layer, tile]
   within(x, y, r) {
-    const o = [],
-      R = Math.ceil(r) + 1,
-      X = x | 0,
-      Y = y | 0;
-    for (let b = Math.max(0, Y - R); b <= Math.min(H - 1, Y + R); b++)
-      for (let a = Math.max(0, X - R); a <= Math.min(W - 1, X + R); a++) {
-        const i = b * W + a;
-        for (let l = 0; l < PLACES.length; l++)
-          if (this.sp[l][i] && Math.hypot(this.px(l, i) - x, this.py(l, i) - y) < r) o.push([l, i]);
-      }
+    const o = [];
+    nearby(x, y, Math.ceil(r) + 1, (i) => {
+      for (let l = 0; l < PLACES.length; l++)
+        if (this.sp[l][i] && Math.hypot(this.px(l, i) - x, this.py(l, i) - y) < r) o.push([l, i]);
+    });
     return o;
   }
   // A spade takes up whatever is rooted there. Leaves, stem and root go into the hopper as organic matter, ready to feed other ground.
@@ -1138,7 +1095,7 @@ class World {
     for (const [l, i] of this.within(x, y, r)) {
       const k = this.sp[l][i] - 1,
         z = this.size[l][i],
-        v = [0.05, 0.14, 0.4][l] * (0.25 + z);
+        v = [0.05, 0.14, 0.4][PLACES[l]] * (0.25 + z);
       this.hopper.organic += v;
       this.hopper.water += v * 30;
       this.lost.push({ l, i, k, size: z, x: this.px(l, i), y: this.py(l, i), v });
@@ -1154,30 +1111,26 @@ class World {
         d = Math.hypot(((c % FW) + 0.5) / FINE - x, (((c / FW) | 0) + 0.5) / FINE - y);
       if (d < r + 0.2 && this.elev0[this.tileOf(c)] - this.fine[c] > b[1]) {
         b[3] = 1;
-        (this.dug ||= []).push(b);
+        this.dug.push(b);
       }
     }
   }
   /* The watering can. Water sinks into the ground, and what it can't hold stands on top. Thirsty plants pick up at once. */
   sprinkle(x, y, r, by) {
     let v = 0;
-    const R = Math.ceil(r);
-    for (let b = Math.max(0, (y | 0) - R); b <= Math.min(H - 1, (y | 0) + R); b++)
-      for (let a = Math.max(0, (x | 0) - R); a <= Math.min(W - 1, (x | 0) + R); a++) {
-        const i = b * W + a,
-          k = 1 - smooth(0.5, 1.05, Math.hypot(a + 0.5 - x, b + 0.5 - y) / (r + 0.5));
-        if (k <= 0 || this.wall[i]) continue;
-        const m = by * k;
-        v += m;
-        this.wet[i] += m;
-        if (this.wet[i] > 88) {
-          this.pool[i] += this.wet[i] - 88;
-          this.wet[i] = 88;
-        }
-        this.water[i] += Math.max(0, Math.min(m * 0.5, this.wet[i] - this.water[i]));
-        this.active[i] = Math.max(this.active[i], 2);
-        for (let l = 0; l < PLACES.length; l++) if (this.sp[l][i]) this.hp[l][i] = Math.min(1, this.hp[l][i] + m * 0.004);
+    nearby(x, y, Math.ceil(r), (i, a, b) => {
+      const m = by * (1 - smooth(0.5, 1.05, Math.hypot(a + 0.5 - x, b + 0.5 - y) / (r + 0.5)));
+      if (m <= 0 || this.wall[i]) return;
+      v += m;
+      this.wet[i] += m;
+      if (this.wet[i] > 88) {
+        this.pool[i] += this.wet[i] - 88;
+        this.wet[i] = 88;
       }
+      this.water[i] += Math.max(0, Math.min(m * 0.5, this.wet[i] - this.water[i]));
+      this.active[i] = Math.max(this.active[i], 2);
+      for (let l = 0; l < PLACES.length; l++) if (this.sp[l][i]) this.hp[l][i] = Math.min(1, this.hp[l][i] + m * 0.004);
+    });
     return v;
   }
   // Feet press a path into bare ground. Where you stop walking it slowly fades.
@@ -1192,11 +1145,10 @@ class World {
         }
   }
   reform() {
-    if (this.stale) {
-      this.shape();
-      this.light();
-      this.blow();
-    }
+    if (!this.stale) return;
+    this.shape();
+    this.light();
+    this.blow();
   }
 
   /* Stone walls. Solid, so they shelter the ground behind them like a ridge does, stop blown sand, and dam running water. */
@@ -1206,20 +1158,16 @@ class World {
       if (this.wall[i] === +up) continue;
       if (up) this.clear(i);
       this.wall[i] = +up;
+      this.stale = true;
       n++;
     }
-    if (n) {
-      this.shape();
-      this.light();
-      this.blow();
-    }
+    this.reform();
     return n;
   }
   // Everything that depends only on the shape of the land. Runs when it changes.
   shape() {
     this.stale = false;
-    const { elev: e, lee, walls, wall, land, high, lofty, _s: s, _h: h } = this,
-      u = (this._u ||= new Float32Array(N));
+    const { elev: e, lee, walls, wall, land, high, lofty, _s: s, _h: h, _u: u } = this;
     for (let i = 0; i < N; i++) {
       h[i] = e[i] + wall[i] * WALL_H;
       high[i] = e[i] + land[i];
@@ -1227,25 +1175,13 @@ class World {
     if (!this.flat)
       for (let x = 0; x < W; x++)
         for (let y = 0; y < H; y++) {
-          const i = y * W + x,
-            p = Math.max(0, y - SLOPE),
-            j = p | 0,
-            m = p - j,
-            a = j * W + x - 1;
-          u[i] = Math.max(land[i], x ? u[a] * (1 - m) + u[j + 1 < H ? a + W : a] * m - 0.5 : -9);
+          const i = y * W + x;
+          u[i] = Math.max(land[i], x ? upwind(u, x, y) - 0.5 : -9);
         } // a cliff shelters a long stretch of ground behind it
     for (let x = 0; x < W; x++)
       for (let y = 0; y < H; y++) {
         const i = y * W + x;
-        let up = h[i];
-        if (x) {
-          const p = Math.max(0, y - SLOPE),
-            j = p | 0,
-            m = p - j,
-            a = j * W + x - 1;
-          up = s[a] * (1 - m) + s[j + 1 < H ? a + W : a] * m - 0.16;
-        } // sheltered air behind high ground thins out downwind
-        s[i] = Math.max(h[i], up);
+        s[i] = x ? Math.max(h[i], upwind(s, x, y) - 0.16) : h[i]; // sheltered air behind high ground thins out downwind
         let sum = 0,
           n = 0,
           sky = 0;
@@ -1271,11 +1207,8 @@ class World {
         walls[i] = Math.min(0.4, (sky / 8) * 0.55);
         // Below the sheltered line the wind passes overhead; a crest squeezes it and speeds it up
         lee[i] = (1 - clamp((s[i] - e[i]) / 1.1) * 0.8) * (1 + clamp((e[i] - sum / n) * 0.28, 0, 0.35));
-        lofty[i] = 1;
-        if (!this.flat) {
-          lee[i] *= (1 - clamp((u[i] - land[i]) / 4.5) * 0.62) * (1 + clamp((land[i] - 3) / 14) * 0.22);
-          lofty[i] = 0.12;
-        }
+        lofty[i] = this.flat ? 1 : 0.12;
+        if (!this.flat) lee[i] *= (1 - clamp((u[i] - land[i]) / 4.5) * 0.62) * (1 + clamp((land[i] - 3) / 14) * 0.22);
         this.ground[i] = this.ground0[i] > 0 ? clamp(this.ground0[i] - (e[i] - this.elev0[i]) * 14, 0, 100) : 0;
       }
   }
@@ -1300,27 +1233,14 @@ class World {
       if (!sp[2][i]) continue;
       const s = SPECIES[sp[2][i] - 1],
         c = s.gives.shade * leaf(size[2][i]),
-        R = s.wide > 1 && size[2][i] > 0.4 ? 2 : 1, // a giant's crown
         x = i % W,
-        y = (i / W) | 0;
-      for (let b = -R; b <= R; b++)
-        for (let a = -R; a <= R; a++) {
-          const X1 = x + a,
-            Y1 = y + b;
-          if (X1 < 0 || Y1 < 0 || X1 >= W || Y1 >= H) continue;
-          shadeTree[Y1 * W + X1] *=
-            1 -
-            c *
-              (R > 1 && (a > 1 || a < -1 || b > 1 || b < -1)
-                ? 0.35
-                : R > 1 && (a || b)
-                  ? 0.7
-                  : a && b
-                    ? 0.4
-                    : a || b
-                      ? 0.62
-                      : 0.95);
-        }
+        y = (i / W) | 0,
+        giant = s.wide > 1 && size[2][i] > 0.4;
+      nearby(x, y, giant ? 2 : 1, (j, a, b) => {
+        const u = Math.abs(a - x),
+          v = Math.abs(b - y);
+        shadeTree[j] *= 1 - c * (giant ? [0.95, 0.7, 0.35][Math.max(u, v)] : [0.95, 0.62, 0.4][u + v]);
+      });
     }
     // Plants that keep the ground around them to themselves
     this.guard.fill(0);
@@ -1328,12 +1248,10 @@ class World {
       for (let i = 0; i < N; i++) {
         const g = sp[l][i] && SPECIES[sp[l][i] - 1].seed.guard;
         if (!g) continue;
-        const v = g[0] * leaf(size[l][i]),
-          x = i % W,
-          y = (i / W) | 0;
-        for (let b = Math.max(0, y - g[1]); b <= Math.min(H - 1, y + g[1]); b++)
-          for (let a = Math.max(0, x - g[1]); a <= Math.min(W - 1, x + g[1]); a++)
-            if (v > this.guard[b * W + a]) this.guard[b * W + a] = v;
+        const v = g[0] * leaf(size[l][i]);
+        nearby(i % W, i / W, g[1], (j) => {
+          if (v > this.guard[j]) this.guard[j] = v;
+        });
       }
     for (let i = 0; i < N; i++) {
       shade[i] = (1 - shadeTree[i] * (1 - shadeShrub[i])) * 100;
@@ -1350,14 +1268,7 @@ class World {
     for (let x = 0; x < W; x++)
       for (let y = 0; y < H; y++) {
         const i = y * W + x;
-        let up = 0;
-        if (x) {
-          const p = Math.max(0, y - SLOPE),
-            j = p | 0,
-            m = p - j,
-            q = i - y * W + j * W - 1;
-          up = _t[q] * (1 - m) + _t[j + 1 < H ? q + W : q] * m;
-        }
+        let up = x ? upwind(_t, x, y) : 0;
         // Shelter also leaks sideways, so a single bush casts a short wake and a long hedge a deep one
         const a = x ? _t[i - 1 - (y ? W : 0)] : 0,
           b = x ? _t[i - 1 + (y < H - 1 ? W : 0)] : 0;
@@ -1463,8 +1374,7 @@ class World {
     for (const a of [soil, nitro, wet])
       for (let i = W; i < N - W; i++) {
         const x = i % W;
-        if (x === 0 || x === W - 1) continue;
-        a[i] += ((a[i - 1] + a[i + 1] + a[i - W] + a[i + W]) / 4 - a[i]) * 0.02;
+        if (x && x < W - 1) a[i] += (beside(a, i) - a[i]) * 0.02;
       }
   }
 
@@ -1541,7 +1451,7 @@ class World {
     const { way, n, far } = SPECIES[k].seed,
       r = this.rand;
     if (way === 'creep') return;
-    if (way === 'wind' && this.aloft.length < 200) this.aloft.push(k, i);
+    if (way === 'wind' && this.aloft.length < 200) this.aloft.push([l, i]);
     // Pods and dates fall near the river and wash up along it
     const bed =
       way === 'water' && this.course.length
@@ -1634,17 +1544,13 @@ class World {
       y = (i / W) | 0,
       h = SPECIES[sp[i] - 1].tall * size[i];
     let sun = 1;
-    for (let b = Math.max(0, y - 2); b <= Math.min(H - 1, y + 2); b++)
-      for (let a = Math.max(0, x - 2); a <= Math.min(W - 1, x + 2); a++) {
-        const j = b * W + a;
-        if (!sp[j] || j === i) continue;
-        const o = SPECIES[sp[j] - 1],
-          t = o.tall * size[j];
-        if (t <= h) continue;
-        const d = Math.max(Math.abs(a - x), Math.abs(b - y));
-        if (d > o.wide) continue;
-        sun *= 1 - o.gives.shade * leaf(size[j]) * CROWN[o.wide][d] * smooth(0, 0.5, (t - h) / t);
-      }
+    nearby(x, y, 2, (j, a, b) => {
+      if (!sp[j] || j === i) return;
+      const o = SPECIES[sp[j] - 1],
+        t = o.tall * size[j],
+        d = Math.max(Math.abs(a - x), Math.abs(b - y));
+      if (t > h && d <= o.wide) sun *= 1 - o.gives.shade * leaf(size[j]) * CROWN[o.wide][d] * smooth(0, 0.5, (t - h) / t);
+    });
     return SPECIES[sp[i] - 1].wide > 1 ? Math.sqrt(sun) : sun; // young giants make do with less, and push through in the end
   }
   // For the label on a plant: how far along it is, and what holds it back
@@ -1674,6 +1580,7 @@ class World {
   }
   kill(l, i) {
     this.deaths += this.sp[l][i] > 0;
+    this.sown.delete(l * N + i);
     if (l === 2) this.vine[i] = 0;
     this.sp[l][i] = 0;
     this.size[l][i] = this.hp[l][i] = this.age[l][i] = this.ripe[l][i] = 0;
@@ -1704,6 +1611,7 @@ class World {
     this.put = l;
     if (l === 2) this.vine[i] = 0;
     this.deaths += this.sp[l][i] > 0; // crowded out
+    this.sown.delete(l * N + i);
     this.births++;
     this.sp[l][i] = k + 1;
     this.size[l][i] = 0.05;
@@ -1720,7 +1628,10 @@ class World {
     if (this.waits(k, i)) {
       if (!this.bury(k, i)) return false;
       this.put = -1; // in the soil, not standing
-    } else this.place(k, i, x, y);
+    } else {
+      this.place(k, i, x, y);
+      this.sown.add(this.put * N + i);
+    }
     this.seeds[k]--;
     return true;
   }
@@ -1743,25 +1654,19 @@ class World {
       y0 = (i / W) | 0,
       d = this.dice;
     let best = -1,
-      X = 0,
-      Y = 0;
+      X,
+      Y;
     for (let n = 0; n < 5; n++) {
       const x = x0 + 0.02 + d() * 0.96,
         y = y0 + 0.02 + d() * 0.96;
       let m = 1.3 + d() * 0.3;
-      for (let b = Math.max(0, y0 - 1); b <= Math.min(H - 1, y0 + 1); b++)
-        for (let a = Math.max(0, x0 - 1); a <= Math.min(W - 1, x0 + 1); a++) {
-          const j = b * W + a;
-          if (this.wall[j]) m = Math.min(m, Math.hypot(a + 0.5 - x, b + 0.5 - y) - 0.2);
-          for (let o = 0; o < PLACES.length; o++)
-            if (PLACES[o] === PLACES[l] && (o === UNDER) === (l === UNDER) && (j !== i || o !== l) && this.sp[o][j])
-              m = Math.min(m, Math.hypot(this.px(o, j) - x, this.py(o, j) - y));
-        }
-      if (m > best) {
-        best = m;
-        X = x;
-        Y = y;
-      }
+      nearby(x0, y0, 1, (j, a, b) => {
+        if (this.wall[j]) m = Math.min(m, Math.hypot(a + 0.5 - x, b + 0.5 - y) - 0.2);
+        for (let o = 0; o < PLACES.length; o++)
+          if (PLACES[o] === PLACES[l] && (o === UNDER) === (l === UNDER) && (j !== i || o !== l) && this.sp[o][j])
+            m = Math.min(m, Math.hypot(this.px(o, j) - x, this.py(o, j) - y));
+      });
+      if (m > best) [best, X, Y] = [m, x, y];
     }
     this.stand(l, i, X, Y);
   }
@@ -1770,8 +1675,8 @@ class World {
     let any = false;
     for (let l = 0; l < PLACES.length; l++)
       if (this.sp[l][i] && (only < 0 || l === only)) {
-        if (this.age[l][i] < 8)
-          this.seeds[this.sp[l][i] - 1]++; // just sown: take the seed back
+        if (this.age[l][i] < 8 && this.sown.has(l * N + i))
+          this.seeds[this.sp[l][i] - 1]++; // you have only just sown it: take the seed back
         else this.shed(l, i);
         this.kill(l, i);
         any = true;
@@ -1784,7 +1689,7 @@ class World {
       cloud: 0,
       rained: 0,
       cover: [0, 0, 0, 0],
-      grown: {},
+      grown: Object.fromEntries(SPECIES.map((p) => [p.id, 0])),
       trees: 0,
       calm: 0,
       rich: 0,
@@ -1796,43 +1701,34 @@ class World {
       river: 0,
       steady: 0,
     };
-    for (const p of SPECIES) s.grown[p.id] = 0;
-    if (!this.open) {
-      this.open = 0;
-      this.rough = 0;
-      for (let i = 0; i < N; i++) {
-        this.open += this.cliff[i] <= 0.5;
-        this.rough += this.cliff[i] > 0.3;
-      }
-    }
-    if (!this.rough) s.walls = 1; // old flat planets have no cliffs to green
-    const N1 = this.open; // cliffs don't count
+    // Cliffs don't count as land, but they can go green
+    const N1 = (this.open ||= this.cliff.reduce((n, c) => n + (c <= 0.5), 0)),
+      rough = (this.rough ??= this.cliff.reduce((n, c) => n + (c > 0.3), 0));
+    if (!rough) s.walls = 1; // old flat planets have none
     for (let i = 0; i < N; i++) {
-      let any = 0;
       const seen = [0, 0, 0, 0];
       const damp = (this.hum[i] - 12) / (RAIN.hum - 12),
         cool = (38 - this.temp[i]) / (38 - RAIN.temp);
       this.brew[i] = clamp(Math.min(damp, cool)) * 100;
-      if (this.cliff[i] > 0.3 && this.moss[i] > 35) s.walls += 1 / this.rough;
+      if (this.cliff[i] > 0.3 && this.moss[i] > 35) s.walls += 1 / rough;
       if (this.cliff[i] > 0.5) continue;
       if (damp >= 1 && cool >= 1) s.cloud += 100 / N1;
       for (let l = 0; l < PLACES.length; l++) {
         const k = this.sp[l][i];
         if (!k || this.size[l][i] < 0.3) continue;
         const p = SPECIES[k - 1];
-        any = 1;
         seen[p.stage] = 1;
         s.grown[p.id]++;
         if (l === 2) s.trees++;
       }
       for (let t = 0; t < 4; t++) s.cover[t] += seen[t] / N1;
       if (this.elev[i] - this.elev0[i] < -0.7 && this.water[i] > 18) s.catch++;
-      s.any += any / N1;
+      s.any += Math.max(...seen) / N1;
       if (this.wind[i] < 5.5 && (8.2 + this.vary[i] * 1.6) * this.lee0[i] >= 5.5) s.calm += 1 / N1; // only shelter you made, not what the cliffs gave you
       if (this.soil[i] > 14) s.rich += 1 / N1;
       if (this.hum[i] > 25) s.humid += 1 / N1;
     }
-    for (const k in s.grown) if (s.grown[k]) s.kinds++;
+    s.kinds = Object.values(s.grown).filter(Boolean).length;
     for (let i = 0; i < N; i++) this.asleep[i] = Math.max(this.left[0][i], this.left[1][i], this.left[2][i]) / 6;
     // The river: how much of its bed is under water, and for how long that has lasted
     if (this.course.length) for (const i of this.course) s.river += (this.pool[i] > POOL) / this.course.length;
@@ -1854,7 +1750,7 @@ class World {
     return [this.best[g.id], g.test(this.stats)[1]];
   }
 
-  // Saving: one byte per value keeps a whole world around 170 KB
+  // What is saved, one byte for each value, and by how much it is multiplied to make good use of the byte
   static F = [
     ['temp', 4],
     ['hum', 2],
@@ -1873,40 +1769,16 @@ class World {
     ['vine', 2.5],
   ];
   save() {
-    const b = (a) => {
-      let s = '';
-      for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192));
-      return btoa(s);
-    };
-    const q = (a, m) => {
-      const o = new Uint8ClampedArray(a.length); // rounds and clamps by itself
-      for (let i = 0; i < a.length; i++) o[i] = a[i] * m;
-      return b(o);
-    };
     this.sync();
-    const two = (a) => {
-      const o = new Uint8Array(a.length * 2);
-      for (let i = 0; i < a.length; i++) {
-        const n = Math.round(a[i] * 1000) + 32768;
-        o[i * 2] = n & 255;
-        o[i * 2 + 1] = n >> 8;
-      }
-      return b(o);
-    };
     // Height is stored per tile, plus the detail of tiles that have any (tile number, then its 16 cells, in millimetres)
     const full = this.fine,
-      base = (this.fine = new Float32Array(FN));
+      base = (this.fine = new Float32Array(FN)),
+      detail = [];
     this.lay(this.elev);
     this.fine = full;
-    const det = [];
     for (let i = 0; i < N; i++) {
-      const o = ((i / W) | 0) * FINE * FW + (i % W) * FINE,
-        cell = (k) => o + (k >> 2) * FW + (k & 3);
-      let big = 0;
-      for (let k = 0; k < 16; k++) big = Math.max(big, Math.abs(full[cell(k)] - base[cell(k)]));
-      if (big <= 0.006) continue;
-      det.push(i / 1000 - 32);
-      for (let k = 0; k < 16; k++) det.push(full[cell(k)] - base[cell(k)]);
+      const d = cells(i).map((c) => full[c] - base[c]);
+      if (d.some((v) => Math.abs(v) > 0.006)) detail.push(i / 1000 - 32, ...d);
     }
     const paths = [];
     for (let c = 0; c < FN && paths.length < 6000; c++) if (this.tread[c] > 24) paths.push(c * 16 + (this.tread[c] >> 4));
@@ -1915,13 +1787,13 @@ class World {
       t: this.flat ? 0 : 1,
       u: this.buried.map((b) => b[3]).join(''),
       k: paths,
-      s: PLACES.map((_, l) => [this.sx[l], this.sy[l]].map((a) => b(new Uint8Array(a.buffer)))),
-      b: b(this.wall),
-      e: two(this.elev),
-      d: two(Float64Array.from(det)),
+      s: PLACES.map((_, l) => [this.sx[l], this.sy[l]].map((a) => bytes(new Uint8Array(a.buffer)))),
+      b: bytes(this.wall),
+      e: pairs(this.elev),
+      d: pairs(detail),
       h: this.hopper,
-      w: q(this.pool, 1), // for older versions of the game, which hold no more than 255
-      wd: two(this.pool.map((v) => v / 100)),
+      w: pack(this.pool, 1), // for older versions of the game, which hold no more than 255
+      wd: pairs(this.pool.map((v) => v / 100)),
       seed: this.seed,
       week: this.week,
       goal: GOALS[this.goal]?.id ?? 'done',
@@ -1934,36 +1806,30 @@ class World {
       bl: [this.births, this.deaths],
       wx: [this.spell, Math.round(this.calm), this.lastSpell, 1], // the 1: calm is in seconds
       sd: this.seeds,
-      rp: this.ripe.map((a) => q(a, 180)),
-      dm: [0, 1, 2].map((l) => [b(this.dorm[l]), b(this.left[l])]),
-      f: World.F.map(([k, m]) => q(this[k], m)),
-      p: PLACES.map((_, l) => [b(this.sp[l]), q(this.size[l], 255), q(this.hp[l], 255), q(this.age[l], 1 / 32)]),
+      rp: this.ripe.map((a) => pack(a, 180)),
+      dm: [0, 1, 2].map((l) => [bytes(this.dorm[l]), bytes(this.left[l])]),
+      f: World.F.map(([k, m]) => pack(this[k], m)),
+      p: PLACES.map((_, l) => [bytes(this.sp[l]), pack(this.size[l], 255), pack(this.hp[l], 255), pack(this.age[l], 1 / 32)]),
     };
   }
   static load(d) {
     if (!d || !(d.v >= 1 && d.v <= 4)) return null;
-    const w = new World(d.seed, !d.t),
-      u = (s, a, m) => {
-        const t = atob(s);
-        if (t.length !== N) throw Error('bad save');
-        for (let i = 0; i < N; i++) a[i] = t.charCodeAt(i) / m;
-      };
-    World.F.forEach(([k, m], n) => {
-      if (d.f[n]) u(d.f[n], w[k], m);
-    });
+    const w = new World(d.seed, !d.t);
+    World.F.forEach(([k, m], n) => d.f[n] && unpack(d.f[n], w[k], m));
     for (let i = 0; i < N; i++) w.rock[i] = w.stone[i] * (100 - w.soil[i]);
     if (d.u)
       [...d.u].forEach((v, n) => {
         if (w.buried[n]) w.buried[n][3] = +v;
       });
     if (d.k) for (const v of d.k) w.tread[v >> 4] = (v & 15) * 16 + 8;
-    const names = (d.n || OLD_KINDS).map((id) => kindOf(id) + 1);
+    const names = (d.n || OLD_KINDS).map((id) => kindOf(id) + 1),
+      rename = (a) => a.forEach((k, i) => k && (a[i] = names[k - 1]));
     d.p.forEach((p, l) => {
-      u(p[0], w.sp[l], 1);
-      for (let i = 0; i < N; i++) if (w.sp[l][i]) w.sp[l][i] = names[w.sp[l][i] - 1];
-      u(p[1], w.size[l], 255);
-      u(p[2], w.hp[l], 255);
-      u(p[3], w.age[l], 1 / 32);
+      unpack(p[0], w.sp[l]);
+      rename(w.sp[l]);
+      unpack(p[1], w.size[l], 255);
+      unpack(p[2], w.hp[l], 255);
+      unpack(p[3], w.age[l], 1 / 32);
     });
     Object.assign(w, { week: d.week, green: d.green, records: Records.load(d.rec, names) });
     [w.births, w.deaths] = d.bl || [0, 0];
@@ -1972,49 +1838,44 @@ class World {
     w.fate = rng(d.seed + d.week * 3 + 1);
     if (d.sd) {
       d.sd.forEach((n, j) => (w.seeds[names[j] - 1] = n));
-      d.rp.forEach((a, l) => u(a, w.ripe[l], 180));
+      d.rp.forEach((a, l) => unpack(a, w.ripe[l], 180));
       d.dm.forEach(([a, c], l) => {
-        u(a, w.dorm[l], 1);
-        u(c, w.left[l], 1);
-        for (let i = 0; i < N; i++) if (w.dorm[l][i]) w.dorm[l][i] = names[w.dorm[l][i] - 1];
+        unpack(a, w.dorm[l]);
+        unpack(c, w.left[l]);
+        rename(w.dorm[l]);
       });
     } else
       w.ripe.forEach((a, l) => a.forEach((v, i) => w.sp[l][i] && w.mature(l, i) && (a[i] = ((i * 7919 + l * 331) % 120) / 100))); // older planets: seeds at every stage
     w.rand = rng(d.seed + d.week);
-    const two = (s) => {
-      const t = atob(s),
-        o = new Float32Array(t.length / 2);
-      for (let i = 0; i < o.length; i++) o[i] = (t.charCodeAt(i * 2) + t.charCodeAt(i * 2 + 1) * 256 - 32768) / 1000;
-      return o;
-    };
     if (d.v >= 3) {
-      w.elev.set(two(d.e));
+      // Digging up crust used to spoil the hopper, and whatever was poured from it: such ground goes back to how it was
+      const born = w.fine.slice(),
+        spoilt = (v) => v < -8;
+      unpair(d.e).forEach((v, i) => spoilt(v) || (w.elev[i] = v));
       w.fine.fill(0);
       w.lay(w.elev);
-      u(d.w, w.pool, 1);
-      Object.assign(w.hopper, d.h);
-      const t = two(d.d);
-      for (let p = 0; p + 16 < t.length; p += 17) {
-        const i = Math.round((t[p] + 32) * 1000),
-          o = ((i / W) | 0) * FINE * FW + (i % W) * FINE;
-        for (let k = 0; k < 16; k++) w.fine[o + (k >> 2) * FW + (k & 3)] += t[p + 1 + k];
-      }
+      unpack(d.w, w.pool);
+      for (const k in w.hopper) w.hopper[k] = d.h[k] || 0;
+      const t = unpair(d.d);
+      for (let p = 0; p + 16 < t.length; p += 17)
+        cells(Math.round((t[p] + 32) * 1000)).forEach((c, k) => (w.fine[c] += t[p + 1 + k]));
+      born.forEach((v, c) => spoilt(w.fine[c]) && (w.fine[c] = v));
       w.average();
     } else if (d.v === 2) {
-      u(d.e, w.elev, 42);
+      unpack(d.e, w.elev, 42);
       for (let i = 0; i < N; i++) w.elev[i] -= MAX_H;
       w.fine.fill(0);
       w.lay(w.elev);
       w.average();
-      u(d.w, w.pool, 1);
+      unpack(d.w, w.pool);
     }
-    if (d.wd) w.pool.set(two(d.wd).map((v) => v * 100));
-    if (d.b) u(d.b, w.wall, 1);
+    if (d.wd) w.pool.set(unpair(d.wd).map((v) => Math.max(0, v * 100)));
+    if (d.b) unpack(d.b, w.wall);
     // Planets saved before plants had their own places: everyone shuffles into one
     if (d.s)
       d.s.forEach((a, l) => {
-        u(a[0], w.sx[l], 1);
-        u(a[1], w.sy[l], 1);
+        unpack(a[0], w.sx[l]);
+        unpack(a[1], w.sy[l]);
       });
     else for (let l = 0; l < PLACES.length; l++) for (let i = 0; i < N; i++) if (w.sp[l][i]) w.nestle(l, i);
     // Planets from before crust had a place of its own: it moves under whatever comes next

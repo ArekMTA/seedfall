@@ -4,8 +4,13 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - Picture: `core.js`, `sky.js`, `post.js`, `flora.js`, `land.js`, `home.js`, `life.js`. Sound: `audio.js`. Screens and controls: `main.js`, `style.css`.
 - Pace: `TICKS` (weeks per second) and `DAYLEN` (seconds per day) in `config.js`. Detail levels: `QUALITY` in `config.js`.
 
+## Shared helpers, so the same thing isn't written twice
+- `terrain.js`: `clamp`, `smooth`, `rng`. `sim.js`: `nearby(x, y, r, f)` visits the tiles around a point and stops when `f` returns true; `beside` averages the four neighbours.
+- `core.js`: `crowd` makes many copies of one shape, `showCrowd` sends the ones in use to the graphics card.
+- `main.js`: `every(job, ms)` is true when a slow job is due, `once(id, ...text)` shows a message the first time only, `present` puts a loaded planet on the screen, `replant` draws the plants again.
+- Lists with one entry per layer (0 to 2) are read with `PLACES[l]`, never with the place `l` (0 to 5). Mixing them up once put invalid numbers in the hopper. `World.load` mends planets saved with that damage.
 
-## Terrain, soil and visitors pass
+## Terrain, soil and visitors
 - `terrain.js`: the landform (mesas, cliffs, wash, spires) as one formula, inside the plot and beyond. `World.base` holds it per fine cell; `fine`/`elev` are measured from it. `new World(seed, true)` is flat. Saves without `t` load flat, as they were.
 - Digging lifts plants inside the ring into the hopper as organic matter (`World.lift`). `sprinkle` waters, `walkOn` wears paths, `buried`/`unearth` are the finds.
 - `finds.js`: the buried finds.

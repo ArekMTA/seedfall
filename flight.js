@@ -123,15 +123,20 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
     this.leaving = true;
     this.t = 0;
   }
+  // The ship and the sun come back from space to their places on the planet
+  bringHome() {
+    const { home, out, sky } = this;
+    out.add(home);
+    out.parent.add(sky.sun, sky.sun.target);
+    home.rotation.set(0, 0, 0);
+    home.position.set(0, 0, 0);
+    home.place();
+  }
   // Back to an ordinary planet, camp and all. Also how it is skipped.
   end() {
     if (!this.on) return;
     const { home } = this;
-    this.out.add(home);
-    this.out.parent.add(this.sky.sun, this.sky.sun.target);
-    home.rotation.set(0, 0, 0);
-    home.position.set(0, 0, 0);
-    home.place();
+    this.bringHome();
     home.camp.visible = home.flag.visible = true;
     home.camp.scale.setScalar(1);
     this.flame.visible = false;
@@ -202,11 +207,7 @@ float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)
     // Into the air
     this.stage = 'down';
     this.t = 0;
-    this.out.add(home);
-    this.out.parent.add(this.sky.sun, this.sky.sun.target);
-    home.rotation.set(0, 0, 0);
-    home.position.set(0, 0, 0);
-    home.place();
+    this.bringHome();
     this.floor = home.position.y;
   }
   // One frame of the landing, in the real world. True when it is over.

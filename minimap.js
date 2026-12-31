@@ -1,4 +1,14 @@
 /* The round map: the land around you, painted from what it is, turning as you turn. */
+const SAND = [226, 168, 120],
+  STONE = [246, 228, 204],
+  POND = [70, 150, 165],
+  // What lies on the sand: rock, soil, low plants, trees. Each covers the last
+  LIE = [
+    [164, 122, 104],
+    [104, 78, 54],
+    [128, 150, 72],
+    [58, 104, 58],
+  ];
 class MiniMap {
   constructor(canvas) {
     this.out = canvas.getContext('2d');
@@ -9,43 +19,22 @@ class MiniMap {
   paint(world, ground, layer) {
     const d = this.image.data,
       land = layer === 'land';
+    const deep = new Float32Array(LIE.length); // how thickly each layer lies on a tile
     for (let i = 0; i < N; i++) {
-      const o = i * 4;
+      const o = i * 4,
+        wall = world.wall[i],
+        slope = clamp((world.high[i] - world.high[i > W ? i - W - 1 : i]) * 0.3, -0.4, 0.3);
+      deep[0] = world.rock[i] / 100;
+      deep[1] = clamp(world.soil[i] / 40);
+      deep[2] = (ground.cov[o] / 255) * 0.9;
+      deep[3] = world.sp[2][i] ? world.size[2][i] : 0;
+      for (let n = 0; n < 3; n++) {
+        let c = SAND[n];
+        for (let j = 0; j < deep.length; j++) c = mix(c, LIE[j][n], deep[j]);
+        c *= 1 + slope;
+        d[o + n] = wall ? STONE[n] : !land ? ground.pixels[o + n] : world.pool[i] > 7 ? mix(c, POND[n], 0.85) : c;
+      }
       d[o + 3] = 255;
-      if (world.wall[i]) {
-        d[o] = 246;
-        d[o + 1] = 228;
-        d[o + 2] = 204;
-        continue;
-      }
-      if (!land) {
-        d[o] = ground.pixels[o];
-        d[o + 1] = ground.pixels[o + 1];
-        d[o + 2] = ground.pixels[o + 2];
-        continue;
-      }
-      const g = ground.cov[o] / 255,
-        r = world.rock[i] / 100,
-        s = clamp(world.soil[i] / 40),
-        tr = world.sp[2][i] ? world.size[2][i] : 0,
-        sl = clamp((world.high[i] - world.high[i > W ? i - W - 1 : i]) * 0.3, -0.4, 0.3),
-        p = world.pool[i] > 7 ? 0.85 : 0;
-      let a = mix(226, 164, r),
-        b = mix(168, 122, r),
-        c = mix(120, 104, r);
-      a = mix(a, 104, s);
-      b = mix(b, 78, s);
-      c = mix(c, 54, s);
-      a = mix(a, 128, g * 0.9);
-      b = mix(b, 150, g * 0.9);
-      c = mix(c, 72, g * 0.9);
-      a = mix(a, 58, tr);
-      b = mix(b, 104, tr);
-      c = mix(c, 58, tr);
-      const k = 1 + sl;
-      d[o] = mix(a * k, 70, p);
-      d[o + 1] = mix(b * k, 150, p);
-      d[o + 2] = mix(c * k, 165, p);
     }
     this.small.putImageData(this.image, 0, 0);
   }

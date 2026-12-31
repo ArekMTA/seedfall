@@ -7,18 +7,12 @@ const Graphs = (() => {
     SURFACE = '#0c1f22',
     NS = 'http://www.w3.org/2000/svg';
   const svg = (tag, at, to, text) => {
-      const e = document.createElementNS(NS, tag);
-      for (const k in at) e.setAttribute(k, at[k]);
-      if (text !== undefined) e.textContent = text;
-      to?.append(e);
-      return e;
-    },
-    el = (tag, cls, text) => {
-      const e = document.createElement(tag);
-      if (cls) e.className = cls;
-      if (text !== undefined) e.textContent = text;
-      return e;
-    };
+    const e = document.createElementNS(NS, tag);
+    for (const k in at) e.setAttribute(k, at[k]);
+    if (text !== undefined) e.textContent = text;
+    to?.append(e);
+    return e;
+  };
   const plain = (v) =>
       v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 100 || Number.isInteger(v) ? Math.round(v).toLocaleString('en') : v.toFixed(1),
     weight = (v) => (v >= 1000 ? plain(+(v / 1000).toPrecision(3)) + ' t' : plain(v < 100 ? +v.toFixed(1) : v) + ' kg');

@@ -514,6 +514,27 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     assert(p.hopper.organic > o + 0.4);
     assert.equal(p.lost.length, 1);
     assert(p.sp[UNDER][i + 3] > 0, 'plants outside the ring stay');
+    // Every place a plant can stand in gives clean earth, and a planet spoilt by an older version is put right
+    PLACES.forEach((l, q) => ((p.sp[q][i + 3] = SPECIES.findIndex((s) => s.layer === l) + 1), (p.size[q][i + 3] = 0.5)));
+    p.dig(63.5, 20.5, 0.6, 0.02);
+    assert(PLACES.every((_, q) => !p.sp[q][i + 3]) && Object.values(p.hopper).every(Number.isFinite), 'a clean hopper');
+    p.sync();
+    const bad = World.load(JSON.parse(JSON.stringify(p.save()))),
+      was = bad.elev[i + 9];
+    bad.elev[i + 9] = bad.fine[(20 * FW + 69) * FINE] = bad.hopper.organic = NaN;
+    const mended = World.load(JSON.parse(JSON.stringify(bad.save())));
+    assert(Math.min(...mended.fine) > -3 && Math.abs(mended.elev[i + 9] - was) < 0.3 && Number.isFinite(mended.load));
+    // Seeds come back only for what you have just sown yourself
+    p.plant(0, i + 6);
+    p.place(0, i + 8);
+    const had = p.seeds[0];
+    p.clear(i + 6);
+    p.clear(i + 8);
+    assert.equal(p.seeds[0], had + 1);
+    // Paths fade once nobody walks them
+    p.tread.fill(9);
+    for (let n = 0; n < 40; n++) p.tick();
+    assert.equal(Math.max(...p.tread), 0);
     const b = p.buried[0],
       bx = ((b[0] % FW) + 0.5) / FINE,
       by = (((b[0] / FW) | 0) + 0.5) / FINE;
@@ -563,11 +584,11 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     assert.equal(p.wall[line[5]], 0);
   }
   if (seed === 1) {
-    const { checkup, changes, suitedTo } = require('./describe.js');
+    const { checkup, suitedTo } = require('./describe.js');
     const p = new World(1);
     SPECIES.forEach((s, k) => {
       const c = checkup(p, k, 3000);
-      assert(!/undefined|NaN/.test(changes(s) + suitedTo(s) + c.word + c.missing.map((m) => m.want + m.wrong + m.fix)), s.id);
+      assert(!/undefined|NaN/.test(suitedTo(s) + c.word + c.missing.map((m) => m.want + m.wrong + m.fix)), s.id);
       assert.equal(
         c.q <= 0.3,
         c.missing.some((m) => m.state === 'bad'),

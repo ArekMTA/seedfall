@@ -270,14 +270,7 @@ class Creepers {
       const model = (q, mat, n) => {
         const g = new PlantGeo(rng(k * 31 + 7), q);
         s.make(g);
-        const m = new THREE.InstancedMesh(g.done(), mat, n);
-        m.setColorAt(0, col('#fff'));
-        m.frustumCulled = false;
-        m.receiveShadow = true;
-        m.count = 0;
-        m.visible = false;
-        scene.add(m);
-        return m;
+        return crowd(scene, g.done(), mat, n, true, { receiveShadow: true, visible: false });
       };
       return { ...s, lod: [model(1, near, 500), model(0.3, far, Creepers.MAX)] };
     });
@@ -579,16 +572,7 @@ class Creepers {
     }
     for (const K of this.kinds)
       for (const m of K.lod) {
-        m.visible = m.count > 0;
-        if (!m.count) continue;
-        for (const [b, w] of [
-          [m.instanceMatrix, 16],
-          [m.instanceColor, 3],
-        ]) {
-          b.clearUpdateRanges();
-          b.addUpdateRange(0, m.count * w);
-          b.needsUpdate = true;
-        }
+        showCrowd(m);
       }
   }
 }

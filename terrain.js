@@ -1,15 +1,33 @@
+/* The maths everything shares, then the lie of the land. */
+const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
+// Eases from 0 at a to 1 at b. a may be the larger, to ease the other way
+const smooth = (a, b, v) => {
+  v = clamp((v - a) / (b - a));
+  return v * v * (3 - 2 * v);
+};
+// Numbers from 0 to 1 that look random but always come in the same order for one seed
+const rng = (seed) => {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
 /* The lie of the land before you touch it: open flats around the lander, mesas that step up in cliffs, a dry wash that has cut
    its way through them, and lone spires. One formula covers the plot and the country beyond, so there is no seam. Metres. */
+// Where each step of a mesa begins, and how tall it is
+const STEPS = [
+  [0.17, 4.6],
+  [0.3, 5.4],
+  [0.44, 8],
+];
 class Terrain {
   constructor(seed) {
-    let a = (seed ^ 0x7a31) >>> 0;
-    const r = () => {
-      a = (a + 0x6d2b79f5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-    const p = Array.from({ length: 256 }, (_, i) => i);
+    const r = rng(seed ^ 0x7a31),
+      p = Array.from({ length: 256 }, (_, i) => i);
     for (let i = 255; i > 0; i--) {
       const j = (r() * (i + 1)) | 0;
       [p[i], p[j]] = [p[j], p[i]];
@@ -67,15 +85,15 @@ class Terrain {
   bed(x, z) {
     const w = 5.6 + this.n(x * 0.03, 11.3) * 4,
       k = Math.abs(z - this.wash(x)) + this.n(x * 0.16, z * 0.16) * 1.9 + this.n(x * 0.55, z * 0.55) * 0.5;
-    return 1 - smoothT(w * 0.55, w + 1.4, k);
+    return 1 - smooth(w * 0.55, w + 1.4, k);
   }
   h(x, z) {
     const n = (a, b) => this.n(a, b),
       d = Math.hypot(x, z);
     if (d < 9) return 0;
-    const open = smoothT(9, 34, d),
+    const open = smooth(9, 34, d),
       out = Math.max(Math.abs(x) - 96, Math.abs(z) - 64, 0),
-      wide = smoothT(0, 130, out);
+      wide = smooth(0, 130, out);
     // Edges wander at every scale, which gives cliffs their buttresses and alcoves
     const w1 = n(x * 0.031 + 5, z * 0.031),
       w2 = n(x * 0.031, z * 0.031 + 9),
@@ -86,18 +104,18 @@ class Terrain {
     const m =
       n(X * 0.0145 + 2, Z * 0.0145) * 1.05 +
       n(X * 0.034, Z * 0.034 + 4) * 0.34 +
-      smoothT(30, 62, d) * 0.1 +
+      smooth(30, 62, d) * 0.1 +
       wide * 0.05 -
-      (1 - smoothT(22, 52, d)) * 0.9;
+      (1 - smooth(22, 52, d)) * 0.9;
     // Most edges are sheer; here and there one has worn down into a slope you can walk up
-    const soft = smoothT(0.02, 0.26, n(x * 0.024 + 40, z * 0.024)),
+    const soft = smooth(0.02, 0.26, n(x * 0.024 + 40, z * 0.024)),
       w = 0.016 + soft * 0.24,
       tall = 1 + wide * 1.7;
     let face = 0;
     for (const [t, s] of STEPS) {
       const s1 = s * tall,
-        e = smoothT(t, t + w, m);
-      h += s1 * (0.8 * e + 0.2 * smoothT(t - 0.085, t + 0.01, m));
+        e = smooth(t, t + w, m);
+      h += s1 * (0.8 * e + 0.2 * smooth(t - 0.085, t + 0.01, m));
       face += e * (1 - e) * 4;
     }
     // Harder beds stand out as ledges
@@ -105,14 +123,14 @@ class Terrain {
       const g = 1.55 + n(x * 0.02, 5.5) * 0.7,
         q = (h + n(x * 0.06, z * 0.06) * 1.6) / g,
         u = q - Math.floor(q);
-      h += (smoothT(0.38, 0.92, u) - u) * g * 0.95 * Math.min(1, face * 1.6) * (1 - soft);
+      h += (smooth(0.38, 0.92, u) - u) * g * 0.95 * Math.min(1, face * 1.6) * (1 - soft);
     }
     if (m > 0.2) h += n(x * 0.09, z * 0.09) * 0.8;
     for (const s of this.spires) {
       const q = Math.hypot(x - s.x, z - s.z);
       if (q > s.r * 2.6) continue;
       const e = q / s.r + n(x * 0.5 + s.s, z * 0.5) * 0.42,
-        top = s.h * (1 - smoothT(0.62, 1, e)) * (0.86 + 0.14 * smoothT(0.75, 0.2, e)) + s.h * 0.13 * (1 - smoothT(0.9, 2.3, e));
+        top = s.h * (1 - smooth(0.62, 1, e)) * (0.86 + 0.14 * smooth(0.75, 0.2, e)) + s.h * 0.13 * (1 - smooth(0.9, 2.3, e));
       h += top;
     }
     // Low dunes out in the open country, long on the windward side
@@ -120,21 +138,11 @@ class Terrain {
       const u = x * 0.021 + Math.sin(z * 0.017) * 1.5,
         q = u - Math.floor(u),
         dune = q < 0.68 ? q / 0.68 : (1 - q) / 0.32;
-      h += dune * dune * (3 - 2 * dune) * 4.2 * smoothT(4, 95, out) * (1 - smoothT(0.02, 0.2, m));
+      h += dune * dune * (3 - 2 * dune) * 4.2 * smooth(4, 95, out) * (1 - smooth(0.02, 0.2, m));
     }
     const b = this.bed(x, z);
     if (b > 0) h += (-2.1 + n(x * 0.05, z * 0.05) * 0.9 + n(x * 0.2, z * 0.2) * 0.25 - h) * b;
     return h;
   }
 }
-const STEPS = [
-    [0.17, 4.6],
-    [0.3, 5.4],
-    [0.44, 8],
-  ],
-  smoothT = (a, b, v) => {
-    v = (v <= a && a < b) || (v >= a && a > b) ? 0 : (v - a) / (b - a);
-    v = v > 1 ? 1 : v;
-    return v * v * (3 - 2 * v);
-  };
-if (typeof module !== 'undefined') module.exports = { Terrain };
+if (typeof module !== 'undefined') module.exports = { Terrain, rng, clamp, smooth };

@@ -32,26 +32,23 @@ class Post {
       { a: t(), z: t(), sun: px(), on: { value: 0 } },
     );
     this.last = m(
-      `uniform sampler2D a,b,r,z;uniform float t,blurK,night,fade,desat;uniform vec2 px;
+      `uniform sampler2D a,b,r;uniform float t,blurK,night;uniform vec2 px;
       vec3 film(vec3 x){x*=.66;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
       void main(){vec3 c=clamp(texture2D(a,v).rgb,0.,60.);
         if(blurK>.01){vec2 q=px*blurK;vec3 s=c;for(int i=0;i<14;i++){float f=float(i)+.5,g=f*2.399;s+=texture2D(a,v+vec2(cos(g),sin(g))*sqrt(f/14.)*q*9.).rgb;}c=mix(c,s/15.,min(1.,blurK));}
         c+=texture2D(b,v).rgb*.20+texture2D(r,v).rgb*.13;
         c*=mix(1.02,1.3,night);c=film(c);
-        float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.2-desat);
+        float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.2);
         c+=vec3(.020,.006,.028)*(1.-smoothstep(0.,.4,l));c*=mix(vec3(.97,.985,1.03),vec3(1.025,1.,.955),smoothstep(.12,.8,l));
-        vec2 e=v-.5;c*=1.-dot(e,e)*.42;c=pow(max(c,0.),vec3(1./2.2));c+=(fract(sin(dot(v*t+v,vec2(12.98,78.23)))*43758.5)-.5)*.011;gl_FragColor=vec4(c*fade,1.);}`,
+        vec2 e=v-.5;c*=1.-dot(e,e)*.42;c=pow(max(c,0.),vec3(1./2.2));c+=(fract(sin(dot(v*t+v,vec2(12.98,78.23)))*43758.5)-.5)*.011;gl_FragColor=vec4(c,1.);}`,
       {
         a: t(),
         b: t(),
         r: t(),
-        z: t(),
         px: px(),
         t: { value: 1 },
         blurK: { value: 0 },
         night: U.uNight,
-        fade: { value: 1 },
-        desat: { value: 0 },
       },
     );
     this.black = dataTex(new Uint8Array([0, 0, 0, 255]), 1, 1);

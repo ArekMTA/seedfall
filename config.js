@@ -7,6 +7,13 @@ const NAMES = ['Winter', 'Spring', 'Summer', 'Autumn'],
   NEAR = 13, // up to here ripe seeds show through leaves, in metres. Farther ones can be hidden by what stands in front
   EYE = 1.64,
   DAYLEN = 720; // a day lasts twelve minutes
+// An element with a class, holding some text or other elements
+const el = (tag, cls = '', ...kids) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  e.append(...kids);
+  return e;
+};
 const I = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 const TOOLS = [
   ['plant', 'Plant', ''],
@@ -36,6 +43,9 @@ const ACTS = [
   ['about', 'About', 'E'],
   ['rest', 'Rest', 'C'],
 ];
+const SCREENS = { KeyQ: 'vault', Tab: 'vault', KeyM: 'map', KeyJ: 'notes', KeyN: 'graphs' }; // these keys open and close them
+// Every other key that does one thing
+const KEYS = { KeyR: 'size', KeyF: 'scan', KeyE: 'about', KeyC: 'rest', KeyG: 'same', KeyX: 'swap', Escape: 'menu' };
 const SPEEDS = [
   [0, 'Pause time', '<path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/>'],
   [1, 'Normal speed', '<path d="M8 5l11 7-11 7z"/>'],
@@ -75,7 +85,7 @@ const QUALITY = {
     samples: 4,
     shadow: 2048,
     reach: 34,
-    moss: 100, // metres at which cliff plants are still drawn
+    moss: 100,
     grass: 10500,
     greach: 32,
     near: [9, 13, 17],
@@ -92,7 +102,7 @@ const QUALITY = {
     samples: 4,
     shadow: 2048,
     reach: 44,
-    moss: 140, // metres at which cliff plants are still drawn
+    moss: 140,
     grass: 19500,
     greach: 44,
     near: [15, 21, 27],
@@ -105,6 +115,22 @@ const QUALITY = {
     motes: 420,
   },
 };
+// The map shows the whole planet from far above
+const FROM_ABOVE = { near: [0, 0, 0], mid: [0, 0, 40], far: [999, 999, 999] };
+// How a goal is put once you have met it
+const DONE = {
+  Bring: 'brought',
+  Establish: 'established',
+  Grow: 'grew',
+  Hold: 'held',
+  Keep: 'kept',
+  Let: 'let',
+  Make: 'made',
+  Raise: 'raised',
+  Shelter: 'sheltered',
+  Turn: 'turned',
+};
+const LANDING = { x: 5.5, z: 14, y: 0, vy: 0, gx: 0, gz: 0, yaw: 0.34, pitch: -0.06 }; // where you stand when you arrive
 // Sowing. GAP: metres each kind of plant likes between itself and the next: ground cover, shrubs, trees. SPAN: radius of each brush size.
 const GAP = [1.5, 2.3, 4.6],
   SPAN = [0, 4.9];
