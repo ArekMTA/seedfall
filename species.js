@@ -602,6 +602,17 @@ const FACTORS = [
     low: 'drains freely',
     high: 'heavy, holds water',
   },
+  {
+    id: 'flood',
+    name: 'Standing water',
+    unit: ' cm',
+    min: 0,
+    max: 120,
+    ramp: ['#f3dfb4', '#9fcfc0', '#4fa3b5', '#23658f', '#12284f'],
+    low: 'dry land',
+    high: 'over your head',
+    about: 'how deep it usually stands, so a passing puddle hardly counts',
+  },
 ];
 /* The ground as a whole, mixed into one colour: rock, fine earth, organic matter. */
 const MIX = {

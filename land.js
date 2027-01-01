@@ -274,7 +274,7 @@ if(ice>0.){vec4 f1=nz(q*.07+.5),f2=nz(q*.6);float dust=smoothstep(.50,.62,f1.r*.
  iceC=mix(mix(vec3(.10,.24,.30),vec3(.26,.42,.47),f2.r*.5+f1.g*.5)*lit,sk,fr*.8);iceC=mix(iceC,vec3(.66,.76,.82)*lit,min(1.,ck)*.5);iceC=mix(iceC,SNOW*lit,clamp(dust,0.,1.)*.9);iceC+=uSunCol*sh2*pow(max(dot(R,uSunDir),0.),60.)*.25*(1.-dust);col=mix(col,iceC,ice);}
 float shore=smoothstep(.10,.0,dep+(b.r-.5)*.08);col=mix(col,(uSunCol*.3+uSkyCol*.8)*.9,shore*.38*smoothstep(.35,.6,c2.g)*(1.-ice));
 float foam=smoothstep(.56,.74,cur.b*.6+c2.r*.4)*smoothstep(.22,.8,sp)*(1.-.6*d);col=mix(col,(uSunCol*.34*sh2+uSkyCol*.85)*.95,foam*.5);
-gl_FragColor=vec4(air(col,vW),clamp(smoothstep(-.01,.05,dep)*mix(.62,.94,max(d,st.b*.7))+fr*.4+foam*.2+ice*.4,0.,1.));return;`,
+gl_FragColor=vec4(air(col,vW),clamp(smoothstep(-.01,.05,dep)*mix(.62,.94,max(d,st.b*.7))+fr*.4+foam*.2+ice*.4,0.,1.)*${outer ? '1.' : '(1.-.85*uScan*uFlat)'});return;`, // on a scanned map it must not hide the colours
       });
     this.waterMat = material(false);
     this.water = new THREE.Mesh(grid(W, H), this.waterMat);

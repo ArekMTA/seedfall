@@ -327,7 +327,7 @@
         `<h4>What it does for the land</h4><div class="gives">${effects(s)
           .map((e) => `<span>${e.name}</span><div><i style="width:${Math.max(6, e.level * 100)}%"></i></div>`)
           .join('')}</div>${s.gives.fix < 0 ? '<p class="fine">Uses up some nitrogen</p>' : ''}` +
-        `<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p>`,
+        `<h4>Where it likes to grow</h4><p>${suitedTo(s)}</p><p>${wading(s)}</p>`,
       more = (html) => `<details><summary>More about this plant</summary>${html}</details>`;
     // Where else its minerals are found
     const also = (s) => {
@@ -554,6 +554,8 @@
       // How a plant is getting on with its seeds and its food, and what it lacks if it can't set seed
       const progress = (k, l, j, g) => {
         const f = EATEN[k] && FOODS[foodOf(SPECIES[k])[0]].name;
+        const left = world.drowns(l, j);
+        if (left >= 0) chips.push(left ? ['poor', `Roots under water. Drowns in about ${lasting(left)}`] : ['bad', 'Drowning']);
         if (!world.mature(l, j)) chips.push(['', g.word], g.held ? ['poor', g.held] : ['', 'Too small for seeds']);
         if (f && g.bears & 2) chips.push(['ok', `${f}, ready`]);
         else if (f && world.mature(l, j)) chips.push(['', `${f} in about ${lasting(g.food)}`]);
@@ -603,7 +605,7 @@
             ? `${S.name}: sleeps until ${fatal > 1 ? `${fatal} things are` : 'one thing is'} fixed`
             : `${S.name}: ${fatal ? `${fatal} ${fatal > 1 ? 'things' : 'thing'} to fix here` : word.toLowerCase()}`;
           if (size && world.seeds[seed] <= aim.spots.length) chips.push(['poor', `Your last ${world.seeds[seed]} seeds`]);
-          if (S.needs.water?.[3] <= 100 && world.course.includes(i) && world.pool[i] < POOL)
+          if (!S.wade.deep && world.course.includes(i) && world.pool[i] < POOL)
             chips.push(['poor', 'The river will drown it here']);
           if (world.hush(seed, i) > 0.3) chips.push(['poor', 'Slowed by the plants around it']);
           short(seed);
@@ -734,9 +736,7 @@
       $('#seed').innerHTML =
         top +
         `<p class="note">${s.note}</p>${gives?.length ? `<p class="verdict ok">Gives ${listed(gives.map((w) => FOODS[w.k].name.toLowerCase()))} for the dish you pinned</p>` : ''}${best}` +
-        (world.seeds[seed]
-          ? ''
-          : `<p class="verdict poor">None left</p><p>A grown plant sets seed once it lacks nothing.${setting(seed) ? '' : ' As none are doing that yet, the ship is slowly raising a few for you.'}</p>`) +
+        (world.seeds[seed] ? '' : `<p class="verdict poor">None left</p><p>A grown plant sets seed once it lacks nothing.</p>`) +
         `<p class="verdict ${c.state}">${world.wall[i] ? 'A wall stands here' : world.waits(seed, i) ? 'Would wait in the soil here' : c.word}</p>` +
         lackList(c.missing.slice(0, 2), advice) +
         more(

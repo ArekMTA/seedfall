@@ -18,7 +18,8 @@ const W = 96,
   N = W * H;
 const FKEYS = FACTORS.map((f) => f.id); // order used by packed needs
 const SHADE = FKEYS.indexOf('shade'),
-  WATER = FKEYS.indexOf('water');
+  WATER = FKEYS.indexOf('water'),
+  FLOOD = FKEYS.indexOf('flood');
 const WAIT = 8 / ONE_DAY; // days in one count of a sleeping seed's patience
 const mixed = ([a, b], t) => a + (b - a) * t;
 const LOAM_CLAY = 20,
@@ -57,6 +58,7 @@ const WALL_H = 1.6; // height of a stone wall in metres
 // Water. DEEP units on a tile stand one metre deep.
 const DEEP = 200,
   STEPS_W = 14, // steps the water takes each week
+  CM = 100 / DEEP,
   POOL = 7, // from here on a tile counts as under water
   WEIR = -1.7, // how high the river stands where it leaves the map, in metres. The plain around it is at 0.
   FULL = 46, // how much water, in %, soil can hold against its own weight. The rest drains away below
@@ -138,6 +140,8 @@ const EACH = {};
 for (const g of ['shade', 'block', 'litter', 'fix', 'sweat', 'hold', 'bind', 'loosen', 'crack', 'warm'])
   EACH[g] = Float64Array.from(SPECIES, (s) => s.gives[g] || 0);
 for (const p of ['layer', 'roots', 'grow', 'life', 'tall', 'wide']) EACH[p] = Float64Array.from(SPECIES, (s) => s[p] || 0);
+EACH.wades = Float64Array.from(SPECIES, (s) => s.needs.flood[2]); // cm of standing water it can live in
+EACH.lasts = Float64Array.from(SPECIES, (s) => s.wade.hold); // steps it lasts in deeper water
 // Which kinds give food
 const EATEN = SPECIES.map((s) => !!foodOf(s));
 EACH.every = Float64Array.from(SPECIES, (s) => s.seed.every);
@@ -226,6 +230,8 @@ class World {
       ...['mulch'], // how much of the ground lies under it, 0..1
       ...['rock', 'dead', 'grip', 'silt'], // rock in %, litter not yet rotted, how firmly the ground is held in %, and earth carried by water in metres
       ...['wet', 'pool', 'fx', 'fy', 'seep'], // water: see below
+      ...['brim'], // the height of the water on a tile, or reaching into its low side from the next one. -99 for none
+      ...['flood'], // how deep water usually stands here, in cm. It rises over days, so puddles hardly show
       ...['lee', 'walls'], // wind and shade caused by the lie of the land
       ...['snow', 'sunny', 'tarn'], // snow in %, how much the ground faces the sun (-1..1), and how deep the lake should be
       ...['lichen', 'moss', 'vine'], // these come by themselves, 0..100. A vine under 40 is only moss getting older
@@ -233,6 +239,7 @@ class World {
       ...['_s', '_q', '_h', '_o', '_t', '_u'], // room to work in
     ])
       this[k] = f();
+    this.brim.fill(-99);
     // Fixed character of the land. Flat, but not uniform.
     const [g, h, v] = [26, 14, 20].map((n) => noiseField(r, n));
     this.ground0 = g.map((a) => clamp((a - 0.48) * 4.2) * 100); // groundwater within root reach of the original surface, %
@@ -293,6 +300,7 @@ class World {
     for (const k of ['size', 'hp', 'age']) this[k] = PLACES.map(f);
     this.ripe = PLACES.map(f); // food on the plant: 1 and over is ready
     this.set = PLACES.map(f); // seeds on the plant, the same
+    this.soak = PLACES.map(f); // how long its roots have been under water, 1 being as long as it can stand
     this.vigour = PLACES.map(f); // how well each plant has done lately. Not saved: it starts again from the present
     // Where in its tile each plant stands, in 1/256 of a tile from the middle. Looks only: the climate works in whole tiles.
     this.sx = PLACES.map(() => new Int8Array(N));
@@ -408,7 +416,10 @@ class World {
       if (!t || cliff[i] > 0.3) continue;
       const x = ((i % W) + 0.5) * 2 - W,
         z = (((i / W) | 0) + 0.5) * 2 - H;
-      if (land[i] < t.tarn.level - 0.03 && t.shore(x, z) < 1.5) this.pool[i] = this.tarn[i] = (t.tarn.level - land[i]) * DEEP;
+      if (land[i] < t.tarn.level - 0.03 && t.shore(x, z) < 1.5) {
+        this.pool[i] = this.tarn[i] = (t.tarn.level - land[i]) * DEEP;
+        this.flood[i] = this.pool[i] * CM;
+      }
       // Near the water the ground is never far from wet
       this.ground0[i] = Math.max(this.ground0[i], 85 * (1 - smooth(1, 1.8, t.shore(x, z))));
     }
@@ -553,6 +564,37 @@ class World {
     }
     return best < 0 ? 0 : best;
   }
+  brims() {
+    const { pool, land, elev, brim } = this;
+    for (let i = 0; i < N; i++) {
+      const g = land[i] + elev[i];
+      brim[i] = -99;
+      if (pool[i] > POOL) brim[i] = g + pool[i] / DEEP;
+      else
+        for (let d = 0; d < 4; d++) {
+          const j = d === 0 ? i - 1 : d === 1 ? i + 1 : d === 2 ? i - W : i + W;
+          if (!(pool[j] > POOL) || (d < 2 && ((i / W) | 0) !== ((j / W) | 0))) continue;
+          const s = land[j] + elev[j] + pool[j] / DEEP;
+          if (s < g + 0.06 && s > brim[i]) brim[i] = s; // higher than that, it would have run in
+        }
+    }
+  }
+  // How deep the foot of a plant stands in water, in cm
+  depth(l, i) {
+    const c = Math.min(FH - 1, (this.py(l, i) * FINE) | 0) * FW + Math.min(FW - 1, (this.px(l, i) * FINE) | 0);
+    return (this.brim[i] - this.base[c] - this.fine[c]) * 100;
+  }
+  // How fast a plant in water this deep runs out of air: twice as fast once it is right under
+  gasp(k, l, i, cm) {
+    return cm > EACH.tall[k] * this.size[l][i] * 100 ? 2 : 1;
+  }
+  // Steps until a plant drowns if the water stays as it is, 0 if it is drowning, and -1 if it is in no danger
+  drowns(l, i) {
+    const k = this.sp[l][i] - 1;
+    if (this.brim[i] < -98) return -1;
+    const cm = this.depth(l, i);
+    return cm > EACH.wades[k] ? Math.max(0, ((1 - this.soak[l][i]) * EACH.lasts[k]) / this.gasp(k, l, i, cm)) : -1;
+  }
   // How many conditions would kill a seed on this tile: what you would have to fix first. this.limit becomes the last of them
   lacks(k, i) {
     const list = YOUNG[k];
@@ -580,8 +622,10 @@ class World {
         let o = kinds.get(k);
         if (!o) kinds.set(k, (o = { k, all: 0, at: [], why: {} }));
         o.all++;
-        if (this.hp[l][i] > 0.9 || this.fit(k, i, false) + HARDY >= 0.3) continue;
+        const under = this.soak[l][i] > 0.5;
+        if (!under && (this.hp[l][i] > 0.9 || this.fit(k, i, false) + HARDY >= 0.3)) continue;
         o.at.push([l, i]);
+        if (under) this.limit = FLOOD;
         const r = SPECIES[k].needs[FKEYS[this.limit]],
           why = this.limit * 2 + (this.value(this.limit, i, k) < r[1]);
         o.why[why] = (o.why[why] || 0) + 1;
@@ -985,6 +1029,11 @@ class World {
         clay[i] += more;
         if (soil[i] < 10) soil[i] += 0.03;
       }
+    }
+    this.brims();
+    for (let i = 0; i < N; i++) {
+      const d = pool[i] * CM - this.flood[i];
+      if (d) this.flood[i] += d * (d > 0 ? 0.04 : 0.15);
     }
   }
 
@@ -1818,14 +1867,15 @@ class World {
   }
   // A week for the plants in these places of every tile
   growIn(places) {
-    const r = this.rand,
+    const { rand: r, brim } = this,
       warm = 1 + this.season * 0.15;
     for (const l of places) {
       const sp = this.sp[l],
         size = this.size[l],
         hp = this.hp[l],
         age = this.age[l],
-        vigour = this.vigour[l];
+        vigour = this.vigour[l],
+        soak = this.soak[l];
       for (let i = 0; i < N; i++) {
         if (!sp[i]) continue;
         const k = sp[i] - 1,
@@ -1849,7 +1899,14 @@ class World {
               (1 - (size[i] / cap) ** 2 + 0.02) *
               (young ? 1 - 0.6 * this.hush(k, i) : 1),
           );
-        hp[i] = Math.min(1, hp[i] + (q - 0.3) * (q < 0.3 ? (young ? 0.14 : [0.14, 0.08, 0.04][PLACES[l]]) : 0.05));
+        // Time spent in water deeper than it can take, as a share of what it can stand. On dry ground it recovers three times as fast.
+        const held = soak[i] >= 1,
+          cm = brim[i] > -98 ? this.depth(l, i) : 0;
+        if (cm > EACH.wades[k]) soak[i] = Math.min(1.2, soak[i] + this.gasp(k, l, i, cm) / EACH.lasts[k]);
+        else if (soak[i]) soak[i] = Math.max(0, soak[i] - 3 / EACH.lasts[k]);
+        if (held)
+          hp[i] -= 0.02; // drowned: it withers within days
+        else hp[i] = Math.min(1, hp[i] + (q - 0.3) * (q < 0.3 ? (young ? 0.14 : [0.14, 0.08, 0.04][PLACES[l]]) : 0.05));
         if (age[i] > EACH.life[k] * (0.8 + ((i * 7919) % 100) / 250)) {
           // old age: its seeds are already in the soil, or maybe it leaves a seedling in place
           this.shed(l, i);
@@ -2207,7 +2264,7 @@ class World {
     if (this.sown.delete(l * N + i)) this.drop(this.sp[l][i] - 1, this.px(l, i), this.py(l, i));
     if (l === 2) this.vine[i] = 0;
     this.sp[l][i] = 0;
-    this.size[l][i] = this.hp[l][i] = this.age[l][i] = this.ripe[l][i] = this.set[l][i] = 0;
+    this.size[l][i] = this.hp[l][i] = this.age[l][i] = this.ripe[l][i] = this.set[l][i] = this.soak[l][i] = 0;
   }
   // Which place in the tile a plant could take, or -1. Free ones first. In a full tile, later-stage plants may take over from earlier ones:
   // that is succession. Wild seedlings don't come up beside their own kind in the same tile, so mixtures form by themselves.
@@ -2241,7 +2298,7 @@ class World {
     this.size[l][i] = 0.05;
     this.hp[l][i] = 0.5;
     this.age[l][i] = 0;
-    this.vigour[l][i] = this.ripe[l][i] = this.set[l][i] = 0;
+    this.vigour[l][i] = this.ripe[l][i] = this.set[l][i] = this.soak[l][i] = 0;
     if (x === undefined) this.nestle(l, i);
     else this.stand(l, i, x, y);
   }
@@ -2467,6 +2524,7 @@ class World {
       cal: 1, // soil that settles, and long years
       rp: this.ripe.map((a) => pack(a, 120)),
       st: this.set.map((a) => pack(a, 120)),
+      sk: this.soak.map((a) => pack(a, 200)),
       so: [...this.sown],
       sq: this.spent.map((a) => a.map((p) => p.map((v) => +v.toFixed(3)))),
       dm: [0, 1, 2].map((l) => [bytes(this.dorm[l]), bytes(this.left[l])]),
@@ -2545,6 +2603,9 @@ class World {
       unpack(d.w, w.pool);
     }
     if (d.wd) w.pool.set(unpair(d.wd).map((v) => Math.max(0, v * 100)));
+    w.pool.forEach((v, i) => (w.flood[i] = v * CM));
+    w.brims();
+    d.sk?.forEach((a, l) => unpack(a, w.soak[l], 200));
     if (d.b) unpack(d.b, w.wall);
     // Planets saved before plants had their own places: everyone shuffles into one
     if (d.s)

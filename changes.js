@@ -2,6 +2,27 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 6,
+    date: '1 January 2027',
+    title: 'Out of their depth',
+    parts: {
+      New: [
+        'Plants drown if their roots stay under water too long. Plants of dry land last days, river trees weeks or months. Short floods do them no harm, and they recover between them.',
+        'Cattails live in water up to 60 cm deep, banyan figs up to 35 cm, and cottongrass up to 20 cm. Their seedlings need it shallower.',
+        'Point at a plant to see how long it has left. The struggling plants marker warns you too.',
+        'A new map and scan layer shows where water usually stands, and how deep.',
+      ],
+      Better: [
+        'Wild seeds no longer come up in lakes and rivers, and the seed scan counts deep water as something to fix.',
+        'On planets you have already grown, plants standing in deep water will die back over the coming weeks and months. The seed finder can find the seeds of those you planted.',
+      ],
+      Fixed: [
+        'The seed vault no longer says the ship is growing seeds for you.',
+        'River and lake water no longer hides the colours of a scanned map.',
+      ],
+    },
+  },
+  {
     id: 5,
     date: '1 January 2027',
     title: 'Lost and found',

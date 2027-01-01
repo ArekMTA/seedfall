@@ -699,6 +699,27 @@ for (const [home, plants] of Object.entries({ crater: CRATER, highland: HIGHLAND
   }
 // Every place a plant grows in, the one it comes from first
 for (const s of SPECIES) s.lives = [s.home, ...(ALSO[s.id] || [])];
+/* Standing water keeps air from the roots. deep: metres of it a plant can stand in for good. hold: how many steps it lasts in deeper
+   water before it drowns. Plants of dry land give up within days, those of river banks sit out a flood of weeks or months. */
+const WADING = {
+  cattail: { deep: 0.6, hold: 270 },
+  fig: { deep: 0.35, hold: 1200 }, // stands on roots of its own making
+  cottongrass: { deep: 0.2, hold: 400 }, // a plant of bog pools
+  mint: { deep: 0.08, hold: 400 },
+  willow: { deep: 0, hold: 1600 },
+  cottonwood: { deep: 0, hold: 1000 },
+  fanpalm: { deep: 0, hold: 800 },
+  kapok: { deep: 0, hold: 800 },
+  deergrass: { deep: 0, hold: 270 },
+};
+for (const s of SPECIES) {
+  const top = s.needs.water[3];
+  s.wade = WADING[s.id] || { deep: 0, hold: Math.round([80, 130, 270][s.layer] * (top <= 70 ? 0.7 : top > 95 ? 1.6 : 1)) };
+  // In cm, as the land measures it. A seedling is short, so it needs shallower water than it can stand in later
+  const upTo = (cm) => [_, _, 5 + cm, 8 + cm];
+  s.needs.flood = upTo(s.wade.deep * 100);
+  if (s.wade.deep) s.young = { ...s.young, flood: upTo(s.wade.deep * 50) };
+}
 
 const CRATER_GOALS = [
   {

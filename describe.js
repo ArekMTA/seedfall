@@ -5,6 +5,11 @@ if (typeof module !== 'undefined') Object.assign(globalThis, require('./calendar
 const phrase = (v, steps) => (steps.find(([t]) => v >= t) || [])[1];
 const listed = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
 
+// How it gets on in standing water
+const wading = ({ wade: { deep, hold } }) =>
+  deep
+    ? `Can live in standing water up to ${Math.round(deep * 100)} cm deep. Drowns in anything deeper after about ${lasting(hold)}.`
+    : `Drowns after about ${lasting(hold)} with its roots under water. Shorter floods do it no harm.`;
 function suitedTo(s) {
   const n = s.needs,
     out = [];
@@ -215,6 +220,13 @@ const LACKS = {
     ],
     high: ['drier ground', 'Too wet', 'Sow higher up the slope, or raise the ground.'],
   },
+  flood: {
+    high: [
+      'shallower water',
+      'Under water',
+      'Its roots would drown. Sow on the bank, or pour earth in until the ground stands clear.',
+    ],
+  },
   soil: {
     low: [
       'soil',
@@ -399,7 +411,7 @@ const FIND = {
   ],
   care: 'Digging with the shovel turns up any seeds under it too.',
 };
-if (typeof module !== 'undefined') module.exports = { spreading, suitedTo, effects, checkup, waiting, EFFECTS };
+if (typeof module !== 'undefined') module.exports = { wading, spreading, suitedTo, effects, checkup, waiting, EFFECTS };
 
 /* The terraforming tools, described the same way as seeds. */
 const TERRA = {

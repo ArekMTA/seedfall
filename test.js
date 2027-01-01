@@ -557,6 +557,45 @@ for (const seed of seeds('desert')) {
     assert.equal(p.plant(lupine, i + 9), false, 'no seeds, no planting');
   }
 
+  // Standing water: short floods do no harm, and only what is made for it lives in a lake, and not in a deep one
+  {
+    const i = 30 * W + 40,
+      stand = (id, metres, steps, size = 0.9, dry = 0) => {
+        const q = new World(seed, true),
+          k = idx(id);
+        q.place(k, i, 40.5, 30.5);
+        const l = q.put;
+        q.size[l][i] = size;
+        q.hp[l][i] = 1;
+        q.fit = () => 1; // everything else is fine
+        let died = false;
+        q.kill = (a, b) => ((died ||= a === l && b === i), World.prototype.kill.call(q, a, b));
+        for (let t = 0; t < steps; t++) {
+          q.pool[i] = dry && t % dry > dry / 3 ? 0 : metres * 200;
+          q.brims();
+          q.grow();
+          q.growOn();
+          q.age[l][i] = 5;
+        }
+        return !died;
+      };
+    for (const id of ['saltbush', 'mesquite', 'galleta', 'saguaro']) {
+      assert(stand(id, 0.4, 25), `${id} sits out a flood`);
+      assert(stand(id, 0.4, 900, 0.9, 60), `${id} can take being flooded now and then`);
+      assert(!stand(id, 0.4, 500), `${id} drowns in a lake`);
+    }
+    assert(stand('fanpalm', 0.5, 500) && !stand('fanpalm', 0.5, 1000), 'a palm lasts for weeks, not for good');
+    assert(stand('cattail', 0.4, 2000) && !stand('cattail', 1.2, 600), 'cattails like the shallows');
+    assert(stand('fig', 0.3, 2000) && !stand('fig', 1, 1600));
+    const q = new World(seed, true),
+      flooded = (id, cm) => ((q.flood[i] = cm), q.fit(idx(id), i), q.value(FACTORS.length - 1, i, 0), q.lacks(idx(id), i));
+    assert(flooded('galleta', 40) > flooded('galleta', 0), 'the scan knows');
+    // Saved and loaded
+    q.place(0, i);
+    q.soak[q.put][i] = 0.5;
+    assert(Math.abs(World.load(JSON.parse(JSON.stringify(q.save()))).soak[q.put][i] - 0.5) < 0.01);
+  }
+
   // No seed you sow is ever lost: it grows, sleeps, or lies where its plant died. The finder and the spade bring it back
   {
     const names = ['saltbush', 'wheat', 'saguaro', 'fig', 'lupine', 'crust'].map(idx),
