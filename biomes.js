@@ -742,9 +742,9 @@ const CRATER_GOALS = [
   {
     id: 'crowns',
     gift: 'chips',
-    text: 'Shade 14% of the land',
+    text: 'Shade 12% of the land',
     hint: 'Bananas are quick, tree ferns wet the air, and breadfruit closes the roof. The forest below needs all three.',
-    test: (s) => [s.roofed * 100, 14],
+    test: (s) => [s.roofed * 100, 12],
     unit: '%',
   },
   {

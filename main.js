@@ -65,7 +65,10 @@
       seed = Math.max(0, data ? kindOf(data.kind || OLD_KINDS[data.seed]) : world.bio.first),
       inHand = world.awake[seed] ? seed : world.bio.first, // the last seed taken that was awake
       before = world.bio.first, // and the one before it
-      size = 1,
+      size = 0,
+      wanted = 1, // the size you last chose, for the tools that come in it
+      portion = '', // what to pour out of the hopper: one of PORTIONS
+      blend = [], // the kinds in the seed mixer
       layer = 'land',
       lastScan = 'fit',
       speed = 1,
@@ -239,6 +242,9 @@
         `<button data-t="${t}" aria-label="${n}"><kbd>${i + 1}</kbd>${i ? '' : '<b></b>'}<span class="face">${p ? I(p) : ''}</span><span>${n}</span></button>`,
     ).join('');
     $('#acts').innerHTML = ACTS.map(([t, n, k]) => `<button data-do="${t}"><span>${n}</span><kbd>${k}</kbd></button>`).join('');
+    $('#parts').innerHTML = PORTIONS.map(
+      ([p, n]) => `<button data-part="${p}"><s class="${p}"></s>${n}<small></small></button>`,
+    ).join('');
     $('#speeds').innerHTML = SPEEDS.map(([v, n, p]) => `<button data-v="${v}" aria-label="${n}">${I(p)}</button>`).join('');
     $('#layers').innerHTML = [['land', 'Land'], ['fit', 'Seed fit'], ...LAYERS.map((l) => [l.id, l.name, l.cold])]
       .map(([i, n, cold]) => `<button data-l="${i}"${cold ? ' class="cold"' : ''}>${n}</button>`)
@@ -253,6 +259,7 @@
       b.insertAdjacentHTML('beforeend', `<b hidden></b><q></q><span>${s.name}</span><u hidden><i></i></u><em></em>`);
       return b;
     });
+    const mixing = () => packets.forEach((b, k) => b.classList.toggle('mixed', blend.includes(k) && world.has('mixer')));
     // How many of each plant are growing now, whoever sowed them
     const living = () => {
       const n = SPECIES.map(() => 0);
@@ -261,10 +268,10 @@
     };
     // How much of the map each seed could live on. Counted once a week at most, as it looks at every tile.
     const shares = { week: -1, world: null, of: [] };
-    const portion = (v) => (v === 0 ? '0%' : v < 0.01 ? 'under 1%' : Math.round(v * 100) + '%');
+    const percent = (v) => (v === 0 ? '0%' : v < 0.01 ? 'under 1%' : Math.round(v * 100) + '%');
     const share = (k) => {
       if (shares.week !== world.week || shares.world !== world) Object.assign(shares, { week: world.week, world, of: [] });
-      return portion((shares.of[k] ??= world.share(k)));
+      return percent((shares.of[k] ??= world.share(k)));
     };
     const press = (sel, key, val) =>
       $$(sel).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[key]) === String(val)));
@@ -356,7 +363,8 @@
     function setTool(t, quietly) {
       const same = tool === t;
       tool = t;
-      size = Math.min(size, widths() - 1);
+      size = Math.min(wanted, widths() - 1);
+      if (t !== 'raise') portion = '';
       press('#tools button', 't', t);
       document.body.classList.toggle('free', !t);
       if (t) {
@@ -414,7 +422,45 @@
       pace = v || pace;
       press('#speeds button', 'v', v);
     }
+    // Shows the tools and buttons the workshop has made so far
+    function equip() {
+      for (const t in TOOL_TECH) $(`#tools [data-t=${t}]`).hidden = !world.has(TOOL_TECH[t]);
+      if (!owns(tool)) setTool('plant', true);
+      else setTool(tool, true);
+    }
+    const owns = (t) => !TOOL_TECH[t] || world.has(TOOL_TECH[t]);
+    // What to pour. B steps through what you have
+    const portions = () => PORTIONS.filter(([, , t]) => !t || world.has(t)).map(([p]) => p);
+    function setPortion(p) {
+      portion = p;
+      sound.note('pick', portions().indexOf(p));
+      label();
+    }
+    function measures() {
+      const e = $('#parts'),
+        own = portions();
+      e.hidden = tool !== 'raise' || own.length < 2;
+      if (e.hidden) return;
+      for (const b of e.children) {
+        const p = b.dataset.part,
+          n = p ? world.sifted(p) : world.load,
+          text = n > 0.05 ? n.toFixed(1) : '0';
+        b.hidden = !own.includes(p);
+        b.classList.toggle('none', n <= 0.05);
+        if (b.lastChild.textContent !== text) b.lastChild.textContent = text;
+      }
+      press('#parts button', 'part', portion);
+    }
+    // The kinds you would sow now: one, or the whole mix if the seed in hand belongs to it
+    const sowing1 = () => {
+      const all = blend.filter((k) => world.awake[k] && world.kinds.includes(k));
+      return size && all.length > 1 && all.includes(seed) && world.has('mixer') ? all : [seed];
+    };
     function label() {
+      $('#acts [data-do=size]').hidden = widths() < 2;
+      $('#acts [data-do=cloud]').hidden = !world.has('clouds');
+      $('#acts [data-do=cloud]').classList.toggle('wait', !world.salted);
+      measures();
       $('#acts [data-do=size] span').textContent = tool in TERRA ? DIGS[size][1] : SIZES[size][1];
       const fresh = Object.keys(notes.fresh).length;
       $('#acts [data-do=vault]').toggleAttribute('data-new', fresh > 0);
@@ -453,9 +499,9 @@
       // And what would open up the most land
       const { steps, only } = world.survey(seed);
       note.textContent =
-        `Ready on ${portion(steps[0])} of the map.` +
+        `Ready on ${percent(steps[0])} of the map.` +
         (only && only.share > 0.005
-          ? ` Another ${portion(only.share)} only needs ${LACKS[FACTORS[only.f].id][only.low ? 'low' : 'high'][0]}.`
+          ? ` Another ${percent(only.share)} only needs ${LACKS[FACTORS[only.f].id][only.low ? 'low' : 'high'][0]}.`
           : '');
     }
     const lay = () => {
@@ -505,6 +551,16 @@
           chips.push(['', g.word]);
           if (g.held) chips.push(['poor', g.held]);
           else short(o - 1);
+        } else if (sowing1().length > 1) {
+          const ks = sowing1();
+          t = `Mix of ${listed(ks.map((k) => SPECIES[k].name))}`;
+          for (const k of ks) {
+            const n = world.lacks(k, i);
+            chips.push([
+              !world.seeds[k] || n ? 'poor' : 'ok',
+              `${SPECIES[k].name}: ${!world.seeds[k] ? 'no seeds left' : n ? `${n} to fix` : 'ready'}`,
+            ]);
+          }
         } else if (!world.seeds[seed]) {
           t = `No ${S.name} seeds left`;
           chips.push(['poor', 'Gather more from ripe plants']);
@@ -529,7 +585,7 @@
             g = world.stature(l, j);
           t = SPECIES[k].name;
           const f = foodOf(SPECIES[k]),
-            room = world.seeds[k] < SPECIES[k].seed.most;
+            room = world.seeds[k] < world.most(k);
           if (!room && !world.hasRoom(k)) chips.push(['', 'Your pouch is full']);
           else if (g.ripe) chips.push(['ok', f ? `${FOODS[f[0]].name}${room ? ' and seeds' : ''}, ready` : 'Seeds are ripe']);
           else if (world.mature(l, j)) chips.push(['', `Seeds ripen in about ${lasting(g.weeks)}`]);
@@ -545,7 +601,11 @@
         }
       } else if (tool in TERRA && world.cliff[i] > 0.5) {
         t = 'Cliff';
-        if (tool === 'dig') chips.push(['ok', 'Breaks into sandy rubble'], ['', `Hopper ${world.load.toFixed(1)} m³`]);
+        if (tool === 'dig')
+          chips.push(world.has('pick') ? ['ok', 'Breaks into sandy rubble'] : ['poor', 'Too hard for a shovel'], [
+            '',
+            carrying(),
+          ]);
       } else {
         const g = world.nature(i);
         t = `${g.what}, ${g.bank}`;
@@ -560,8 +620,8 @@
           const none = world.load < 0.05;
           chips.push(['', lay()]);
           if (world.clay[i] > 28 && world.pool[i] < POOL) chips.push(['poor', `${Math.round(world.clay[i])}% clay`]);
-          if (tool in TERRA)
-            chips.push([none && tool === 'raise' ? 'poor' : '', none ? 'Hopper empty' : `Hopper ${world.load.toFixed(1)} m³`]);
+          if (tool in TERRA) chips.push([none && tool === 'raise' ? 'poor' : '', none ? 'Hopper empty' : carrying()]);
+          if (world.mulch[i] > 0.1) chips.push(['ok', `${Math.round(world.mulch[i] * 100)}% mulched`]);
         }
       }
       const asleep = tool === 'plant' || tool === 'gather' ? [0, 1, 2].filter((l) => world.dorm[l][i]) : [];
@@ -578,6 +638,7 @@
       const html = `<b>${t}</b>${bar}${chips.length ? `<span class="row">${chips.map(([c, w]) => `<i class="${c}">${w}</i>`).join('')}</span>` : ''}`;
       if (html !== readout.was) e.innerHTML = readout.was = html;
     }
+    const carrying = () => `Hopper ${world.load.toFixed(1)} of ${world.hold} m³`;
     // How big a kind gets, and how tall yours are so far
     function sizes(k, n) {
       const { size, layer } = SPECIES[k];
@@ -635,7 +696,10 @@
               })
               .join(''),
         ) +
-        '<button class="big" data-do="take">Take these seeds</button>';
+        '<button class="big" data-do="take">Take these seeds</button>' +
+        (world.has('mixer')
+          ? `<button class="turn" data-do="blend">${blend.includes(seed) ? 'Take out of the mix' : blend.length > 2 ? 'The mix is full' : 'Add to the mix'}</button>${blend.length ? `<p class="fine">${blend.length > 1 ? 'Sown together in a patch' : 'In the mix so far'}: ${listed(blend.map((k) => SPECIES[k].name))}</p>` : ''}`
+          : '');
       $('#seed').scrollTop = 0;
       $('#pick span').innerHTML = `<b>${s.name}</b>${c.word}`;
     }
@@ -760,8 +824,12 @@
             world.bio.whole || 'Planet',
             whole.v.map((v, n) => v + gale[n]),
           ) +
-          (air ? `<em>${air.name}</em>` : '');
+          (air ? `<em>${air.name}</em>` : '') +
+          (!world.has('watch') || !world.showers || air
+            ? ''
+            : `<em class="next">${world.coming ? `${SPELLS.find((s) => s.id === world.coming).name} in about ${Math.max(1, Math.round(world.calm / 60))} min` : 'Nothing on its way yet'}</em>`);
       if (text !== climate.text) $('#climate').innerHTML = climate.text = text;
+      $('#acts [data-do=cloud]').classList.toggle('wait', !world.salted);
     }
     const taken = () => world.kinds.filter((k) => notes.found[noted(SPECIES[k])] !== undefined).length; // kinds that have grown here
     function status() {
@@ -891,7 +959,7 @@
               food[k] ? '' : 'no',
               picture(FOOD_ART[f.id]),
               f.name,
-              el('small', '', food[k] ? `${food[k]}${food[k] >= PANTRY ? ', full' : ''}` : from(f)),
+              el('small', '', food[k] ? `${food[k]}${food[k] >= world.larder ? ', full' : ''}` : from(f)),
             );
             if (food[k]) e.dataset.food = k;
             return e;
@@ -1114,6 +1182,9 @@
           : d.secret
             ? 'That was not on any menu.'
             : `${fresh ? 'A new recipe. ' : ''}${remembered()} remembered`;
+      const got = first ? worth(d) : 0;
+      $('#gained').hidden = !got;
+      $('#gained').textContent = `+${got} inspiration`;
       show('meal');
       sound.print(still ? 0.2 : 2.6, d.secret ? 'odd' : 'found');
       stock();
@@ -1122,11 +1193,68 @@
     // One mouthful, and for a moment you are somewhere else
     function eat() {
       const m = $('#meal');
-      if (m.classList.contains('eaten')) return show('galley');
+      if (m.classList.contains('eaten')) return show(Object.keys(world.tech).length ? 'galley' : 'workshop'); // the first meal leads straight to the first idea
       m.classList.add('eaten');
       const odd = m.classList.contains('odd');
       m.querySelector('.big').textContent = odd ? 'Right, then' : 'Open your eyes';
       sound.note(odd ? 'odd' : 'memory');
+    }
+    // The workshop: what you could make next, and what you have
+    let idea = '';
+    function workshop(id) {
+      const { spare } = world,
+        open = (t) => !t.after?.some((a) => !world.has(a)),
+        can = (t) => !world.has(t.id) && open(t) && t.cost <= spare;
+      idea =
+        id || (techOf(idea) && !world.has(idea) ? idea : (TECHS.find(can) || TECHS.find((t) => !world.has(t.id)) || TECHS[0]).id);
+      $('#spare').replaceChildren(
+        el('b', '', `${spare}`),
+        ` inspiration${spare || world.load ? '' : '. Every dish you eat for the first time gives you some'}`,
+      );
+      $('#tree').replaceChildren(
+        ...BRANCHES.map((b) => {
+          const list = TECHS.filter((t) => t.branch === b.id),
+            e = el('div', world.has(list[0].id) && list[1].after ? 'lit' : list[1].after ? 'stem' : '', el('h3', '', b.name));
+          for (const t of list) {
+            const own = world.has(t.id),
+              n = el('button', own ? 'own' : can(t) ? 'can' : open(t) ? 'open' : 'shut');
+            n.dataset.tech = t.id;
+            n.ariaPressed = t.id === idea;
+            n.innerHTML = `<i>${I(t.icon)}</i><span>${t.name}</span><small>${own ? 'Made' : t.cost}</small>`;
+            e.append(n);
+          }
+          return e;
+        }),
+      );
+      const t = techOf(idea),
+        own = world.has(t.id),
+        need = (t.after || []).filter((a) => !world.has(a)),
+        b = el('button', 'big', `Make it for ${t.cost}`);
+      b.dataset.do = 'invent';
+      b.disabled = !can(t);
+      const face = el('i');
+      face.innerHTML = I(t.icon);
+      $('#idea').replaceChildren(
+        face,
+        el('h2', '', t.name),
+        el('p', '', t.does),
+        own
+          ? el('p', 'fine', HOW[t.id]?.[+touch] || 'Made, and in use')
+          : need.length
+            ? el('p', 'fine', `The ${listed(need.map((a) => techOf(a).name.toLowerCase()))} has to come first`)
+            : spare < t.cost
+              ? el('p', 'fine', `${t.cost - spare} more inspiration needed. Eat something new`)
+              : '',
+        own ? '' : b,
+      );
+    }
+    function invent() {
+      if (!world.invent(idea)) return sound.note('no');
+      sound.note('found');
+      equip();
+      save();
+      workshop(idea);
+      $(`#tree [data-tech=${idea}]`).classList.add('new');
     }
     function journal() {
       lapse.open(album.pics);
@@ -1234,6 +1362,17 @@
         nudge.week = world.week;
         hint(); // a month on one goal: show how to reach it again
       }
+      // Enough for the first meal
+      if (!Object.keys(world.made).length && world.canMake(DISHES[0]))
+        if (
+          once(
+            'bread',
+            'You have enough for flatbread',
+            `Walk up to your ship and ${touch ? 'tap' : 'click'} it. The first bite of something real might give you an idea`,
+            9000,
+          )
+        )
+          return;
       // The first ripe seeds nearby
       if (!notes.seen.ripe && !notes.seen.gather && tool !== 'gather') {
         const e = sower.ripe(world).find((e) => Math.hypot(e.x - me.x, e.z - me.z) < NEAR);
@@ -1241,7 +1380,7 @@
           once(
             'ripe',
             `Your ${SPECIES[world.sp[e.l][e.i] - 1].name} is ripe`,
-            `${touch ? 'Choose Gather' : 'Press 7 to gather'}, then ${touch ? 'tap' : 'click'} the picture over it. You get seeds, and some plants give food too`,
+            `${touch ? 'Choose Gather' : 'Press 2 to gather'}, then ${touch ? 'tap' : 'click'} the picture over it. You get seeds, and some plants give food too`,
             8000,
           );
           return;
@@ -1296,6 +1435,9 @@
       Object.assign(me, LANDING, d?.me);
       present();
       setSeed(world.kinds.includes(seed) && world.awake[seed] ? seed : world.bio.first, true);
+      blend = (notes.blend || []).map(kindOf).filter((k) => k >= 0);
+      mixing();
+      equip();
       replant();
       me.y = me.eye = ground.at(me.x, me.z);
     }
@@ -1404,7 +1546,7 @@
       notes.seen.ship = 1;
       const now = DISHES.filter((d) => world.known[d.id] && world.canMake(d)),
         fresh = now.filter((d) => !(d.id in world.made)),
-        [cook, go] = $$('#decks button');
+        [cook, shop, go] = $$('#decks button');
       cook.children[0].replaceChildren(picture(DISH_ART[(fresh[0] || now[0] || DISHES[0]).id], 300));
       const some = world.food.some((n) => n);
       cook.classList.toggle('no', !some);
@@ -1415,6 +1557,15 @@
           : some
             ? 'See what goes with what'
             : 'Bring it fruit, seeds and leaves to work with';
+      const { spare } = world,
+        next = TECHS.filter((t) => !world.has(t.id) && !t.after?.some((a) => !world.has(a))).sort((a, b) => a.cost - b.cost)[0];
+      shop.children[0].innerHTML = I((next || TECHS[0]).icon);
+      shop.classList.toggle('no', !spare && !Object.keys(world.tech).length);
+      shop.lastChild.textContent = !next
+        ? 'Everything is made'
+        : spare
+          ? `${spare} inspiration to spend`
+          : 'Good food gives you ideas. Eat something new';
       go.lastChild.textContent = canFly() ? 'Cells full. See the places on this planet' : 'Cells empty. No rain yet';
       flight.space();
       greened();
@@ -1515,7 +1666,20 @@
         else if (from === 'play' && name !== 'rest') sound.note('open');
       }
       screen = name;
-      for (const n of ['vault', 'map', 'menu', 'notes', 'graphs', 'ship', 'galley', 'travel', 'meal', 'rest', 'flight'])
+      for (const n of [
+        'vault',
+        'map',
+        'menu',
+        'notes',
+        'graphs',
+        'ship',
+        'galley',
+        'workshop',
+        'travel',
+        'meal',
+        'rest',
+        'flight',
+      ])
         $('#' + n).hidden = n !== name;
       document.body.classList.toggle('still', name !== 'play');
       document.body.classList.toggle('onmap', name === 'map');
@@ -1568,6 +1732,10 @@
       if (name === 'galley') {
         galley();
         $('#galley').scrollTop = 0;
+      }
+      if (name === 'workshop') {
+        workshop();
+        $('#workshop').scrollTop = 0;
       }
       if (name === 'travel') {
         flight.space();
@@ -1921,10 +2089,21 @@
       for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, (e) => P.delete(e.pointerId));
     }
     let ask0 = 0; // how long the question on the New planet button stands
-    // Earth tools come in three widths, everything else as one or a patch
-    const widths = () => (tool in TERRA ? DIGS : SIZES).length;
+    // How many sizes the tool in hand comes in. Most of them are made in the workshop
+    const widths = () =>
+      tool === 'water'
+        ? world.has('sprinkler')
+          ? 3
+          : 1
+        : tool in TERRA
+          ? world.has('blade')
+            ? 3
+            : 2
+          : tool === 'clear' || world.has(tool === 'gather' ? 'basket' : 'patch')
+            ? 2
+            : 1;
     function resizeTool(n) {
-      size = n;
+      size = wanted = n;
       unaim();
       label();
       sound.note('pick', size * 2);
@@ -1933,10 +2112,27 @@
       act = {
         more: () => $('#seed').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }),
         ...Object.fromEntries(
-          ['vault', 'map', 'menu', 'notes', 'graphs', 'galley', 'travel', 'rest'].map((n) => [n, () => show(n)]),
+          ['vault', 'map', 'menu', 'notes', 'graphs', 'galley', 'workshop', 'travel', 'rest'].map((n) => [n, () => show(n)]),
         ),
         ship: () => (screen !== 'play' || near()) && show('ship'), // you go aboard from beside it
         mix: tryOut,
+        invent,
+        portion: () => {
+          const all = portions().filter((p) => !p || p === portion || world.sifted(p) > 0.05);
+          if (tool === 'raise' && all.length > 1) setPortion(all[(all.indexOf(portion) + 1) % all.length]);
+        },
+        cloud: callRain,
+        // Into the seed mixer, or out of it
+        blend: () => {
+          const at = blend.indexOf(seed);
+          if (at >= 0) blend.splice(at, 1);
+          else if (blend.length < 3) blend.push(seed);
+          else return sound.note('no');
+          sound.pops(1);
+          notes.blend = blend.map((k) => SPECIES[k].id);
+          mixing();
+          vaultCard();
+        },
         guess,
         bin,
         empty: () => putIn([]),
@@ -2008,7 +2204,13 @@
       if (/^(Arrow|Space|Tab)/.test(k)) e.preventDefault();
       keys.add(k);
       if (e.repeat) return;
-      if (/^Digit[1-7]$/.test(k)) pickTool(TOOLS[k[5] - 1][0]);
+      if (/^Digit[1-7]$/.test(k))
+        owns(TOOLS[k[5] - 1][0])
+          ? pickTool(TOOLS[k[5] - 1][0])
+          : toast(
+              `You don't have a ${techOf(TOOL_TECH[TOOLS[k[5] - 1][0]]).name.toLowerCase()} yet`,
+              'The workshop in your ship can make one',
+            );
       else if (k === 'Space') jump();
       else if (guide.on && k === 'Enter') guide.next();
       else if (guide.on && k === 'KeyK') guide.end();
@@ -2042,7 +2244,11 @@
         sound.note('pick', 1);
       } else if (d.make) make(+d.make);
       else if (d.food) toTray(+d.food);
-      else if (d.set) putIn(world.hunch[DISHES[d.set].id].filter((k) => k >= 0 && world.food[k]));
+      else if (d.part !== undefined) d.part === portion ? act.portion() : setPortion(d.part);
+      else if (d.tech) {
+        sound.note('pick', 1);
+        workshop(d.tech);
+      } else if (d.set) putIn(world.hunch[DISHES[d.set].id].filter((k) => k >= 0 && world.food[k]));
       else if (d.v)
         +d.v || speed ? setSpeed(+d.v) : act.pause(); // pause again to go on as before
       else if (d.l) setLayer(d.l);
@@ -2320,8 +2526,8 @@ void main(){
       rings.count = n;
       rings.instanceMatrix.needsUpdate = rings.instanceColor.needsUpdate = true;
     }
-    const fitTint = (i) => {
-      const n = ((fitAt(world, seed, i) * 255) | 0) * 3;
+    const fitTint = (i, k = seed) => {
+      const n = ((fitAt(world, k, i) * 255) | 0) * 3;
       return [...LUT.fit.subarray(n, n + 3)];
     };
     const ring = ground.uni.uRing.value,
@@ -2391,12 +2597,19 @@ void main(){
         aim = { key, i: i0, week: world.week, tiles: [], spots: [], x, z };
         if (!shaping) ring.z = 0;
         if (tool === 'plant') {
-          aim.spots = sower.spots(world, seed, size, x, z).slice(0, world.seeds[seed]); // no more than you have
+          const ks = sowing1();
+          aim.spots =
+            ks.length > 1 ? sower.mixed(world, ks, size, x, z) : sower.spots(world, seed, size, x, z).slice(0, world.seeds[seed]); // no more than you have
           if (!size && !world.wall[i0])
             aim.i =
               aim.spots[0]?.i ??
               (world.room(seed, i0) ? Math.max(0, sower.nearest(world, x, z, SPECIES[seed].layer, seed).i) : i0);
-          const at1 = aim.spots.map((s) => [toX(s.x), toZ(s.y), [0.3, 0.46, 0.72][SPECIES[seed].layer], fitTint(s.i)]);
+          const at1 = aim.spots.map((s) => [
+            toX(s.x),
+            toZ(s.y),
+            [0.3, 0.46, 0.72][SPECIES[s.k ?? seed].layer],
+            fitTint(s.i, s.k),
+          ]);
           encircle(size ? [] : at1);
           // Many seeds at once: one soft circle, in the colour of how well they would do here on the whole
           if (size) {
@@ -2491,7 +2704,7 @@ void main(){
           return;
         }
         world.sprinkle(toTX(aim.x), toTY(aim.z), m / T, dt * [26, 17, 9][size]);
-        can = Math.max(0, can - dt / 24);
+        can = Math.max(0, can - dt / (world.has('can') ? 60 : 24));
         dugAt = now;
         work.tone = 2400;
         dirty = true;
@@ -2540,21 +2753,38 @@ void main(){
           rock = world.rock[i] / 100,
           org = world.soil[i] / 100,
           had = world.load;
-        if (tool === 'raise' && had < 0.001) {
+        if (tool === 'raise' && (portion ? world.sifted(portion) : had) < 0.001) {
           beam.visible = false;
-          tell('Your hopper is empty. Dig some earth first', now);
+          tell(
+            had < 0.001
+              ? 'Your hopper is empty. Dig some earth first'
+              : `There is no ${portion === 'organic' || portion === 'mulch' ? 'organic matter' : portion} in your hopper`,
+            now,
+          );
+          return;
+        }
+        if (tool !== 'raise' && had >= world.hold) {
+          beam.visible = false;
+          tell('Your hopper is full. Pour some out first', now);
           return;
         }
         const v =
           tool === 'dig'
-            ? world.dig(x, y, r, rate * dt)
+            ? world.dig(x, y, r, rate * dt, world.has('pick'))
             : tool === 'raise'
-              ? world.pour(x, y, r, rate * dt)
+              ? world.pour(x, y, r, rate * dt * (portion === 'mulch' ? 0.25 : 1), portion)
               : world.level(x, y, r, flatTo, rate * dt);
         if (tool === 'dig' && v < 1e-5) {
           const c = clamp((toTY(aim.z) * FINE) | 0, 0, FH - 1) * FW + clamp((toTX(aim.x) * FINE) | 0, 0, FW - 1);
           if (every('clink', 420, now)) sound.hit(2300, 5, 0.05, 0.06);
-          tell(world.bed[c] ? 'No more rock will come loose here' : 'This is as deep as you can dig', now);
+          tell(
+            world.bed[c]
+              ? world.has('pick')
+                ? 'No more rock will come loose here'
+                : 'This rock is too hard for a shovel. The workshop could make a pickaxe'
+              : 'This is as deep as you can dig',
+            now,
+          );
         }
         if (tool === 'level' && v < 1e-5 && had < 0.001 && ground.at(aim.x, aim.z) < flatTo - 0.05)
           tell('Your hopper is empty, so there is nothing to fill with', now);
@@ -2567,6 +2797,7 @@ void main(){
               : (sound.hit((520 + rock * 900) * f, 0.8, 0.13, 0.15), sound.hit(150, 0.8, 0.1, 0.16, 'lowpass'));
           }
           dugAt = now;
+          measures();
           work.tone = 420 + rock * 900 - (tool === 'raise' ? 160 : 0);
           if (every('clod', 40, now)) {
             const o = tool === 'raise' || (tool === 'level' && world.load < had),
@@ -2647,7 +2878,7 @@ void main(){
           ? ''
           : ks.length > 1
             ? 'Into the vault'
-            : world.seeds[ks[0]] >= SPECIES[ks[0]].seed.most
+            : world.seeds[ks[0]] >= world.most(ks[0])
               ? 'That pouch is full now'
               : `${world.seeds[ks[0]]} in the vault`,
         crop,
@@ -2704,16 +2935,17 @@ void main(){
     // One quiet toss: a few seeds arc out, land without fuss, and the plants come up from the middle outwards
     function sow() {
       const l = SPECIES[seed].layer,
+        ks = sowing1(),
         first = !sown;
       if (sown && Math.hypot(aim.x - sown.x, aim.z - sown.z) < (size ? SPAN[size] * 0.8 : GAP[l])) return;
-      if (!world.seeds[seed]) {
+      if (!ks.some((k) => world.seeds[k])) {
         if (first) sound.note('no');
         tell(`No ${SPECIES[seed].name} seeds left. Gather more from ripe plants`, performance.now());
         return;
       }
       sown = { x: aim.x, z: aim.z };
       const done = aim.spots.filter((s) => {
-          const ok = world.plant(seed, s.i, s.x, s.y);
+          const ok = world.plant(s.k ?? seed, s.i, s.x, s.y);
           s.l = world.put; // where it stands, or -1 for asleep in the soil
           return ok;
         }),
@@ -2733,26 +2965,45 @@ void main(){
           });
       });
       if (done.length) {
-        const id = noted(SPECIES[seed]);
-        notes.planted[id] = (notes.planted[id] || 0) + done.length;
+        for (const s of done) {
+          const id = noted(SPECIES[s.k ?? seed]);
+          notes.planted[id] = (notes.planted[id] || 0) + 1;
+        }
         hand.kick = 0.45;
         stock();
         if (done.some((s) => s.l < 0))
           once(
             'sleeper',
             'These seeds will wait',
-            `${SPECIES[seed].name} sleeps in the soil until the ground is kind enough, even for months`,
+            `${SPECIES[done.find((s) => s.l < 0).k ?? seed].name} sleeps in the soil until the ground is kind enough, even for months`,
             6500,
           );
         if (!world.seeds[seed])
-          toast(`That was your last ${SPECIES[seed].name} seed`, 'Grown plants ripen more. Gather them with the last tool');
+          toast(`That was your last ${SPECIES[seed].name} seed`, 'Grown plants ripen more. Gather them with the second tool');
         sound.note('plant');
         sower.pattern = null;
         sownAt = performance.now();
-        plants.refresh(seed, world, ground, me, quality);
+        for (const k of new Set(done.map((s) => s.k ?? seed))) plants.refresh(k, world, ground, me, quality);
         dirty = true;
         aim.week = -1;
       } else if (first) sound.note('no');
+    }
+    // Salts go up from the ship, and a while later it rains on you
+    function callRain() {
+      if (!world.has('clouds')) return;
+      const x = clamp(toTX(me.x), 0, W - 1),
+        y = clamp(toTY(me.z), 0, H - 1);
+      if (!world.salted)
+        return toast(
+          world.showers ? 'The ship is still making salts' : 'The air is too dry for clouds',
+          world.showers ? `Ready in about ${lasting(world.called + SALTS - world.week)}` : 'It has to have rained once',
+        );
+      world.call(x, y);
+      sound.note('found');
+      toast('A shower is on its way down', 'It falls where you stand');
+      dirty = true;
+      label();
+      save();
     }
     function jump() {
       if (screen === 'play' && me.y <= ground.at(me.x, me.z) + 0.05) me.vy = 4.4;
@@ -3632,6 +3883,9 @@ void main(){
     setTouch(autoTouch());
     setSpeed(1);
     setSeed(seed, true);
+    blend = (notes.blend || []).map(kindOf).filter((k) => k >= 0);
+    mixing();
+    equip();
     setLayer('land');
     sky.life = green();
     sky.brew = world.rained ? 1 : 0;

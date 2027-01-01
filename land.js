@@ -881,7 +881,7 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
       const o = i * 4;
       M[o] = w.rock[i] * 2.55;
       M[o + 1] = Math.min(255, w.soil[i] * 2.55);
-      M[o + 2] = Math.min(255, w.dead[i] * 14);
+      M[o + 2] = Math.min(255, Math.max(w.dead[i] * 14, w.mulch[i] * 255));
       M[o + 3] = clamp((w.wet[i] - 4) / 55) * 255;
       let c = 0,
         cr = 0;

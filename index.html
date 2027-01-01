@@ -41,6 +41,7 @@
     <div id="corner"><button id="trends" data-do="graphs" aria-label="Graphs" title="Graphs (N)"><svg viewBox="0 0 24 24"><path d="M4 4v15.500h16M7.500 15.500l4-5 3.200 2.600L20 6"/></svg></button><button id="pause" data-do="menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button></div>
   </div>
   <div id="toast" role="status"></div>
+  <div id="parts" role="group" aria-label="What to pour" hidden></div>
   <div id="dock"><div id="tools" role="group" aria-label="Tools"></div><div id="acts" role="group" aria-label="Actions"></div></div>
   <button id="jump" class="pad">Jump</button><button id="use" class="pad">Use</button>
 </div>
@@ -73,6 +74,7 @@
   <h1>Your ship</h1>
   <div id="decks">
     <button data-do="galley"><span></span><b>Make food</b><small></small></button>
+    <button data-do="workshop"><span></span><b>Workshop</b><small></small></button>
     <button data-do="travel"><span><canvas width="480" height="300"></canvas></span><b>Travel to a new biome</b><small></small></button>
   </div>
   <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -85,6 +87,12 @@
   <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 
+<div id="workshop" class="sheet" hidden role="dialog" aria-label="Workshop">
+  <div class="page"><header><h1>Workshop</h1><button class="turn" data-do="ship">Back to the ship</button><p id="spare"></p></header><div id="tree"></div></div>
+  <section id="idea" aria-live="polite"></section>
+  <button class="x" data-do="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+
 <div id="travel" class="sheet" hidden role="dialog" aria-label="Places to fly to">
   <header><h1>Where to?</h1><button class="turn" data-do="ship">Back to the ship</button></header>
   <div id="pins" role="group" aria-label="Places on the planet"></div>
@@ -93,7 +101,7 @@
 </div>
 
 <div id="meal" class="sheet" hidden role="dialog" aria-label="A meal">
-  <div><div id="plate"></div><div class="told"><h1 id="dish"></h1><p id="memory"></p><p id="count" class="fine"></p><button class="big" data-do="eat">Eat</button></div></div>
+  <div><div id="plate"></div><div class="told"><h1 id="dish"></h1><p id="memory"></p><p id="gained"></p><p id="count" class="fine"></p><button class="big" data-do="eat">Eat</button></div></div>
 </div>
 
 <div id="menu" class="sheet" role="dialog" aria-label="Menu">
@@ -125,6 +133,7 @@
 <script src="biomes.js"></script>
 <script src="describe.js"></script>
 <script src="foods.js"></script>
+<script src="tech.js"></script>
 <script src="config.js"></script>
 <script src="terrain.js"></script>
 <script src="weather.js"></script>

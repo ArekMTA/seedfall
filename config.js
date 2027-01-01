@@ -14,15 +14,13 @@ const el = (tag, cls = '', ...kids) => {
   return e;
 };
 const I = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+// The first four are there from the start. The workshop makes the others (see TOOL_TECH)
 const TOOLS = [
   ['plant', 'Plant', ''],
-  ['dig', 'Dig', '<path d="M14.5 3.5l6 6M17.5 6.500L10 14M7.500 11.500l5 5c-1.500 3-4.500 4-8 4 0-3.500 0-7 3-9z"/>'],
-  ['raise', 'Pour', '<path d="M4 4h16l-5.500 7v3h-5v-3zM12 17v.01M9.500 20.500v.01M14.500 20.500v.01M12 21v.01"/>'],
-  ['level', 'Level', '<path d="M3 18.500h18M12 4v9M8.500 9.800L12 13.300l3.500-3.500M4 15l2-1.500M20 15l-2-1.500"/>'],
   [
-    'clear',
-    'Remove',
-    '<path d="M12 12v-8M12 8c-3 0-4.500-1.500-4.500-4C10 4 12 5.500 12 8zM12 9.500c0-2.500 1.500-4 4.500-4 0 2.500-1.500 4-4.500 4zM8 15l8 6M16 15l-8 6"/>',
+    'gather',
+    'Gather',
+    '<path d="M4 12.500h16c0 4.500-3.500 7.500-8 7.500s-8-3-8-7.500zM12 10V7.500M8.500 9.500L7 7M15.500 9.500L17 7M12 4v.01M6 4.500v.01M18 4.500v.01"/>',
   ],
   [
     'water',
@@ -30,21 +28,64 @@ const TOOLS = [
     '<path d="M12 3.500c3.500 4.500 5.500 7.300 5.500 10a5.500 5.500 0 0 1-11 0c0-2.700 2-5.500 5.500-10zM9.300 14a2.800 2.800 0 0 0 2.500 2.700"/>',
   ],
   [
-    'gather',
-    'Gather',
-    '<path d="M4 12.500h16c0 4.500-3.500 7.500-8 7.500s-8-3-8-7.500zM12 10V7.500M8.500 9.500L7 7M15.500 9.500L17 7M12 4v.01M6 4.500v.01M18 4.500v.01"/>',
+    'clear',
+    'Remove',
+    '<path d="M12 12v-8M12 8c-3 0-4.500-1.500-4.500-4C10 4 12 5.500 12 8zM12 9.500c0-2.500 1.500-4 4.500-4 0 2.500-1.500 4-4.500 4zM8 15l8 6M16 15l-8 6"/>',
   ],
+  ['dig', 'Dig', '<path d="M14.5 3.5l6 6M17.5 6.500L10 14M7.500 11.500l5 5c-1.500 3-4.500 4-8 4 0-3.500 0-7 3-9z"/>'],
+  ['raise', 'Pour', '<path d="M4 4h16l-5.500 7v3h-5v-3zM12 17v.01M9.500 20.500v.01M14.500 20.500v.01M12 21v.01"/>'],
+  ['level', 'Level', '<path d="M3 18.500h18M12 4v9M8.500 9.800L12 13.300l3.500-3.500M4 15l2-1.500M20 15l-2-1.500"/>'],
 ];
+const TOOL_TECH = { dig: 'shovel', raise: 'shovel', level: 'rake' };
+// Which parts of the hopper you can pour by themselves, and what makes that possible
+const PORTIONS = [
+  ['', 'Everything'],
+  ['rock', 'Rock', 'sieve'],
+  ['sand', 'Sand', 'sieve'],
+  ['silt', 'Silt', 'sieve'],
+  ['clay', 'Clay', 'sieve'],
+  ['organic', 'Organic', 'sieve'],
+  ['mulch', 'Mulch', 'mulch'],
+];
+// How to use what the workshop has made: with a mouse, and by touch
+const HOW = {
+  shovel: ['Made. Dig is tool 5, and Pour is tool 6', 'Made. Dig and Pour are with your other tools'],
+  rake: ['Made. Level is tool 7', 'Made. Level is with your other tools'],
+  pick: ['Made. Dig at the foot of a cliff', 'Made. Dig at the foot of a cliff'],
+  sieve: ['Made. Hold Pour, and press B to choose what comes out', 'Made. Hold Pour, and choose what comes out above the tools'],
+  blade: ['Made. Press R with Dig, Pour or Level in hand', 'Made. Tap the size button with Dig, Pour or Level in hand'],
+  patch: ['Made. Press R with seeds in hand', 'Made. Tap Single with seeds in hand'],
+  mixer: [
+    'Made. Open the seed vault and add two or three kinds to the mix',
+    'Made. Open the seed vault and add two or three kinds to the mix',
+  ],
+  sprinkler: ['Made. Press R with Water in hand', 'Made. Tap the size button with Water in hand'],
+  mulch: ['Made. Hold Pour, and press B until it says Mulch', 'Made. Hold Pour, and choose Mulch above the tools'],
+  clouds: ['Made. Press V where you want the rain', 'Made. Tap Shower where you want the rain'],
+  basket: ['Made. Press R with Gather in hand', 'Made. Tap the size button with Gather in hand'],
+  watch: ['Made. Look under the climate, top left', 'Made. Look under the climate, top left'],
+};
 const ACTS = [
   ['vault', 'Seeds', 'Q'],
   ['size', 'Patch', 'R'],
   ['scan', 'Scan', 'F'],
   ['about', 'About', 'E'],
   ['rest', 'Rest', 'C'],
+  ['cloud', 'Shower', 'V'],
 ];
 const SCREENS = { KeyQ: 'vault', Tab: 'vault', KeyM: 'map', KeyJ: 'notes', KeyN: 'graphs' }; // these keys open and close them
 // Every other key that does one thing
-const KEYS = { KeyR: 'size', KeyF: 'scan', KeyE: 'about', KeyC: 'rest', KeyG: 'same', KeyX: 'swap', Escape: 'menu' };
+const KEYS = {
+  KeyR: 'size',
+  KeyF: 'scan',
+  KeyE: 'about',
+  KeyC: 'rest',
+  KeyG: 'same',
+  KeyX: 'swap',
+  KeyB: 'portion',
+  KeyV: 'cloud',
+  Escape: 'menu',
+};
 const SPEEDS = [
   [0, 'Pause time', '<path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/>'],
   [1, 'Normal speed', '<path d="M8 5l11 7-11 7z"/>'],
@@ -171,7 +212,7 @@ const HELP = {
     ['Tools', 'Tap the one in hand to put it away'],
     ['Round map', 'Open the map and its layers'],
     ['Season dial', 'Open your field notes'],
-    ['Your ship', 'Walk up and tap it, to make food or fly to a new biome'],
+    ['Your ship', 'Walk up and tap it, to make food, come up with new tools or fly to a new biome'],
   ],
   keys: [
     ['W A S D', 'Walk. Shift to run, Space to jump'],
@@ -180,13 +221,15 @@ const HELP = {
     ['Q', 'Seed vault. A dot means a seed has just woken'],
     ['G', 'Take the seed of the plant you point at'],
     ['X', 'Swap back to the last seed'],
-    ['R', 'Tool size'],
+    ['R', 'Tool size, once the workshop has made a bigger one'],
+    ['B', 'Which part of your hopper to pour, with the sieve or mulch'],
+    ['V', 'Call down a shower, with cloud seeding'],
     ['F', 'Scan the ground'],
     ['E', 'About this seed or tool'],
     ['M', 'Map'],
     ['J', 'Field notes'],
     ['N', 'Graphs'],
-    ['Your ship', 'Walk up and click it, to make food or fly to a new biome'],
+    ['Your ship', 'Walk up and click it, to make food, come up with new tools or fly to a new biome'],
     ['C', 'Sit and rest, or sleep until morning'],
     ['H', 'Hide everything but the view'],
     ['T, P', 'Faster time, pause time'],

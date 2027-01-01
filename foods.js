@@ -561,8 +561,8 @@ function nearest(ks, hidden) {
   return best;
 }
 /* What the printer has to say about a tray that made nothing. knew: the foods you had already placed in that dish.
-   few: you are down to the last dishes, and one right food is worth a proper hint. Returns { say, sure: foods that certainly belong in it } */
-function verdict(near, knew = [], few = false) {
+   few: you are down to the last dishes, and one right food is worth a proper hint. notes: you have the flavour notes. Returns { say, sure: foods that certainly belong in it } */
+function verdict(near, knew = [], few = false, notes = false) {
   const called = (k) => FOODS[k].name.toLowerCase(),
     like = (k) => `something ${FOODS[k].is}`;
   if (!near) return { say: 'Nothing in there has anything to do with the rest.', sure: [] };
@@ -584,7 +584,15 @@ function verdict(near, knew = [], few = false) {
       sure: both,
     };
   if (!lacks.length)
-    return { say: `It is in there somewhere, under too much else. Leave out the ${called(extra[0])}, for a start.`, sure: both };
+    return {
+      say: `It is in there somewhere, under too much else. Leave out the ${notes ? extra.map(called).join(' and the ') : `${called(extra[0])}, for a start`}.`,
+      sure: both,
+    };
+  if (both.length > 1 && notes)
+    return {
+      say: `The ${both.map(called).join(' and the ')} belong together. The ${extra.map(called).join(' and the ')} can go, and it wants ${like(next)}.`,
+      sure: [...both, ~next],
+    };
   if (both.length > 1)
     return { say: `The ${called(both[0])} and the ${called(both[1])} belong together. The rest doesn't.`, sure: both };
   if (few) return { say: `The ${called(both[0])} would go with ${like(next)}, and not with this.`, sure: [...both, ~next] };

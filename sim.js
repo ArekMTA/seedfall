@@ -7,6 +7,7 @@ if (typeof module !== 'undefined')
     require('./species.js'),
     require('./biomes.js'),
     require('./foods.js'),
+    require('./tech.js'),
     require('./terrain.js'),
     require('./records.js'),
     require('./weather.js'),
@@ -38,6 +39,11 @@ const airing = (v) => 0.18 + v * 0.089;
 const PATCHY = 0.174; // how much the wind differs from tile to tile
 const WAKE = 0.88; // how much of the shelter behind a plant is left one tile further on
 const SLOPE = 0.18; // the wind drifts this many tiles down for each tile across
+const HOLD = [60, 240]; // cubic metres of earth the hopper carries, before and after the bigger one
+const MULCH = 0.05, // metres of organic matter that cover the ground completely
+  ROT = 0.003; // the share of it that turns to soil each week
+const SALTS = MONTH / 2; // weeks between two showers you call down yourself
+const AHEAD = 180; // seconds before it comes that the next weather is settled
 const DEW = 0.026,
   DEW_MAX = 0.37; // water the night air leaves on the ground each week, for each % of humidity, and the most it can leave
 const MAX_H = 3; // metres you can dig or raise
@@ -189,6 +195,7 @@ class World {
     for (const k of [
       ...['land', 'cliff', 'high', 'lofty', 'gravel'], // the lie of the land: see carve and shape
       ...['temp', 'hum', 'wind', 'water', 'soil', 'nitro', 'shade', 'shadeShrub', 'shadeTree', 'brew'], // conditions
+      ...['mulch'], // how much of the ground lies under it, 0..1
       ...['rock', 'dead', 'grip', 'silt'], // rock in %, litter not yet rotted, how firmly the ground is held in %, and earth carried by water in metres
       ...['wet', 'pool', 'fx', 'fy', 'seep'], // water: see below
       ...['lee', 'walls'], // wind and shade caused by the lie of the land
@@ -268,6 +275,8 @@ class World {
     this.made = {}; // DISHES the ship has made: the week of the first one, by id
     this.known = { [FIRST]: 1 }; // the recipes you have found or been given
     this.hunch = {}; // recipes you are on to: the foods you have worked out so far, as places in FOODS. ~k is a food only hinted at
+    this.tech = {}; // what the workshop has made, and the inspiration it took
+    this.called = -SALTS; // the week you last called down a shower
     this.tried = new Set(); // every mix that came to nothing
     this.gift = null; // the recipe the last goal brought back, until the game has shown it
     this.breeze = this.bio.wind; // the wind over the whole place, m/s
@@ -587,13 +596,32 @@ class World {
   }
   // Weather comes by chance, once there is weather at all. It keeps the player's time, not the planet's, so `seconds` are real ones.
   wait(seconds) {
-    if (!this.showers || (this.calm -= seconds) > 0) return;
+    if (!this.showers) return;
+    this.calm -= seconds;
+    if (this.calm < AHEAD) this.coming ||= this.brewing();
+    if (this.calm > 0) return;
+    const next = this.coming;
+    this.coming = null;
+    this.begins(next);
+  }
+  brewing() {
     const r = this.fate,
       odds = SPELLS.map((s) => (s.id === this.lastSpell ? 0 : s.odds(this) * (this.bio.odds[s.id] ?? 1))); // never the same twice running
     let n = r() * odds.reduce((a, b) => a + b, 0),
       k = 0;
     while (k < SPELLS.length - 1 && (n -= odds[k]) > 0) k++;
-    this.begins(SPELLS[k].id);
+    return SPELLS[k].id;
+  }
+  // Salts sent up from the ship bring a shower down on x, y
+  get salted() {
+    return this.has('clouds') && this.showers > 0 && this.week - this.called >= SALTS;
+  }
+  call(x, y) {
+    if (!this.salted) return false;
+    this.called = this.week;
+    this.table = Math.min(1, this.table + 0.017);
+    this.shower({ x, y, rad: 17, amt: 16, left: 4 });
+    return true;
   }
   begins(id) {
     const { weeks } = SPELLS.find((s) => s.id === id);
@@ -652,7 +680,7 @@ class World {
         if (clay[i] < loam) clay[i] += (loam - clay[i]) * 0.014;
         else {
           let roots = 0,
-            open = 1 - soil[i] / 40; // neither crumbly soil nor ground under leaves seals
+            open = 1 - soil[i] / 40 - this.mulch[i]; // neither crumbly soil nor ground under leaves seals
           for (let l = 0; l < PLACES.length; l++)
             if (sp[l][i]) {
               roots += SPECIES[sp[l][i] - 1].gives.loosen * size[l][i];
@@ -1075,6 +1103,7 @@ class World {
     this.stone[i] += (under - this.stone[i]) * k;
     this.soil[i] *= Math.exp(-dz / 0.55);
     this.dead[i] *= Math.exp(-dz / 0.1);
+    this.mulch[i] *= Math.exp(-dz / 0.1);
     if (this.clay[i] > this.clay0[i]) this.clay[i] += (this.clay0[i] - this.clay[i]) * (1 - Math.exp(-dz / 0.35)); // a layer of new clay is thin
     this.rock[i] = this.stone[i] * (100 - this.soil[i]);
   }
@@ -1209,6 +1238,50 @@ class World {
     this.bare(t, dz);
     return v;
   }
+  // How much of one part is in the hopper, in cubic metres. `sand` in there is all the fine earth, so sand alone is what is left of it
+  sifted(part) {
+    const h = this.hopper;
+    return Math.max(0, part === 'sand' ? h.sand - h.clay - h.silt : part === 'mulch' ? h.organic : h[part]);
+  }
+  // Pours one part and leaves the rest. Only what it is made of changes the ground: rock doesn't thin the clay between the stones
+  giveOne(c, t, m, part) {
+    const have = this.sifted(part),
+      h = this.hopper;
+    m = Math.min(m, MAX_H - this.fine[c], have / CELL_V);
+    if (m <= 0) return 0;
+    const v = m * CELL_V,
+      k = v / this.load,
+      dz = m / (FINE * FINE),
+      fine = part === 'sand' || part === 'clay' || part === 'silt';
+    this.blend(
+      t,
+      part === 'rock' ? 1 : fine ? 0 : this.stone[t],
+      part === 'organic' ? 100 : 0,
+      h.water / this.load,
+      dz,
+      fine ? (part === 'clay' ? 100 : 0) : this.clay[t],
+      fine ? (part === 'silt' ? 100 : 0) : this.silty[t],
+    );
+    h[part] = Math.max(0, h[part] - v);
+    if (part === 'clay' || part === 'silt') h.sand = Math.max(0, h.sand - v);
+    h.water *= 1 - Math.min(1, k);
+    this.laid(c, t, m, dz);
+    return v;
+  }
+  // A thin cover of organic matter, which adds no height
+  cover(x, y, r, by) {
+    const h = this.hopper;
+    let v = 0;
+    this.each(x, y, r, (c, t, k) => {
+      const m = Math.min(by * k * CELL_V, h.organic, (1 - this.mulch[t]) * MULCH * CELL_V * FINE * FINE);
+      if (m <= 0 || this.cliff[t] > 0.5 || this.pool[t] > POOL) return;
+      h.water *= 1 - m / this.load;
+      h.organic -= m;
+      this.mulch[t] = Math.min(1, this.mulch[t] + m / (MULCH * CELL_V * FINE * FINE));
+      v += m;
+    });
+    return v;
+  }
   // Breaks rock off a cliff. It is cut back from its face, never below the ground beside it.
   chip(c, t, m) {
     const { fine: F, base: B, hopper: h } = this,
@@ -1249,13 +1322,18 @@ class World {
       ...(h.sand > 1e-6 ? [((h.clay || 0) / h.sand) * 100, ((h.silt || 0) / h.sand) * 100] : [this.clay[t], this.silty[t]]),
     );
     for (const p in h) h[p] = Math.max(0, h[p] * (1 - k));
+    this.laid(c, t, m, dz);
+    return v;
+  }
+  // Fresh earth on top
+  laid(c, t, m, dz) {
     this.fine[c] += m;
     this.elev[t] += dz;
     this.loose[c] = Math.min(1, this.loose[c] + m * 8);
     this.cut[c] = Math.max(this.cut[c], 0.5);
     this.tread[c] = 0;
+    this.mulch[t] *= Math.exp(-dz / 0.1);
     this.harm(t, dz);
-    return v;
   }
   // Burying a plant damages it. Small ones go first.
   harm(t, dz) {
@@ -1273,19 +1351,23 @@ class World {
   ease(t) {
     return 1 / (1 + (this.rock[t] / 100) ** 1.5 * 3.2 + this.soil[t] * 0.004 + this.clay[t] * 0.008);
   }
-  dig(x, y, r, by) {
+  // hard: whether you can break rock off a cliff
+  dig(x, y, r, by, hard = true) {
     let v = 0;
     this.each(x, y, r, (c, t, k) => {
-      v += this.bed[c] && this.fine[c] < 0.001 ? this.chip(c, t, by * k * this.ease(t)) : this.take(c, t, by * k * this.ease(t));
+      const m = by * k * this.ease(t);
+      v += this.bed[c] && this.fine[c] < 0.001 ? (hard ? this.chip(c, t, m) : 0) : this.take(c, t, m);
     });
     if (v > 0) this.lift(x, y, r);
     this.unearth(x, y, r);
     return v;
   }
-  pour(x, y, r, by) {
+  // part: only this, out of everything in the hopper
+  pour(x, y, r, by, part) {
+    if (part === 'mulch') return this.cover(x, y, r, by);
     let v = 0;
     this.each(x, y, r, (c, t, k) => {
-      v += this.give(c, t, by * k);
+      v += part ? this.giveOne(c, t, by * k, part) : this.give(c, t, by * k);
     });
     return v;
   }
@@ -1516,8 +1598,28 @@ class World {
   climate() {
     this.light();
     this.blow();
-    const { sp, size, age, shade, wind, hum, temp, soil, nitro, wet, water, ground, elev, grip, stone, rock, dead, clay, silty } =
-      this;
+    const {
+      sp,
+      size,
+      age,
+      shade,
+      wind,
+      hum,
+      temp,
+      soil,
+      nitro,
+      wet,
+      water,
+      ground,
+      elev,
+      grip,
+      stone,
+      rock,
+      dead,
+      clay,
+      silty,
+      mulch,
+    } = this;
 
     // Water, air, soil
     const { temp: T0, hum: H0, wash, cold = 0 } = this.bio,
@@ -1564,6 +1666,7 @@ class World {
           (1 - 0.55 * sh) *
           (1 - soil[i] * 0.006) *
           (1 - 0.3 * cover) *
+          (1 - 0.6 * mulch[i]) *
           (1.1 - rock[i] * 0.003) * // stones on top slow drying
           (1.07 - clay[i] * 0.004 - silty[i] * 0.0018); // sand lets water go, silt and clay hold on to it
         wet[i] +=
@@ -1603,6 +1706,12 @@ class World {
         // Leaves and stems fall as litter, then rot into the ground. Rot needs damp, and in turn uses the organic matter up
         const moist = clamp((water[i] + ground[i] * 0.1) / 30),
           rot = dead[i] * (0.03 + 0.07 * moist);
+        if (mulch[i] > 0) {
+          // Mulch turns to soil from below, and is gone in a month or two
+          const gone = mulch[i] * ROT;
+          mulch[i] -= gone;
+          soil[i] = Math.min(100, soil[i] + gone * 14);
+        }
         dead[i] += 0.0075 * litter - rot;
         soil[i] = clamp(soil[i] + rot + 0.0075 * (baseSoil - soil[i] * (0.88 + 0.16 * moist)), 0, 100);
         stone[i] *= 1 - 0.00012 * drink - 0.00008 * Math.min(1, fix / 10) * (fix > 0) - 0.000002 * soil[i];
@@ -1787,27 +1896,52 @@ class World {
     const k = this.sp[l][i] - 1;
     if (k < 0 || this.ripe[l][i] < 1) return 0;
     const S = SPECIES[k],
-      n = Math.max(0, Math.min(S.seed.most - this.seeds[k], S.seed.crop + ((this.dice() * 3) | 0) - 1)),
+      n = Math.max(0, Math.min(this.most(k) - this.seeds[k], S.seed.crop + ((this.dice() * 3) | 0) - 1)),
       hungry = this.hasRoom(k);
     if (!n && !hungry) return 0; // nowhere to put either
     this.ripe[l][i] = 0;
     this.seeds[k] += n;
     if (hungry) {
       const [f, m] = foodOf(S);
-      this.food[f] = Math.min(PANTRY, this.food[f] + m);
+      this.food[f] = Math.min(this.larder, this.food[f] + m);
     }
     return n;
+  }
+  /* The workshop. Inspiration is never stored: it is what every dish you have made was worth, less what you have spent */
+  has(id) {
+    return id in this.tech;
+  }
+  get spare() {
+    const spent = Object.values(this.tech).reduce((a, n) => a + n, 0);
+    return DISHES.reduce((a, d) => a + (d.id in this.made ? worth(d) : 0), 0) - spent;
+  }
+  invent(id) {
+    const t = techOf(id);
+    if (this.has(id) || this.spare < t.cost || t.after?.some((a) => !this.has(a))) return false;
+    this.tech[id] = t.cost;
+    return true;
+  }
+  // Room for seeds of one kind, for each food, and for earth
+  most(k) {
+    return SPECIES[k].seed.most * (this.has('pouches') ? 2 : 1);
+  }
+  get larder() {
+    return PANTRY * (this.has('larder') ? 2 : 1);
+  }
+  get hold() {
+    return HOLD[+this.has('hopper')];
   }
   // Does this plant give a food the pantry has room for?
   hasRoom(k) {
     const f = foodOf(SPECIES[k]);
-    return !!f && this.food[f[0]] < PANTRY;
+    return !!f && this.food[f[0]] < this.larder;
   }
   // The vault and the pantry come along when you fly to another place
   board(from) {
     this.seeds = from.seeds.slice();
     this.food = from.food.slice();
     this.made = { ...from.made };
+    this.tech = { ...from.tech };
     this.known = { ...from.known };
     this.hunch = JSON.parse(JSON.stringify(from.hunch));
     this.tried = new Set(from.tried);
@@ -1844,7 +1978,7 @@ class World {
       near = nearest(ks, (m) => lost.includes(DISHES[m]) && PARTS[m].every((k) => ks.includes(k) || can(k))),
       id = near && DISHES[near[0]].id,
       knew = this.hunch[id] || [],
-      { say, sure } = verdict(near, knew, lost.length <= 12);
+      { say, sure } = verdict(near, knew, lost.length <= 12 || this.has('flavour'), this.has('flavour'));
     if (sure.length) this.hunch[id] = [...new Set([...knew, ...sure])].filter((k) => k >= 0 || !sure.includes(~k));
     this.tried.add(maskOf(ks));
     for (const k of ks) this.food[k]--;
@@ -1962,6 +2096,10 @@ class World {
     } else {
       this.place(k, i, x, y);
       this.sown.add(this.put * N + i);
+      if (this.has('rooting')) {
+        this.size[this.put][i] = 0.16; // past being a seedling
+        this.hp[this.put][i] = 0.85;
+      }
     }
     this.seeds[k]--;
     return true;
@@ -2011,7 +2149,7 @@ class World {
         else {
           // Any grown plant, wild or sown, leaves you its ripe seeds, or a single one between crops
           const k = this.sp[l][i] - 1;
-          if (this.mature(l, i) && !this.gather(l, i) && this.seeds[k] < SPECIES[k].seed.most) this.seeds[k]++;
+          if (this.mature(l, i) && !this.gather(l, i) && this.seeds[k] < this.most(k)) this.seeds[k]++;
           this.shed(l, i);
         }
         this.kill(l, i);
@@ -2121,6 +2259,7 @@ class World {
     ['silty', 2.5],
     ['vine', 2.5],
     ['snow', 2.5],
+    ['mulch', 250],
   ];
   save() {
     this.sync();
@@ -2159,10 +2298,12 @@ class World {
       green: this.green,
       rec: this.records.save(),
       bl: [this.births, this.deaths],
-      wx: [this.spell, Math.round(this.calm), this.lastSpell, 1], // the 1: calm is in seconds
+      wx: [this.spell, Math.round(this.calm), this.lastSpell, 1, this.coming], // the 1: calm is in seconds
       sd: this.seeds,
       fd: Object.fromEntries(FOODS.map((f, n) => [f.id, this.food[n]])),
       ds: this.made,
+      tk: this.tech,
+      cs: this.called,
       kn: [Object.keys(this.known), this.hunch, [...this.tried]],
       cal: 1, // soil that settles, and long years
       rp: this.ripe.map((a) => pack(a, 180)),
@@ -2194,7 +2335,7 @@ class World {
     });
     Object.assign(w, { week: d.week, green: d.green, records: Records.load(d.rec, names) });
     [w.births, w.deaths] = d.bl || [0, 0];
-    [w.spell, w.calm, w.lastSpell] = d.wx || [null];
+    [w.spell, w.calm, w.lastSpell, , w.coming] = d.wx || [null];
     if (!d.wx?.[3]) w.calm = mixed(CALM, 0.5); // it used to be weeks
     w.fate = rng(d.seed + d.week * 3 + 1);
     if (d.sd) {
@@ -2272,9 +2413,11 @@ class World {
     SPECIES.forEach((s, k) => up.has(s.id) && (w.awake[k] = 1));
     if (!d.a) w.rouse(w.kinds.length);
     w.woke.length = 0;
+    for (const [id, n] of Object.entries(d.tk || KEPT)) if (techOf(id)) w.tech[id] = n;
+    w.called = d.cs ?? -SALTS;
     for (const [id, n] of Object.entries(d.fd || {})) {
       const f = FOODS.findIndex((f) => f.id === (SWAPS[id] || id));
-      if (f >= 0) w.food[f] = clamp(w.food[f] + (n | 0), 0, PANTRY);
+      if (f >= 0) w.food[f] = clamp(w.food[f] + (n | 0), 0, w.larder);
     }
     for (const [id, week] of Object.entries(d.ds || {})) {
       const now = SWAPS[id] || id;
@@ -2293,4 +2436,4 @@ class World {
 // The parts of a week, in order
 const WEEK = ['begin', 'flow', 'erode', 'climate', 'grow', 'tally'];
 if (typeof module !== 'undefined')
-  module.exports = { World, texture, POOL, grade, FATAL, WEEK, ROOM, W, H, N, FINE, FW, FH, FN, CELL };
+  module.exports = { World, SALTS, texture, POOL, grade, FATAL, WEEK, ROOM, W, H, N, FINE, FW, FH, FN, CELL };

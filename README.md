@@ -119,6 +119,9 @@ A slow first-person game about bringing a dead desert planet back to life with s
 
 ## Food
 
+- `tech.js`: the workshop. The first bite of every dish is worth `worth(dish)` inspiration (1 to 3, and 1 for a secret one), and `TECHS` cost it. `World.tech` holds what has been made and what it took. Inspiration is never stored: `World.spare` adds it up from the dishes made. Everything can be had in the end, and `test.js` checks that there is half as much again as the tree costs.
+- Numbers ask the world: `hold` (the hopper), `most(k)` (a seed pouch), `larder` (the pantry). Tool sizes are in `widths` in `main.js`. Planets saved before the workshop get `KEPT` for nothing.
+- `World.pour(..., part)` pours one part of the hopper (the sieve), or `mulch`: a cover that slows drying and turns to soil. `World.call` is cloud seeding. `World.coming` is the next weather, settled `AHEAD` of time so that the weather watch tells the truth.
 - The story: years in space on printed rations. The ship's printer can make real food from what you grow.
 - Memories are written in the present tense, as if it were happening, to someone called only "you". They share a kitchen, a yellow table and a harbour, and never say that they are memories. `eat` in `main.js` shows them.
 - `foods.js`: `FOODS` (which plants give them) and `DISHES` (what they need, and the memory each brings back). Only plants people really eat from have an entry, and it is the part they eat: seeds, leaves, sap, flowers, pods, roots or fruit.

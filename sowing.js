@@ -5,7 +5,7 @@ class Sower {
   deal(layer, size) {
     const l = layer,
       key = l + ',' + size;
-    if (this.pattern?.key === key) return this.pattern;
+    if (this.pattern?.[key]) return this.pattern[key];
     const R = SPAN[size],
       p = [],
       a0 = Math.random() * 6.28,
@@ -20,7 +20,8 @@ class Sower {
           g = GAP[l] * (0.88 + Math.random() * 0.45);
         if (p.every((q) => Math.hypot(q[0] - x, q[1] - z) > g)) p.push([x, z]);
       }
-    return (this.pattern = Object.assign(p, { key }));
+    (this.pattern ||= {})[key] = p;
+    return p;
   }
   // Metres from a point to the plant in one place of a tile
   far(world, l, i, x, z) {
@@ -56,12 +57,23 @@ class Sower {
     });
     return free;
   }
+  // The same for several kinds at once: each gets its share of the scatter, so a mixed patch is no denser than any other
+  mixed(world, kinds, size, x, z) {
+    const o = [];
+    kinds.forEach((k) => {
+      const l = SPECIES[k].layer,
+        same = kinds.filter((j) => SPECIES[j].layer === l),
+        all = this.deal(l, size),
+        mine = all.filter((_, n) => n % same.length === same.indexOf(k)).slice(0, Math.ceil(all.length / kinds.length));
+      for (const s of this.spots(world, k, size, x, z, mine).slice(0, world.seeds[k]))
+        if (!o.some((q) => q.i === s.i && SPECIES[q.k].layer === l)) o.push({ ...s, k });
+    });
+    return o;
+  }
   // Where the seeds would go from here. A taken tile gives way to the nearest free one beside it.
-  spots(world, seed, size, x, z) {
-    const l = SPECIES[seed].layer,
-      o = [],
+  spots(world, seed, size, x, z, tries = this.deal(SPECIES[seed].layer, size)) {
+    const o = [],
       taken = new Set();
-    let tries = this.deal(l, size);
     // A single seed finds the nearest gap, within a step of where you point
     if (!size)
       tries = [
@@ -100,7 +112,7 @@ class Sower {
       for (let i = 0; i < N; i++) {
         if (world.ripe[l][i] < 1) continue;
         const k = world.sp[l][i] - 1;
-        const seeds = k >= 0 && world.seeds[k] < SPECIES[k].seed.most;
+        const seeds = k >= 0 && world.seeds[k] < world.most(k);
         // With the pouch full its seeds aren't shown, but its food still is
         if (seeds || (k >= 0 && world.hasRoom(k)))
           o.push({ l, i, x: toX(world.px(l, i)), z: toZ(world.py(l, i)), on: false, food: !seeds });

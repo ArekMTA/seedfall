@@ -2105,6 +2105,7 @@ body.free #acts [data-do='size'] {
   }
   #decks b {
     align-self: end;
+    font-size: 19px;
   }
   #spot {
     left: var(--l);
@@ -2877,7 +2878,7 @@ body.free #acts [data-do='size'] {
   }
 }
 @media (max-width: 860px), (max-height: 480px) {
-  body:has(#card:not([hidden])) #tag {
+  body:has(#card:not([hidden])) :is(#tag, #parts) {
     display: none;
   }
 }
@@ -2937,4 +2938,319 @@ body.free #acts [data-do='size'] {
   margin-left: -9px;
   border-radius: 9px;
   background: rgba(26, 18, 44, 0.6);
+}
+/* The workshop: four branches, and what the chosen idea is for */
+#workshop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 320px);
+  background: rgba(9, 26, 29, 0.9);
+}
+#workshop .page {
+  margin: 0;
+  max-width: none;
+  padding-right: 28px;
+}
+#spare {
+  margin: 8px 0 18px;
+  color: var(--dim);
+}
+#spare b {
+  font: 700 24px var(--serif);
+  color: var(--sun);
+}
+#tree {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 150px));
+  gap: 0 18px;
+  align-items: start;
+}
+#tree div {
+  position: relative;
+}
+#tree h3 {
+  margin: 0 0 14px;
+  text-align: center;
+  font-size: 18px;
+}
+/* Everything in a branch hangs from its first idea */
+#tree :is(.stem, .lit) button + button {
+  padding-top: 18px;
+}
+#tree :is(.stem, .lit) button + button::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  height: 14px;
+  width: 2px;
+  background: #2f5456;
+}
+#tree .lit button + button::before {
+  background: var(--sun);
+}
+#tree :is(.stem, .lit) button + button small {
+  top: 14px;
+}
+#tree button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  padding-bottom: 12px;
+  font-size: 14.5px;
+  line-height: 1.2;
+}
+#tree i,
+#idea i {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: #1c3d3f;
+  color: var(--dim);
+  box-shadow: 0 0 0 2px #2f5456;
+}
+#tree svg,
+#idea svg {
+  width: 30px;
+  height: 30px;
+}
+#tree span {
+  margin-top: 6px;
+}
+#tree small {
+  position: absolute;
+  top: -4px;
+  left: calc(50% + 14px);
+  min-width: 21px;
+  height: 21px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: #2f5456;
+  font: 700 13px/21px var(--sans);
+}
+#tree .can i {
+  color: var(--paper);
+  box-shadow: 0 0 0 2px var(--sun);
+}
+#tree .can small {
+  background: var(--sun);
+  color: var(--ink);
+}
+#tree .own i {
+  background: var(--sun);
+  color: var(--ink);
+  box-shadow: none;
+}
+#tree .own small {
+  display: none;
+}
+#tree .shut i {
+  color: rgba(253, 241, 218, 0.42);
+}
+#tree .shut span {
+  color: var(--dim);
+}
+#tree [aria-pressed='true'] i {
+  outline: 3px solid var(--paper);
+  outline-offset: 3px;
+}
+#tree .new i {
+  animation: made 0.7s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes made {
+  from {
+    transform: scale(0.5);
+  }
+}
+#idea {
+  position: sticky;
+  top: 76px;
+  align-self: start;
+  margin: 76px var(--r) 20px 0;
+  padding: 22px;
+  border-radius: 22px;
+  background: #16363a;
+}
+#idea h2 {
+  margin: 14px 0 8px;
+}
+#idea i {
+  color: var(--sun);
+}
+#idea .fine {
+  margin-top: 12px;
+}
+#idea .big {
+  margin-top: 18px;
+}
+#idea .big:disabled {
+  opacity: 0.45;
+}
+#gained {
+  font: 700 21px var(--serif);
+  color: var(--sun);
+}
+#meal:not(.eaten) #gained {
+  opacity: 0;
+}
+#meal.eaten #gained {
+  animation: told 1.2s 4.2s both;
+}
+#decks [data-do='workshop'] svg {
+  width: 76px;
+  height: 76px;
+  color: var(--sun);
+}
+#decks .no svg {
+  color: var(--dim);
+}
+/* What to pour, above the tools */
+#parts {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--b) + 98px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+}
+#parts button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 18px;
+  background: rgba(14, 36, 38, 0.72);
+  font-size: 14px;
+}
+#parts [aria-pressed='true'] {
+  background: var(--paper);
+  color: var(--ink);
+  text-shadow: none;
+}
+#parts .none:not([aria-pressed='true']) {
+  display: none;
+}
+#parts s {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+#parts s[class=''] {
+  display: none;
+}
+#parts .rock {
+  background: #9c8077;
+}
+#parts .sand {
+  background: #f0c391;
+}
+#parts .silt {
+  background: #a9b6a0;
+}
+#parts .clay {
+  background: #b0563f;
+}
+#parts :is(.organic, .mulch) {
+  background: #8a5f3e;
+}
+#acts .wait {
+  opacity: 0.55;
+}
+#climate .next {
+  color: var(--dim);
+}
+.seed.mixed canvas {
+  box-shadow: 0 0 0 3px var(--leaf);
+}
+#seed [data-do='blend'] {
+  display: block;
+  margin: 12px 0 0;
+  min-height: 40px;
+}
+@media (min-width: 761px) {
+  #decks:has([data-do='workshop']) {
+    grid-template-columns: repeat(3, minmax(0, 280px));
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  #workshop {
+    display: block;
+  }
+  #workshop .page {
+    padding-right: 20px;
+    padding-bottom: 260px;
+  }
+  #tree {
+    gap: 0 4px;
+  }
+  #tree button {
+    font-size: 13px;
+  }
+  #idea {
+    position: fixed;
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, var(--b));
+    margin: 0;
+    padding: 16px 18px;
+    box-shadow: 0 -8px 30px rgba(6, 18, 20, 0.7);
+  }
+  #idea i {
+    display: none;
+  }
+  #idea h2 {
+    margin-top: 0;
+  }
+  #idea .big {
+    margin-top: 12px;
+  }
+}
+/* No room for a row of them: the one you are pouring, and a tap brings the next */
+@media (max-width: 760px) and (orientation: portrait) {
+  body.touch #parts {
+    bottom: calc(var(--b) + 196px);
+  }
+  body.touch #parts button:not([aria-pressed='true']) {
+    display: none;
+  }
+}
+@media (max-height: 480px) {
+  #workshop .page {
+    padding-top: var(--t);
+  }
+  #idea {
+    top: 64px;
+    margin-top: 64px;
+    padding: 16px 18px;
+  }
+  #idea i {
+    display: none;
+  }
+  #idea h2 {
+    margin-top: 0;
+  }
+  body.touch #parts {
+    max-width: calc(100vw - 420px);
+  }
+  body.touch #parts small {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #tree .new i,
+  #meal.eaten #gained {
+    animation: none;
+  }
+}
+@media (max-width: 480px) and (min-height: 481px) {
+  #card {
+    max-height: 42vh;
+  }
 }

@@ -731,7 +731,7 @@ const GOALS = [
   {
     id: 'hollows',
     text: 'Make 25 damp tiles in hollows you have dug',
-    hint: 'Pick Dig and hold it on the ground. Rain runs into hollows, and the wind passes over them. Sow around the rim, or sand will slide in and fill them.',
+    hint: 'It takes a shovel, from the workshop in your ship. Then pick Dig and hold it on the ground. Rain runs into hollows, and the wind passes over them. Sow around the rim, or sand will slide in and fill them.',
     test: (s) => [s.catch, 25],
     unit: '',
   },

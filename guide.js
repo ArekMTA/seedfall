@@ -27,11 +27,11 @@ const LESSONS = [
     done: (g, since) => since.planted(SALTBUSH) > 0,
   },
   {
-    title: 'Now sow a whole patch',
-    keys: 'Press <kbd>R</kbd> for a wider spread, then click. Plants shelter each other, so they do best in company.',
-    touch: 'Tap Single to change it to Patch, then tap Use. Plants shelter each other, so they do best in company.',
-    glow: '#acts [data-do=size]',
-    done: (g, since) => since.planted(SALTBUSH) > 3,
+    title: 'Give it some company',
+    keys: 'Plant three more close by. Plants shelter each other, so they do best together.',
+    touch: 'Plant three more close by. Plants shelter each other, so they do best together.',
+    glow: '#use',
+    done: (g, since) => since.planted(SALTBUSH) > 2,
   },
   {
     title: 'Choose another seed',
@@ -68,9 +68,9 @@ const LESSONS = [
   },
   {
     title: 'The rest is up to you',
-    keys: 'Plants calm the wind, build soil and dampen the air. As the land gets kinder, more seeds wake up, and one day it will rain. Your seeds are limited, but grown plants ripen more, and some give real food too. The ship can turn it into what you have missed all these years. Your first goal comes next. Press <kbd>E</kbd> to read about any tool.',
+    keys: 'Plants calm the wind and build soil. As the land gets kinder more seeds wake up, and one day it will rain. Grown plants ripen new seeds, and some give real food. Sow Indian wheat, take the grain to your ship and make flatbread: a good meal gives you ideas, and the workshop turns ideas into tools, a shovel first. Press <kbd>E</kbd> to read about any tool.',
     touch:
-      'Plants calm the wind, build soil and dampen the air. As the land gets kinder, more seeds wake up, and one day it will rain. Your seeds are limited, but grown plants ripen more, and some give real food too. The ship can turn it into what you have missed all these years. Your first goal comes next.',
+      'Plants calm the wind and build soil. As the land gets kinder more seeds wake up, and one day it will rain. Grown plants ripen new seeds, and some give real food. Sow Indian wheat, take the grain to your ship and make flatbread: a good meal gives you ideas, and the workshop turns ideas into tools, a shovel first.',
     last: true,
     done: () => false,
   },
@@ -79,8 +79,7 @@ const LESSONS = [
 const ARRIVES = [
   ['#tools', 2],
   ['#tools button:nth-child(n+2)', 8],
-  ['#acts', 3],
-  ['#acts [data-do=vault]', 4],
+  ['#acts, #acts [data-do=vault]', 4],
   ['#acts [data-do=scan]', 5],
   ['#acts [data-do=about], #acts [data-do=rest]', 8],
   ['#season, #speeds, #climate', 7],

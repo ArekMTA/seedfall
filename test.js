@@ -665,6 +665,72 @@ for (const seed of seeds('desert')) {
         `   all ${REAL.length} recipes found in ${tries} tries, and ${odd.filter((d) => b.known[d.id]).length} of ${odd.length} secrets`,
       );
       odd.forEach((d) => assert(c.food.fill(9) && c.mix(PARTS[DISHES.indexOf(d)]).dish === d && c.make(d)));
+      // The workshop: inspiration is enough for everything, ideas come in order, and old planets keep their tools
+      {
+        const { TECHS, BRANCHES, worth, techOf } = require('./tech.js'),
+          all = REAL.reduce((a, d) => a + worth(d), 0),
+          cost = TECHS.reduce((a, t) => a + t.cost, 0);
+        assert(all >= cost * 1.5, `inspiration for ${cost}, and ${all} to be had`);
+        assert.equal(worth(DISHES[0]), techOf('shovel').cost, 'the first meal pays for the shovel');
+        assert(TECHS.every((t) => BRANCHES.some((b) => b.id === t.branch) && (t.after || []).every(techOf)));
+        const v = new World(5);
+        assert(!v.invent('shovel') && v.spare === 0);
+        v.made.bread = 1;
+        assert(!v.invent('rake') && v.invent('shovel') && !v.invent('shovel') && v.spare === 0);
+        REAL.forEach((d) => (v.made[d.id] = 1));
+        for (let n = 0; n < TECHS.length; n++) TECHS.forEach((t) => v.invent(t.id));
+        assert.deepEqual([Object.keys(v.tech).length, v.spare], [TECHS.length, all - cost]);
+        const saved = JSON.parse(JSON.stringify(v.save())),
+          back = World.load(saved);
+        assert.deepEqual([back.tech, back.spare], [v.tech, v.spare]);
+        delete saved.tk;
+        const older = World.load(saved);
+        assert(older.has('shovel') && older.has('patch') && !older.has('sieve') && older.spare === all, 'kept for nothing');
+        // The sieve pours one part and keeps the rest, and nothing is lost
+        const at = 20 * W + 60;
+        v.hopper = { rock: 2, sand: 10, organic: 3, water: 50, clay: 3, silt: 2 };
+        const load = v.load,
+          clay = v.clay[at];
+        let out = 0;
+        for (let n = 0; n < 30; n++) out += v.pour(60.5, 20.5, 1, 0.1, 'sand');
+        assert(out > 3 && Math.abs(v.load + out - load) < 1e-4 && v.hopper.clay === 3 && v.hopper.rock === 2);
+        assert(Math.abs(v.sifted('sand') - (5 - out)) < 1e-4 && v.clay[at] <= clay, 'sand thins the clay');
+        v.pour(64.5, 20.5, 1, 0.3, 'organic');
+        assert(v.soil[20 * W + 64] > 30 && v.hopper.organic < 3);
+        // Mulch keeps the ground under it damp, and turns to soil
+        const wet = [0, 1].map((m) => {
+          const q = new World(5);
+          q.hopper.organic = 9;
+          if (m) for (let n = 0; n < 20; n++) q.pour(50.5, 30.5, 2, 0.05, 'mulch');
+          const i = 30 * W + 50,
+            soil = q.soil[i];
+          assert(Math.abs(q.mulch[i] - m) < 0.05);
+          q.wet[i] = 60;
+          for (let n = 0; n < 60; n++) q.tick();
+          return [q.wet[i], q.soil[i] - soil];
+        });
+        assert(wet[1][0] > wet[0][0] * 1.3 && wet[1][1] > wet[0][1] + 1, 'mulch holds water: ' + wet);
+        // A shovel is no use on a cliff
+        const c = v.base.findIndex(
+            (_, c) => v.bed[c] && v.cliff[((c / FW / FINE) | 0) * W + (((c % FW) / FINE) | 0)] > 0.4 && v.fine[c] < 0.001,
+          ),
+          [cx, cy] = [((c % FW) + 0.5) / FINE, (((c / FW) | 0) + 0.5) / FINE],
+          f = v.fine[c];
+        for (let n = 0; n < 9; n++) v.dig(cx, cy, 0.3, 0.3, false);
+        assert.equal(v.fine[c], f);
+        // Rain on demand, once it rains at all
+        assert(!v.call(48, 32));
+        v.showers = v.rained = 1;
+        const w0 = v.wet[32 * W + 48] + v.pool[32 * W + 48];
+        assert(v.call(48, 32) && !v.call(48, 32) && v.wet[32 * W + 48] + v.pool[32 * W + 48] > w0);
+        // The next weather is settled ahead of time, and comes as foretold
+        v.calm = 200;
+        v.coming = null;
+        v.wait(100);
+        const next = v.coming;
+        v.wait(101);
+        assert(next && v.spell.id === next && !v.coming);
+      }
       // Whatever you put in, it goes wrong in a way that has a name, and always the same way
       const seen = {};
       for (let m = 1; m < 1 << FOODS.length; m += 1 + ((m * 7) % 4001)) {
