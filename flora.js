@@ -495,7 +495,7 @@ class PlantGeo extends Geo {
     }
   }
   // Small things scattered over the outside of a mass: blossoms, berries
-  dots(x, y, z, rx, ry, rz, n, size, cell, cols, { flat = -0.35, kind = 3 } = {}) {
+  dots(x, y, z, rx, ry, rz, n, size, cell, cols, { flat = -0.35, kind = 3, pick = 0 } = {}) {
     if (rx > 1) {
       size *= 0.7;
       n = Math.round(n * 1.5);
@@ -511,23 +511,25 @@ class PlantGeo extends Geo {
           .clone()
           .add(V3(this.rand(-0.3, 0.3), this.rand(-0.1, 0.4), this.rand(-0.3, 0.3)))
           .normalize(),
-        s = size * this.rand(0.75, 1.25) * Math.sqrt(this.grow);
-      this.card(
-        x + d.x * rx * 0.97,
-        y + d.y * ry * 0.97,
-        z + d.z * rz * 0.97,
-        f,
-        this.r() * 6.28,
-        s,
-        s,
-        cell,
-        cols[i % cols.length],
-        d
-          .clone()
-          .add(V3(0, 0.4, 0))
-          .normalize(),
-        { kind, sway: 1 },
-      );
+        s = size * this.rand(0.75, 1.25) * Math.sqrt(this.grow),
+        at = [x + d.x * rx * 0.97, y + d.y * ry * 0.97, z + d.z * rz * 0.97],
+        one = () =>
+          this.card(
+            ...at,
+            f,
+            this.r() * 6.28,
+            s,
+            s,
+            cell,
+            cols[i % cols.length],
+            d
+              .clone()
+              .add(V3(0, 0.4, 0))
+              .normalize(),
+            { kind, sway: 1 },
+          );
+      if ((i * 0.618) % 1 < pick) this.crop(...at, one);
+      else one();
     }
   }
   // A limb that bends on its way
@@ -868,28 +870,25 @@ class PlantGeo extends Geo {
         ...(main ? {} : { core: 0 }),
       });
       if (bloom)
-        this.dots(x, y, z, R * 1.04, R * flat * 1.04, R * 1.04, bloom.n * (R / blob) ** 2, bloom.size, bloom.cell, bloom.cols);
+        this.dots(x, y, z, R * 1.04, R * flat * 1.04, R * 1.04, bloom.n * (R / blob) ** 2, bloom.size, bloom.cell, bloom.cols, {
+          pick: bloom.pick,
+        });
       // Fruit hangs round the sides and underneath
       if (fruit && this.q === 1)
         for (let i = this.many(fruit.n * (R / blob) ** 2); i > 0; i--) {
           const a = this.r() * 6.28,
             up = this.rand(-0.75, 0.35),
             k = R * Math.sqrt(1 - up * up) * 1.02,
-            s = fruit.r * this.rand(0.85, 1.15);
-          this.ball(
-            x + Math.cos(a) * k,
-            y + R * flat * up,
-            z + Math.sin(a) * k,
-            s,
-            s * 0.94,
-            s,
-            fruit.cols[i % fruit.cols.length],
-            {
+            s = fruit.r * this.rand(0.85, 1.15),
+            long = fruit.long || 0.94, // pods hang down
+            at = [x + Math.cos(a) * k, y + R * flat * up, z + Math.sin(a) * k];
+          this.crop(...at, () =>
+            this.ball(at[0], at[1] - (long > 1 ? s * long : 0), at[2], s, s * long, s, fruit.cols[i % fruit.cols.length], {
               kind: 2,
-              seg: 6,
+              seg: fruit.seg || 6,
               sway: 0.4,
               ao: 1,
-            },
+            }),
           );
         }
     };
@@ -1002,19 +1001,15 @@ const FLORA = {
           z = Math.sin(a) * d * wide,
           h = tall * g.dice(0.7, 1.25);
         g.tuft(x, z, g.less(10), 0.3 * h, 0.2, 0.012, C('#77833f', '#8f8f4b'), C('#d3bf7a', '#c1b768'));
-        for (let k = 0; k < g.many(g.less(ripe)); k++)
-          g.stand(
-            x + g.rand(-0.08, 0.08),
-            0.16 * h,
-            z + g.rand(-0.08, 0.08),
-            g.r() * 6.28,
-            g.rand(0.24, 0.34) * h,
-            0.07,
-            0.12,
-            CELLS.plume,
-            C('#f3e3b4', '#e8cf95')[k % 2],
-            { kind: 3, droop: 0.3 },
+        for (let k = 0; k < g.many(g.less(ripe)); k++) {
+          const at = [x + g.rand(-0.08, 0.08), 0.16 * h, z + g.rand(-0.08, 0.08)];
+          g.crop(...at, () =>
+            g.stand(...at, g.r() * 6.28, g.rand(0.24, 0.34) * h, 0.07, 0.12, CELLS.plume, C('#f3e3b4', '#e8cf95')[k % 2], {
+              kind: 3,
+              droop: 0.3,
+            }),
           );
+        }
       });
     },
   },
@@ -1044,7 +1039,8 @@ const FLORA = {
           z = Math.sin(a) * u * wide * 1.15,
           y = tall * (1.02 - u * 0.42) * g.dice(0.88, 1.1);
         g.crown(x, y, z, r, r * g.dice(0.7, 0.95), r, g.q < 1 ? 105 * r * r : 120 * r * r, 0.4, CELLS.small, c, { flat: -0.6 });
-        if (g.form % 3 !== 1) g.dots(x, y, z, r * 1.02, r * 0.85, r * 1.02, 22 * r, 0.22, CELLS.puff, C('#e9d9a0', '#dfc98c'));
+        if (g.form % 3 !== 1)
+          g.dots(x, y, z, r * 1.02, r * 0.85, r * 1.02, 22 * r, 0.22, CELLS.puff, C('#e9d9a0', '#dfc98c'), { pick: 0.6 });
       }
     },
   },
@@ -1242,8 +1238,11 @@ const FLORA = {
             { sway: 0.4 },
           );
         }
-        if (flowers)
+        // You take the flowers you can reach, and leave a few for later
+        const flame = () =>
           g.cross(x, h - 0.06, z, g.rand(0.3, 0.5), 0.15, CELLS.spike, C('#ff5436', '#ff7a4e')[i % 2], { kind: 3, start: 0.92 });
+        if (flowers && i % 4) g.crop(x, h, z, flame);
+        else if (flowers) flame();
       }
     },
   },
@@ -1324,6 +1323,7 @@ const FLORA = {
         size: 0.95,
         cell: CELLS.feather,
         cols: C('#4a7038', '#7fa04c', '#c2cf7c'),
+        fruit: { n: 6, r: 0.022, long: 4.6, seg: 5, cols: C('#9aa656', '#b9a766', '#87984a') },
         bloom: { n: g.of(13, 18, 9, 14, 6, 16), size: 0.34, cell: CELLS.puff, cols: C('#ffd74f', '#ffe685', '#f6c33a') },
         o: { core: 0.4 },
       });
@@ -1351,6 +1351,7 @@ const FLORA = {
         size: 0.98,
         cell: CELLS.feather,
         cols: C('#2f4a2b', '#5b7a3c', '#a5b85c'),
+        fruit: { n: 7, r: 0.022, long: 5, seg: 5, cols: C('#d8b36a', '#c99a55', '#e0c285') },
       });
     },
   },
@@ -1373,7 +1374,7 @@ const FLORA = {
           return P;
         },
         crown = (x, y, z, r, n) =>
-          ring(g.many(n), (b, d) => {
+          ring(g.many(n), (b, d, i) => {
             const f = V3(Math.cos(b) * d, 1, Math.sin(b) * d).normalize();
             g.card(
               x + Math.cos(b) * d * r * 0.9,
@@ -1388,6 +1389,16 @@ const FLORA = {
               f,
               { kind: 3, sway: 0 },
             );
+            // Red fruit between the flowers
+            if (i % 3 === 0 && g.q > 0.2) {
+              const at = [x + Math.cos(b + 1) * d * r * 0.95, y + r * 0.9 - d * d * 0.11, z + Math.sin(b + 1) * d * r * 0.95];
+              g.crop(...at, () =>
+                g.ball(at[0], at[1] + 0.05, at[2], 0.042, 0.07, 0.042, C('#c8324a', '#a92a44')[((i / 3) % 2) | 0], {
+                  seg: 7,
+                  ao: 1,
+                }),
+              );
+            }
           });
       // The young ones are a single column. Arms come with age, each at its own height
       const H1 = g.of(4.6, 3.1, 4.2, 5.4, 5, 4.4),
@@ -1567,6 +1578,43 @@ const FLORA = {
             },
           );
         });
+        // Dates, in long bunches under the crown
+        if (g.q > 0.2)
+          for (let i = 0; i < 4; i++) {
+            const a = way + i * 1.57 + 0.5,
+              [dx, dz] = [Math.cos(a), Math.sin(a)],
+              X = cx + dx * 1.15,
+              Z = cz + dz * 1.15;
+            g.crop(cx + dx * 0.2, top, cz + dz * 0.2, () => {
+              g.tube(
+                [
+                  [cx + dx * 0.15, top + 0.05, cz + dz * 0.15, 0.03],
+                  [cx + dx * 0.8, top + 0.2, cz + dz * 0.8, 0.025],
+                  [X, top - 0.35, Z, 0.018],
+                ],
+                4,
+                col('#d9a441'),
+              );
+              for (let j = 0; j < (g.q < 1 ? 2 : 13); j++) {
+                const t = j / (g.q < 1 ? 2 : 13),
+                  w = 0.17 * Math.sin(0.5 + t * 2.4),
+                  s = g.q < 1 ? 0.16 : 0.068;
+                g.ball(
+                  X + Math.cos(j * 2.4) * w,
+                  top - 0.3 - t * 0.8,
+                  Z + Math.sin(j * 2.4) * w,
+                  s,
+                  s * 1.35,
+                  s,
+                  C('#8a4a22', '#b56a2c', '#6e3a1f')[j % 3],
+                  {
+                    seg: 5,
+                    ao: 0.9,
+                  },
+                );
+              }
+            });
+          }
         const leaves = Math.round((g.q === 1 ? 34 : g.q > 0.2 ? 17 : 11) * (m ? 0.8 : 1)),
           big = g.q < 0.2 ? 1.25 : 1;
         for (let i = 0; i < leaves; i++) {
@@ -1633,6 +1681,7 @@ const FLORA = {
         size: 1.6,
         cell: CELLS.broad,
         cols: C('#1f4a30', '#3c7c40', '#86b858'),
+        fruit: { n: 6, r: 0.1, seg: 5, cols: C('#6b3f63', '#8a4f6a', '#7d8f4a') },
         o: { core: 0.6 },
       });
       // Roots let down from the branches. The old ones have reached the ground and thickened into props.
@@ -1682,7 +1731,7 @@ const FLORA = {
         size: 1.7,
         cell: CELLS.broad,
         cols: C('#27563a', '#4f9048', '#a9cf6c'),
-        bloom: { n: g.of(0, 3, 0, 4, 0, 3), size: 0.7, cell: CELLS.puff, cols: C('#fff6ea', '#f7dfe2', '#ffffff') },
+        bloom: { n: g.of(0, 3, 0, 4, 0, 3), size: 0.7, cell: CELLS.puff, cols: C('#fff6ea', '#f7dfe2', '#ffffff'), pick: 0.8 },
         o: { core: 0.56 },
       });
       // Buttresses, like walls leaning on the trunk
@@ -1743,7 +1792,11 @@ const FLORA = {
 /* Wind in the leaves. The pace is fixed and only the reach follows the wind: multiplying time by a gust that changes makes plants thrash
    faster and faster as the hours go by. */
 const WINDY = `float gust(vec2 p){return texture2D(uWind,p/uSize+.5).r*(.30+1.15*nz(p*.0065-vec2(uTime*.009,uTime*.002)).r);}\n`;
+/* Fruit, pods and flowers that you pick. aAt: the way from a corner to where its fruit hangs. aGone: how much of the crop is missing from this
+   plant, 1 just after you picked it. Plants without a crop have neither, which reads as 0. */
+const PICKED = '\nattribute vec3 aAt;attribute float aGone;\n#define PLACE (position+aAt*aGone)\n';
 const SWAY = `vK=aK;vC=color;
+if(aGone>.01&&dot(aAt,aAt)>0.)vC=mix(vC,vec3(.20,.31,.07),smoothstep(.0,.45,aGone)*.8); // still green
 #ifdef USE_INSTANCING_COLOR
 vC*=instanceColor;
 #endif
@@ -1762,7 +1815,7 @@ function farPlantMaterial(F, tree) {
     side: THREE.DoubleSide,
     alphaToCoverage: true,
     uniforms: { uAtlas: { value: atlas }, uBend: { value: F.bend }, uFall: { value: F.fall || 0 } },
-    head: `attribute vec3 aK;varying vec3 vK;uniform float uBend,uFall;\n${WINDY}`,
+    head: `attribute vec3 aK;varying vec3 vK;uniform float uBend,uFall;\n${WINDY}${PICKED}`,
     vert:
       SWAY +
       `ao=aK.z;bool cardy=aK.x<.5||(aK.x>2.5&&aK.x<3.5);through=cardy?.62:aK.x>3.5&&aK.x<4.5?.85:0.;soft=cardy||aK.x>3.5?.55:.1;if(aK.x>.5&&aK.x<1.5){vC*=.9;${tree ? 'float mo=texture2D(uLive,w.xz/uSize+.5).g*step(w.y,300.);vC=mix(vC,vec3(.13,.20,.05),smoothstep(.3,.8,mo)*.75);' : ''}}if(aK.x>6.5)vC*=.8;
@@ -1807,7 +1860,7 @@ function plantMaterial(F, tree) {
     side: THREE.DoubleSide,
     alphaToCoverage: true,
     uniforms: { uAtlas: { value: atlas }, uBend: { value: F.bend }, uFall: { value: F.fall || 0 } },
-    head: `attribute vec3 aK;varying vec3 vK,vC;varying float vFade;uniform float uBend;\n${WINDY}`,
+    head: `attribute vec3 aK;varying vec3 vK,vC;varying float vFade;uniform float uBend;\n${WINDY}${PICKED}`,
     vert:
       SWAY +
       `
@@ -1846,8 +1899,8 @@ const plantDepth = new THREE.MeshDepthMaterial({
 // The dark heart of a crown casts no shadow, so light comes down through the leaves in patches
 plantDepth.onBeforeCompile = (sh) => {
   sh.vertexShader =
-    'attribute vec3 aK;varying float vHeart;\n' +
-    sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvHeart=aK.x;');
+    'attribute vec3 aK,aAt;attribute float aGone;varying float vHeart;\n' +
+    sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed+=aAt*aGone;vHeart=aK.x;');
   sh.fragmentShader =
     'varying float vHeart;\n' +
     sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif(vHeart>6.5)discard;');
@@ -1862,6 +1915,7 @@ class Plants {
     this.next = 0;
     this.shown = PLACES.map(() => new Float32Array(N));
     this.was = PLACES.map(() => new Uint8Array(N));
+    this.bare = PLACES.map(() => new Float32Array(N)); // how much of its crop each plant is missing, eased
     this.born = new Map();
     this.scene = scene;
     this.kinds = SPECIES.map((s, k) => ({ s, k, lod: [] })); // empty until `bring`
@@ -1883,7 +1937,10 @@ class Plants {
         const g = new PlantGeo(rng(k * 97 + 5 + v * 1009), q, rng(k * 131 + v * 7 + 3), v);
         F.make(g);
         g.warp(s.id === 'saguaro' ? 0.04 : 0.1);
-        return crowd(scene, g.done(), far ? thin : mat, far === 2 ? 1500 : far ? 700 : [400, 300, 150][l], true, {
+        const most = far === 2 ? 1500 : far ? 700 : [400, 300, 150][l],
+          shape = g.done();
+        if (g.off) shape.setAttribute('aGone', new THREE.InstancedBufferAttribute(new Float32Array(most), 1));
+        return crowd(scene, shape, far ? thin : mat, most, true, {
           customDepthMaterial: plantDepth,
           visible: false,
           receiveShadow: true,
@@ -1983,6 +2040,8 @@ class Plants {
       n = lod.map(() => 0),
       M = lod.map((m) => m.instanceMatrix.array),
       K = lod.map((m) => m.instanceColor.array),
+      G = lod.map((m) => m.geometry.attributes.aGone?.array),
+      bears = G.some(Boolean),
       L = (this.list ||= []),
       P = (this.rest ||= []),
       CARDS = lod.length - 1,
@@ -2006,7 +2065,10 @@ class Plants {
         if (was[i] !== k + 1) {
           was[i] = k + 1;
           if (!this.born.has(g * N + i)) show[i] = 0;
+          this.bare[g][i] = 1;
         }
+        // Picked fruit goes at once, and comes back as the next crop swells. Plants too young for a crop have none
+        if (bears) this.bare[g][i] += (Plants.missing(world, k, g, i) - this.bare[g][i]) * 0.6;
         // Growth is eased. A new plant in an old one's place just starts small: only grass dies back in view
         if (l && size[i] < show[i] - 0.02) show[i] = size[i];
         else show[i] += (size[i] - show[i]) * 0.3;
@@ -2084,6 +2146,7 @@ class Plants {
       K[o][j * 3] = b * (1 + w + sick * 0.25);
       K[o][j * 3 + 1] = b * (1 - sick * 0.22);
       K[o][j * 3 + 2] = b * (1 - w - sick * 0.5);
+      if (G[o]) G[o][j] = this.bare[g][i];
     }
     lod.forEach((m, o) => showCrowd(m, n[o]));
   }
@@ -2110,9 +2173,12 @@ class Plants {
     for (let l = 0; l < PLACES.length; l++) {
       this.shown[l].set(world.size[l]);
       this.was[l].set(world.sp[l]);
+      world.sp[l].forEach((k, i) => k && (this.bare[l][i] = Plants.missing(world, k - 1, l, i)));
     }
   }
 }
+// How much of its crop a plant is missing: food if it bears any, or else seeds
+Plants.missing = (world, k, l, i) => 1 - smooth(0.25, 1, (foodOf(SPECIES[k]) ? world.ripe : world.set)[l][i]);
 // How much of its full size a plant shows, from how far it has grown (0 to 1)
 Plants.grown = (l, k) => (l === 2 ? 0.03 + 0.97 * k ** 0.85 : 0.08 + 0.92 * k ** 0.72);
 Plants.MEAN = [1, 1, 0.64 + 0.8 / 2.7]; // the average of the size differences drawn in `refresh`, by layer

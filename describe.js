@@ -270,10 +270,11 @@ const LACKS = {
   },
 };
 /* Compares a species with one tile, worst problem first. state: bad (it would die), poor (it would struggle), ok. */
-function checkup(world, k, i) {
+// young: as a seedling, which can be choosier
+function checkup(world, k, i, young = true) {
   const s = SPECIES[k],
-    q = world.fit(k, i),
-    list = Object.entries({ ...s.needs, ...s.young })
+    q = world.fit(k, i, young),
+    list = Object.entries(young ? { ...s.needs, ...s.young } : s.needs)
       .map(([id, r]) => {
         const n = FACTORS.findIndex((f) => f.id === id),
           v = world.value(n, i, k),
@@ -371,20 +372,21 @@ function spreading(s, still) {
   if (guard) out.push(`Holds back most other seedlings within ${guard[1] * T_} m.`);
   if (bold) out.push('Its seedlings also come up beside plants that hold others back.');
   const f = foodOf(s);
-  if (f) out.push(`Gives food with its seeds: ${FOODS[f[0]].name.toLowerCase()}.`);
+  if (f) out.push(`Gives food once it is grown: ${FOODS[f[0]].name.toLowerCase()}.`);
   return out.join(' ');
 }
 const T_ = 2; // metres to a tile
 const GATHER = {
   name: 'Gather',
-  note: 'Seeds float over every ripe plant, a different one for each kind. Tap or click one to gather it, however far off it is. Some plants also give food, such as leaves, flowers, fruit or roots, and you pick it along with the seeds. Once your pouch of a kind is full, only its food shows.',
+  note: 'A picture floats over every plant that has something for you: its seed, or its food. Tap or click one to gather it, however far off it is. Point at a plant to see how its seeds are coming along, and what it still lacks. Once your pouch of a kind is full, only its food shows.',
   does: [
-    'Any full-size plant sets seed, wild or planted by you. Stunted ones never do',
-    'Ripe seeds hang for a day or two, then the plant spreads them itself',
+    'A grown plant sets seed only while it has everything it needs, whoever planted it. If something is lacking it waits, and carries on once that is put right',
+    'Food is easier: any grown plant gives it, and twice as often',
+    'Ripe seeds hang for a few days, then the plant spreads them itself',
     'What you gather is not spread, so leave some if you want a patch to grow',
-    'Removing a full-size plant saves its seeds too',
+    'Removing a plant saves whatever is ready on it',
   ],
-  care: 'If you run out and none are grown enough to gather from, the ship slowly grows you a few more.',
+  care: 'If you run out and no plant of that kind is setting seed, the ship slowly grows you a few more.',
 };
 if (typeof module !== 'undefined') module.exports = { spreading, suitedTo, effects, checkup, waiting, EFFECTS };
 

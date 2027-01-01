@@ -96,8 +96,8 @@ function showCrowd(m, n = m.count) {
   m.count = n;
   m.visible = n > 0;
   if (n)
-    for (const b of [m.instanceMatrix, m.instanceColor]) {
-      if (!b) continue; // not every crowd is tinted
+    for (const b of [m.instanceMatrix, m.instanceColor, m.geometry.attributes.aGone]) {
+      if (!b) continue; // not every crowd is tinted, or can be picked
       b.clearUpdateRanges();
       b.addUpdateRange(0, n * b.itemSize);
       b.needsUpdate = true;
@@ -175,6 +175,8 @@ vec3 shade(vec3 alb,vec3 w,vec3 n,vec3 v,float sh,float ao,float through,float s
 vec3 air(vec3 c,vec3 w){if(uFlat>.5)return c;vec3 d=w-cameraPosition;float l=length(d);d/=l;float k=uFogK*(.00155+.0032*uStorm);float hgt=exp(-max(w.y+2.,0.)*.030);float f=1.-exp(-l*k*(.35+.9*hgt)-pow(l*k*.55,2.));
   float s=max(dot(d,uSunDir),0.);vec3 fc=mix(uFogCol,uFogSun,(pow(s,3.)*.35+pow(s,18.)*.35)*(1.-uNight*.7));return mix(c,fc,clamp(f,0.,1.));}
 `;
+// Where a corner of a shape is, unless a material has its own idea
+const PLACE = '#ifndef PLACE\n#define PLACE position\n#endif';
 /* One lit material. vert can move w (world position) and wn (world normal); frag fills in alb, N, ao, through, soft, gloss, glow, alpha. */
 function litMaterial({ head = '', vert = '', fhead = '', frag = '', uniforms = {}, defines = {}, shadow = true, ...rest }) {
   const m = new THREE.ShaderMaterial({
@@ -182,11 +184,12 @@ function litMaterial({ head = '', vert = '', fhead = '', frag = '', uniforms = {
     defines,
     uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.lights), U, uniforms),
     vertexShader: `#include <common>\n#include <shadowmap_pars_vertex>\nvarying vec3 vW,vN,vL;varying vec2 vUv;\n${GLSL.replace(/vec3 air[\s\S]*$/, '')}${head}
+${PLACE}
 void main(){vUv=uv;vL=position;mat4 M=modelMatrix;
 #ifdef USE_INSTANCING
 M=modelMatrix*instanceMatrix;
 #endif
-vec4 w=M*vec4(position,1.);vec3 wn=normalize(mat3(M)*normal);
+vec4 w=M*vec4(PLACE,1.);vec3 wn=normalize(mat3(M)*normal);
 ${vert}
 vW=w.xyz;vN=wn;vec4 worldPosition=w;vec3 transformedNormal=(viewMatrix*vec4(wn,0.)).xyz;
 #include <shadowmap_vertex>
@@ -218,6 +221,7 @@ function farMaterial({ head = '', vert = '', fhead = '', frag = '', uniforms = {
     lights: true,
     uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.lights), U, uniforms),
     vertexShader: `#include <common>\n#include <packing>\n#include <shadowmap_pars_vertex>\n${GLSL}${head}
+${PLACE}
 #if NUM_DIR_LIGHT_SHADOWS > 0
 uniform sampler2D directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
 #endif
@@ -226,7 +230,7 @@ void main(){vUv=uv;mat4 M=modelMatrix;
 #ifdef USE_INSTANCING
 M=modelMatrix*instanceMatrix;
 #endif
-vec4 w=M*vec4(position,1.);vec3 wn=normalize(mat3(M)*normal);float ao=1.,through=0.,soft=0.;
+vec4 w=M*vec4(PLACE,1.);vec3 wn=normalize(mat3(M)*normal);float ao=1.,through=0.,soft=0.;
 ${vert}
 float sh=1.;
 #if NUM_DIR_LIGHT_SHADOWS > 0
@@ -278,6 +282,17 @@ class Geo {
   }
   rand(a, b) {
     return a + (b - a) * this.r();
+  }
+  // Whatever f makes can be picked: it shrinks away into the point where it hangs, and grows out of it again
+  crop(x, y, z, f) {
+    const from = this.at;
+    f();
+    this.off ||= [];
+    for (let j = from * 3; j < this.p.length; j += 3) {
+      this.off[j] = x - this.p[j];
+      this.off[j + 1] = y - this.p[j + 1];
+      this.off[j + 2] = z - this.p[j + 2];
+    }
   }
   // A tube along a bent path. pts: [x, y, z, radius]
   tube(pts, seg, colour, { kind = 1, sway = 0, tip = false, ribs = 0, ribDepth = 0.1, ao = [1, 1] } = {}) {
@@ -516,6 +531,12 @@ class Geo {
     f('color', this.c, 3);
     f('uv', this.u, 2);
     f('aK', this.k, 3);
+    if (this.off)
+      f(
+        'aAt',
+        Array.from(this.p, (_, j) => this.off[j] || 0),
+        3,
+      );
     g.setIndex(
       this.at > 65535
         ? new THREE.BufferAttribute(new Uint32Array(this.i), 1)

@@ -2,6 +2,25 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 4,
+    date: '1 January 2027',
+    title: 'Every seed counts',
+    parts: {
+      New: [
+        'Fruit, pods and flowers leave the plant when you pick them, and grow back green at first. Blueberries, cocoa pods, bananas and apples all go. Cane and mint are cut back. Most flowers stay where they are.',
+        'Point at a plant with the gather tool to see when its seeds are due, or what it still lacks.',
+        'The seed vault shows how many of each plant are setting seed.',
+        'Dates, figs, mesquite pods, palo verde beans, breadfruit and saguaro fruit can now be seen on the plant.',
+      ],
+      Better: [
+        'You land with far fewer seeds, so where you put each one matters. Seeds you already have are yours to keep.',
+        'Only a grown plant with everything it needs sets seed, and it takes its time. Look after a few, gather from them, and build up from there.',
+        'Any grown plant still gives food, about half as often as before. It stays on the plant longer, so there is no rush.',
+        'Plants are a little hardier once they are in the ground, and wheat, lupine and potatoes live longer.',
+      ],
+    },
+  },
+  {
     id: 3,
     date: '1 January 2027',
     title: 'Keep an eye on things',

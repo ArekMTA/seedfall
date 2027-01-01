@@ -35,17 +35,9 @@
   const berries = (g, n, wide, tall, r, cs) => {
     if (g.q === 1)
       ring(g.many(n), (a, d, i) => {
-        const s = r * g.rand(0.8, 1.2) * Math.sqrt(g.grow);
-        g.ball(
-          Math.cos(a) * d * wide,
-          tall * Math.sqrt(1.08 - d * d) * g.rand(0.8, 1.02),
-          Math.sin(a) * d * wide,
-          s,
-          s * 0.94,
-          s,
-          cs[i % cs.length],
-          { seg: 4, ao: 1 },
-        );
+        const s = r * g.rand(0.8, 1.2) * Math.sqrt(g.grow),
+          at = [Math.cos(a) * d * wide, tall * Math.sqrt(1.08 - d * d) * g.rand(0.8, 1.02), Math.sin(a) * d * wide];
+        g.crop(...at, () => g.ball(...at, s, s * 0.94, s, cs[i % cs.length], { seg: 4, ao: 1 }));
       });
   };
   Object.assign(FLORA, {
@@ -161,7 +153,7 @@
                 up: 0.6,
               });
         }
-        if (g.form % 3 !== 1) berries(g, 26, wide * 0.85, tall * 1.5, 0.017, C('#4a5f96', '#6f83b5', '#39497a'));
+        if (g.form % 3 !== 1) berries(g, 26, wide * 0.85, tall * 1.55, 0.027, C('#4a5f96', '#6f83b5', '#39497a'));
       },
     },
     heather: {
@@ -230,21 +222,25 @@
                 col('#8fa45f'),
                 { kind: 4, sway: 0.5 },
               );
-            const s = 0.05 * g.rand(0.8, 1.25) * Math.sqrt(g.grow);
-            g.ball(X + 0.015, L + s * 0.3, Z, s, s * 0.85, s, col('#fbf7ea'), {
-              kind: 2,
-              seg: 7,
-              rough: 0.28,
-              sway: 0.5,
-              ao: 0.95,
-            });
-            if (g.q === 1)
-              for (let k = 0; k < 2; k++)
-                g.stand(X, L + s * 0.6, Z, b + k * 2.6, 0.12, 0.1, 1.7, CELLS.plume, col('#ffffff'), {
-                  kind: 3,
-                  droop: 1,
-                  seg: 2,
-                });
+            const tuft = () => {
+              const s = 0.05 * g.rand(0.8, 1.25) * Math.sqrt(g.grow);
+              g.ball(X + 0.015, L + s * 0.3, Z, s, s * 0.85, s, col('#fbf7ea'), {
+                kind: 2,
+                seg: 7,
+                rough: 0.28,
+                sway: 0.5,
+                ao: 0.95,
+              });
+              if (g.q === 1)
+                for (let k = 0; k < 2; k++)
+                  g.stand(X, L + s * 0.6, Z, b + k * 2.6, 0.12, 0.1, 1.7, CELLS.plume, col('#ffffff'), {
+                    kind: 3,
+                    droop: 1,
+                    seg: 2,
+                  });
+            };
+            if (g.r() < 0.7) g.crop(X, L, Z, tuft);
+            else tuft();
           });
         });
       },
@@ -272,7 +268,7 @@
           }
           g.crown(x, h * 0.6, z, r, h * 0.48, r, 30, 0.27, CELLS.small, c, { core: 0.6, flat: -0.7 });
           const from = g.at;
-          berries(g, 13, r * 0.95, h * 0.5, 0.024, C('#33417f', '#5166a8', '#7f92c9'));
+          berries(g, 26, r * 1.02, h * 0.53, 0.036, C('#2b3a8c', '#3f55b0', '#6079cf'));
           g.pose(from, x, h * 0.52, z, 0);
         });
       },
@@ -327,19 +323,21 @@
         // A few have pushed up out of the ground
         if (g.q > 0.2)
           ring(g.of(3, 1, 4, 2, 3, 2), (a, d, i) =>
-            g.ball(
-              Math.cos(a) * 0.34,
-              0.012,
-              Math.sin(a) * 0.34,
-              0.062,
-              0.042,
-              0.05,
-              C('#c9a468', '#b98a5c', '#a8607a')[(i + g.form) % 3],
-              {
-                seg: 8,
-                rough: 0.1,
-                ao: 0.8,
-              },
+            g.crop(Math.cos(a) * 0.34, -0.08, Math.sin(a) * 0.34, () =>
+              g.ball(
+                Math.cos(a) * 0.34,
+                0.012,
+                Math.sin(a) * 0.34,
+                0.062,
+                0.042,
+                0.05,
+                C('#c9a468', '#b98a5c', '#a8607a')[(i + g.form) % 3],
+                {
+                  seg: 8,
+                  rough: 0.1,
+                  ao: 0.8,
+                },
+              ),
             ),
           );
       },
@@ -421,7 +419,9 @@
             });
             // Cones sit upright, purple and sticky
             if (g.q === 1 && u > 0.45 && i % 2 === 0)
-              g.ball(x, Y + r * 0.68, z, 0.07, 0.11, 0.07, col('#6b4a5e'), { seg: 7, rough: 0.16, ao: 1 });
+              g.crop(x, Y + r * 0.6, z, () =>
+                g.ball(x, Y + r * 0.68, z, 0.07, 0.11, 0.07, col('#6b4a5e'), { seg: 7, rough: 0.16, ao: 1 }),
+              );
           }
         }
         const [tx, tz] = at(top);
@@ -470,8 +470,10 @@
               z = Math.sin(a + 0.7) * (0.35 + d * 0.65) * wide,
               y = g.rand(0.09, 0.17),
               s = 0.021 * Math.sqrt(g.grow);
-            g.ball(x, y, z, s, s * 1.3, s, col(g.r() < 0.18 ? '#f1c9a0' : '#d9302f'), { seg: 7, ao: 1 });
-            if (g.q === 1) g.ball(x, y + s * 1.2, z, s * 0.9, s * 0.25, s * 0.9, col('#6fa04a'), { seg: 5, ao: 1 });
+            g.crop(x, y + s * 1.3, z, () => {
+              g.ball(x, y, z, s, s * 1.3, s, col(g.r() < 0.18 ? '#f1c9a0' : '#d9302f'), { seg: 7, ao: 1 });
+              if (g.q === 1) g.ball(x, y + s * 1.2, z, s * 0.9, s * 0.25, s * 0.9, col('#6fa04a'), { seg: 5, ao: 1 });
+            });
           });
         // Runners, feeling their way out
         if (g.q === 1)
@@ -499,40 +501,45 @@
             z = Math.sin(a) * d * 0.72,
             h = g.rand(0.26, 0.46) * g.of(1, 1.25, 0.85, 1, 0.9, 1.35),
             b = g.r() * 3.14;
-          if (g.q > 0.2)
-            g.tube(
-              [
-                [x, 0, z, 0.008],
-                [x * 1.06, h, z * 1.06, 0.005],
-              ],
-              4,
-              col('#7f6a5c'),
-              { kind: 4, sway: 0.5 },
-            );
-          // Leaves in pairs, each pair across the last
-          const pairs = g.q < 1 ? 3 : 6;
-          for (let k = 0; k < pairs; k++) {
-            const t = 0.22 + (k / pairs) * 0.8;
-            for (const s of [0, 3.14])
-              g.stand(
-                x * (1 + 0.06 * t),
-                h * t,
-                z * (1 + 0.06 * t),
-                b + (k % 2) * 1.57 + s,
-                (0.15 - t * 0.055) * g.grow,
-                0.085 * g.grow,
-                1.15,
-                CELLS.long,
-                c[(k + i) % 3],
-                {
-                  droop: 0.5,
-                  seg: 2,
-                  ao: mix(0.55, 1, t),
-                },
+          const sprig = () => {
+            if (g.q > 0.2)
+              g.tube(
+                [
+                  [x, 0, z, 0.008],
+                  [x * 1.06, h, z * 1.06, 0.005],
+                ],
+                4,
+                col('#7f6a5c'),
+                { kind: 4, sway: 0.5 },
               );
-          }
-          if (i % 3 === 0 || g.form === 3)
-            g.cross(x * 1.06, h * 0.98, z * 1.06, 0.13, 0.05 * g.grow, CELLS.spike, lilac[i % 3], { kind: 3, seg: 1 });
+            // Leaves in pairs, each pair across the last
+            const pairs = g.q < 1 ? 3 : 6;
+            for (let k = 0; k < pairs; k++) {
+              const t = 0.22 + (k / pairs) * 0.8;
+              for (const s of [0, 3.14])
+                g.stand(
+                  x * (1 + 0.06 * t),
+                  h * t,
+                  z * (1 + 0.06 * t),
+                  b + (k % 2) * 1.57 + s,
+                  (0.15 - t * 0.055) * g.grow,
+                  0.085 * g.grow,
+                  1.15,
+                  CELLS.long,
+                  c[(k + i) % 3],
+                  {
+                    droop: 0.5,
+                    seg: 2,
+                    ao: mix(0.55, 1, t),
+                  },
+                );
+            }
+            if (i % 3 === 0 || g.form === 3)
+              g.cross(x * 1.06, h * 0.98, z * 1.06, 0.13, 0.05 * g.grow, CELLS.spike, lilac[i % 3], { kind: 3, seg: 1 });
+          };
+          // Every other sprig is cut, and comes up again
+          if (i % 2) g.crop(x, 0, z, sprig);
+          else sprig();
         });
       },
     },
@@ -540,11 +547,12 @@
       bend: 0.035,
       fall: 0.7,
       make(g) {
-        // Half of them in blossom and half in fruit
+        // All of them bear apples. Half have some late blossom as well, which you leave alone
         const ripe = g.form % 2,
-          load = ripe
-            ? { fruit: { n: 7, r: 0.066, cols: C('#d23b30', '#e66a3c', '#c22c33') } }
-            : { bloom: { n: 34, size: 0.21, cell: CELLS.bloom, cols: C('#fff3f4', '#fbd3de', '#f6b6cb') } };
+          load = {
+            fruit: { n: 9, r: 0.066, cols: C('#d23b30', '#e66a3c', '#c22c33') },
+            ...(ripe ? {} : { bloom: { n: 16, size: 0.21, cell: CELLS.bloom, cols: C('#fff3f4', '#fbd3de', '#f6b6cb') } }),
+          };
         g.canopy({
           bark: bark('#6a5a50', '#9a8878'),
           h: g.of(1.7, 2, 1.3, 1.5, 2.3, 1.2),

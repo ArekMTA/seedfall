@@ -105,17 +105,14 @@ class Sower {
     }
     return o;
   }
-  // Every ripe plant on the map, but none whose pouch is already full: { l, i, x, z, on: within reach of the ring }
+  // Every plant with something you have room for: { l, i, x, z, on: within reach of the ring, food: it has food and no seeds }
   ripe(world) {
     const o = [];
     for (let l = 0; l < PLACES.length; l++)
       for (let i = 0; i < N; i++) {
-        if (world.ripe[l][i] < 1) continue;
-        const k = world.sp[l][i] - 1;
-        const seeds = k >= 0 && world.seeds[k] < world.most(k);
-        // With the pouch full its seeds aren't shown, but its food still is
-        if (seeds || (k >= 0 && world.hasRoom(k)))
-          o.push({ l, i, x: toX(world.px(l, i)), z: toZ(world.py(l, i)), on: false, food: !seeds });
+        if (world.ripe[l][i] < 1 && world.set[l][i] < 1) continue;
+        const has = world.offers(l, i);
+        if (has) o.push({ l, i, x: toX(world.px(l, i)), z: toZ(world.py(l, i)), on: false, food: has === 2 });
       }
     return o;
   }

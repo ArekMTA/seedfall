@@ -547,6 +547,19 @@
         m.slice(0, most).forEach((n) => chips.push([n.state, (n.state === 'bad' ? 'Needs ' : 'Better with ') + n.want]));
         if (m.length > most) chips.push(['', `${m.length - most} more`]);
       };
+      // How a plant is getting on with its seeds and its food, and what it lacks if it can't set seed
+      const progress = (k, l, j, g) => {
+        const f = EATEN[k] && FOODS[foodOf(SPECIES[k])[0]].name;
+        if (!world.mature(l, j)) chips.push(['', g.word], g.held ? ['poor', g.held] : ['', 'Too small for seeds']);
+        if (f && g.bears & 2) chips.push(['ok', `${f}, ready`]);
+        else if (f && world.mature(l, j)) chips.push(['', `${f} in about ${lasting(g.food)}`]);
+        if (g.bears & 1) chips.push(['ok', 'Seeds, ready']);
+        else if (!g.thrives) {
+          const m = checkup(world, k, j, false).missing;
+          if (m.length) chips.push([m[0].state, `No seeds yet: needs ${m[0].want}`]);
+          if (m.length > 1) chips.push(['', `${m.length - 1} more to fix`]);
+        } else if (world.mature(l, j)) chips.push(['ok', `Thriving, seeds in about ${lasting(g.seeds)}`]);
+      };
       let t;
       if (got && (tool === 'gather' || tool === 'clear') && performance.now() - got.at < 2600) {
         t = got.text || got.crop;
@@ -562,10 +575,7 @@
           o = world.sp[l][i];
         if (o && !aim.spots.length && world.seeds[seed]) {
           t = o - 1 === seed ? `${SPECIES[o - 1].name} grows here` : `${SPECIES[o - 1].name} fills this spot`;
-          const g = world.stature(l, i);
-          chips.push(['', g.word]);
-          if (g.held) chips.push(['poor', g.held]);
-          else short(o - 1);
+          progress(o - 1, l, i, world.stature(l, i));
         } else if (toSow().length > 1) {
           const ks = toSow();
           t = `Mix of ${listed(ks.map((k) => SPECIES[k].name))}`;
@@ -578,7 +588,7 @@
           }
         } else if (!world.seeds[seed]) {
           t = `No ${S.name} seeds left`;
-          chips.push(['poor', 'Gather more from ripe plants']);
+          chips.push(['poor', 'Only thriving plants set more']);
         } else {
           const { fatal, word } = checkup(world, seed, i);
           t = world.waits(seed, i)
@@ -593,20 +603,15 @@
       } else if (tool === 'gather') {
         const p = sower.nearest(world, aim.x, aim.z),
           within = aim.ripe.filter((e) => e.on);
-        if (within.length > 1) t = `${within.length} plants with ripe seeds`;
+        if (within.length > 1) t = `${within.length} plants to gather from`;
         else if (within.length || (p.i >= 0 && p.d < 1.6)) {
           const { l, i: j } = within[0] || p,
             k = world.sp[l][j] - 1,
             g = world.stature(l, j);
           t = SPECIES[k].name;
-          const f = foodOf(SPECIES[k]),
-            room = world.seeds[k] < world.most(k);
-          if (!room && !world.hasRoom(k)) chips.push(['', 'Your pouch is full']);
-          else if (g.ripe) chips.push(['ok', f ? `${FOODS[f[0]].name}${room ? ' and seeds' : ''}, ready` : 'Seeds are ripe']);
-          else if (world.mature(l, j)) chips.push(['', `Seeds ripen in about ${lasting(g.weeks)}`]);
-          else chips.push(['', `${g.word}, too small to set seed`]);
+          progress(k, l, j, g);
           chips.push(['', `${world.seeds[k]} in the vault`]);
-        } else t = aim.ripe.length ? `${touch ? 'Tap' : 'Click'} a seed to gather it` : 'No seeds are ripe right now';
+        } else t = aim.ripe.length ? `${touch ? 'Tap' : 'Click'} a picture to gather it` : 'Nothing to gather right now';
       } else if (tool === 'clear') {
         t = here.length ? here.join(', ') : 'Nothing growing here';
         if (here.length) {
@@ -661,6 +666,13 @@
       for (const l of placesFor(k)) world.sp[l].forEach((v, i) => v === k + 1 && (sum += Plants.grown(layer, world.size[l][i])));
       return `Average size: <b>${metres(size.tall)}</b> tall, <b>${metres(size.wide)}</b> wide.${n ? ` Yours average ${metres((size.tall * sum) / n)} tall now.` : ''}`;
     }
+    // How many of a kind have all they need, and are making seeds
+    const setting = (k) => {
+      let n = 0;
+      for (const l of placesFor(k))
+        world.sp[l].forEach((v, i) => v === k + 1 && world.mature(l, i) && (world.set[l][i] >= 1 || world.thrives(l, i)) && n++);
+      return n;
+    };
     function vaultCard() {
       const s = SPECIES[seed],
         i = target();
@@ -672,7 +684,7 @@
       const n = living()[seed],
         planted = notes.planted[noted(s)] || 0,
         cell = (a, b) => `<div><b>${a}</b><span>${b}</span></div>`,
-        top = `<h2>${s.name}</h2><p class="fine">${world.bio.stages[s.stage]}${also(s)}</p><div class="facts">${cell(world.seeds[seed], 'seeds left')}${cell(share(seed).replace('under ', '&lt;'), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div><p class="how">${sizes(seed, n)}</p>`,
+        top = `<h2>${s.name}</h2><p class="fine">${world.bio.stages[s.stage]}${also(s)}</p><div class="facts">${cell(world.seeds[seed], 'seeds left')}${cell(share(seed).replace('under ', '&lt;'), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div><p class="how">${sizes(seed, n)}${n ? ` ${setting(seed) || 'None'} of them setting seed.` : ''}</p>`,
         best = `<div class="chips">${effects(s)
           .slice()
           .sort((a, b) => b.level - a.level)
@@ -699,7 +711,7 @@
         `<p class="note">${s.note}</p>${gives?.length ? `<p class="verdict ok">Gives ${listed(gives.map((w) => FOODS[w.k].name.toLowerCase()))} for the dish you pinned</p>` : ''}${best}` +
         (world.seeds[seed]
           ? ''
-          : `<p class="verdict poor">None left</p><p>Gather more when grown plants ripen.${n ? '' : ' As none are growing, the ship is slowly raising a few for you.'}</p>`) +
+          : `<p class="verdict poor">None left</p><p>A grown plant sets seed once it lacks nothing.${setting(seed) ? '' : ' As none are doing that yet, the ship is slowly raising a few for you.'}</p>`) +
         `<p class="verdict ${c.state}">${world.wall[i] ? 'A wall stands here' : world.waits(seed, i) ? 'Would wait in the soil here' : c.word}</p>` +
         lackList(c.missing.slice(0, 2), advice) +
         more(
@@ -1558,8 +1570,8 @@
         if (e) {
           once(
             'ripe',
-            `Your ${SPECIES[world.sp[e.l][e.i] - 1].name} is ripe`,
-            `${touch ? 'Choose Gather' : 'Press 2 to gather'}, then ${touch ? 'tap' : 'click'} the picture over it. You get seeds, and some plants give food too`,
+            `Your ${SPECIES[world.sp[e.l][e.i] - 1].name} has something for you`,
+            `${touch ? 'Choose Gather' : 'Press 2 to gather'}, then ${touch ? 'tap' : 'click'} the picture over it. Any grown plant can give food, but only one that lacks nothing sets seed`,
             8000,
           );
           return;
@@ -3141,13 +3153,13 @@ void main(){
         picked = 0,
         full = '';
       for (const { l, i, y } of list) {
-        if (world.ripe[l][i] < 1) continue;
-        const k = world.sp[l][i] - 1,
-          n = world.gather(l, i);
-        if (world.ripe[l][i] >= 1) {
+        if (!world.bears(l, i)) continue;
+        const k = world.sp[l][i] - 1;
+        if (!world.offers(l, i)) {
           full = SPECIES[k].name;
           continue;
         }
+        const n = world.gather(l, i);
         if (n) by[k] = (by[k] || 0) + n;
         picked++;
         const x = toX(world.px(l, i)),
@@ -3182,7 +3194,7 @@ void main(){
       if (sown && Math.hypot(aim.x - sown.x, aim.z - sown.z) < (size ? SPAN[size] * 0.8 : GAP[l])) return;
       if (!ks.some((k) => world.seeds[k])) {
         if (first) sound.note('no');
-        tell(`No ${SPECIES[seed].name} seeds left. Gather more from ripe plants`, performance.now());
+        tell(`No ${SPECIES[seed].name} seeds left. A grown plant that has all it needs sets more`, performance.now());
         return;
       }
       sown = { x: aim.x, z: aim.z };
@@ -3221,7 +3233,10 @@ void main(){
             6500,
           );
         if (!world.seeds[seed])
-          toast(`That was your last ${SPECIES[seed].name} seed`, 'Grown plants ripen more. Gather them with the second tool');
+          toast(
+            `That was your last ${SPECIES[seed].name} seed`,
+            'Give one all it needs and it will set more. Point at it to see what is missing',
+          );
         sound.note('plant');
         sower.pattern = null;
         sownAt = performance.now();

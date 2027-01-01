@@ -115,6 +115,10 @@ const ROOM = 12;
 // n: where its four limits start in the list
 const grade = (v, r, n = 0) =>
   v < r[n + 1] ? (v - r[n]) / (r[n + 1] - r[n]) : v > r[n + 2] ? (r[n + 3] - v) / (r[n + 3] - r[n + 2]) : 1;
+const THRIVING = 0.97, // every condition graded at least this well: nothing left to put right
+  HARDY = 0.27, // what an established plant can do without
+  STRAY = 0.33, // how often seeds blow about without a proper crop, next to how often there is one
+  HANG = 1.6; // seeds and food stay on the plant from 1 up to this, then drop
 const FATAL = 0.3; // one condition graded this low is enough to kill a plant
 // Growth per week for each layer, as a share of a species' own pace: ground cover fills out in a year or two, shrubs in about five, trees in fifteen to twenty-five
 const PACE = [0.11, 0.06, 0.03];
@@ -134,6 +138,8 @@ const EACH = {};
 for (const g of ['shade', 'block', 'litter', 'fix', 'sweat', 'hold', 'bind', 'loosen', 'crack', 'warm'])
   EACH[g] = Float64Array.from(SPECIES, (s) => s.gives[g] || 0);
 for (const p of ['layer', 'roots', 'grow', 'life', 'tall', 'wide']) EACH[p] = Float64Array.from(SPECIES, (s) => s[p] || 0);
+// Which kinds give food
+const EATEN = SPECIES.map((s) => !!foodOf(s));
 EACH.every = Float64Array.from(SPECIES, (s) => s.seed.every);
 EACH.quenched = Float64Array.from(SPECIES, (s) => (s.needs.water ? s.needs.water[2] : 100)); // the water it is happy up to
 // How much of a tile a full-grown plant covers, for each place in it
@@ -285,7 +291,8 @@ class World {
     // Plants, per place in the tile (see PLACES): species index + 1, size 0..1, health 0..1, age in weeks
     this.sp = PLACES.map(() => new Uint8Array(N));
     for (const k of ['size', 'hp', 'age']) this[k] = PLACES.map(f);
-    this.ripe = PLACES.map(f); // seeds on the plant: 1 and over is ripe
+    this.ripe = PLACES.map(f); // food on the plant: 1 and over is ready
+    this.set = PLACES.map(f); // seeds on the plant, the same
     this.vigour = PLACES.map(f); // how well each plant has done lately. Not saved: it starts again from the present
     // Where in its tile each plant stands, in 1/256 of a tile from the middle. Looks only: the climate works in whole tiles.
     this.sx = PLACES.map(() => new Int8Array(N));
@@ -555,6 +562,10 @@ class World {
       }
     return bad;
   }
+  // Does this plant have everything it needs? Only then does it set seed
+  thrives(l, i) {
+    return this.fit(this.sp[l][i] - 1, i, false) >= THRIVING;
+  }
   /* Plants past their first weeks that are losing health, by kind, the most first: { k, f: what is wrong (its place in FACTORS), low: too
      little of it, all: how many there are, at: [[place, tile]], grave: enough of them that it is more than the odd one }.
      In any grown land a few plants are always on their way out. */
@@ -567,7 +578,7 @@ class World {
         let o = kinds.get(k);
         if (!o) kinds.set(k, (o = { k, all: 0, at: [], why: {} }));
         o.all++;
-        if (this.hp[l][i] > 0.9 || this.fit(k, i, false) + 0.22 >= 0.3) continue;
+        if (this.hp[l][i] > 0.9 || this.fit(k, i, false) + HARDY >= 0.3) continue;
         o.at.push([l, i]);
         const r = SPECIES[k].needs[FKEYS[this.limit]],
           why = this.limit * 2 + (this.value(this.limit, i, k) < r[1]);
@@ -1833,7 +1844,7 @@ class World {
         const k = sp[i] - 1,
           young = size[i] < 0.15,
           fit = this.fit(k, i, young),
-          q = young ? fit : Math.min(1, fit + 0.22), // established plants are hardier
+          q = young ? fit + 0.05 : Math.min(1, fit + HARDY),
           sun = l === 2 ? this.sun(i) : 1,
           well = fit * (0.25 + 0.75 * sun),
           brisk = this.bio.cold ? 0.3 + 0.7 * smooth(0, 10, this.temp[i]) : 1; // little happens where it is barely above freezing
@@ -1873,9 +1884,14 @@ class World {
         if (this.mature(l, i)) {
           const { seed, spread, reach } = SPECIES[k];
           if (seed.way === 'creep' && r() < spread * brisk) this.settle(k, i, reach, 0, reach, 1);
-          // Seeds ripen (up to 1), hang for a while so you can gather them, then go
-          if ((this.ripe[l][i] += ((0.4 + 0.6 * well) * brisk) / EACH.every[k]) > 1.35) {
-            this.ripe[l][i] = 0;
+          // Any grown plant bears food. It sets seed only while it lacks nothing. Both hang for a while so you can gather them.
+          const set = this.set[l],
+            ripe = this.ripe[l];
+          if (EATEN[k] && (ripe[i] += ((0.4 + 0.6 * well) * brisk * (ripe[i] < 1 ? 2 : 0.5)) / EACH.every[k]) > HANG) ripe[i] = 0;
+          // In fair conditions a few poor seeds get away too, too few to gather. That is how the land fills in by itself
+          if (fit > 0.5 && r() < (fit * brisk * STRAY) / EACH.every[k]) this.scatter(k, l, i);
+          if ((fit >= THRIVING || set[i] >= 1) && (set[i] += brisk / EACH.every[k]) > HANG) {
+            set[i] = 0;
             this.scatter(k, l, i);
           }
         }
@@ -1957,31 +1973,45 @@ class World {
         } else if (!--left[i]) dorm[i] = 0;
       }
     }
-    if (this.week % 24 === 0) this.reserve();
+    if (this.week % 120 === 0) this.reserve();
   }
-  // The ship keeps a last few of everything. If you have run out and no grown plant is left to gather from, it slowly grows you some more.
+  // The ship keeps a last few of everything. While none of a kind is setting seed, it slowly grows you one more, up to a handful.
   reserve() {
-    const alive = new Uint8Array(SPECIES.length);
-    this.sp.forEach((a, l) => a.forEach((k, i) => k && this.mature(l, i) && (alive[k - 1] = 1)));
+    const sure = new Uint8Array(SPECIES.length);
+    this.sp.forEach((a, l) =>
+      a.forEach((k, i) => {
+        if (k && !sure[k - 1] && this.mature(l, i) && (this.set[l][i] >= 1 || this.thrives(l, i))) sure[k - 1] = 1;
+      }),
+    );
     this.kinds.forEach((k) => {
-      const s = SPECIES[k];
-      if (!alive[k] && this.seeds[k] < Math.min(12, s.seed.start)) this.seeds[k] += Math.ceil(s.seed.start / 30);
+      if (!sure[k] && this.seeds[k] < Math.min(4, SPECIES[k].seed.start)) this.seeds[k]++;
     });
   }
-  // Ripe seeds into your bag. What you take, the plant can't spread.
-  // Takes what is ripe: seeds for the vault and food for the pantry. Returns how many seeds.
-  gather(l, i) {
+  // What is ready on a plant: 1 for seeds, 2 for food, 3 for both
+  bears(l, i) {
     const k = this.sp[l][i] - 1;
-    if (k < 0 || this.ripe[l][i] < 1) return 0;
-    const S = SPECIES[k],
-      n = Math.max(0, Math.min(this.most(k) - this.seeds[k], S.seed.crop + ((this.dice() * 3) | 0) - 1)),
-      hungry = this.hasRoom(k);
-    if (!n && !hungry) return 0; // nowhere to put either
-    this.ripe[l][i] = 0;
-    this.seeds[k] += n;
-    if (hungry) {
-      const [f, m] = foodOf(S);
+    return k < 0 ? 0 : (this.set[l][i] >= 1) + 2 * (EATEN[k] && this.ripe[l][i] >= 1);
+  }
+  // The same, but only what you still have room for
+  offers(l, i) {
+    const k = this.sp[l][i] - 1,
+      b = this.bears(l, i);
+    return (b & 1 && this.seeds[k] < this.most(k) ? 1 : 0) + (b & 2 && this.hasRoom(k) ? 2 : 0);
+  }
+  // Takes what is ready: seeds for the vault and food for the pantry. What you take, the plant can't spread. Returns how many seeds.
+  gather(l, i) {
+    const k = this.sp[l][i] - 1,
+      b = this.offers(l, i);
+    let n = 0;
+    if (b & 1) {
+      n = Math.min(this.most(k) - this.seeds[k], SPECIES[k].seed.crop + ((this.dice() * 3) | 0) - 1);
+      this.seeds[k] += n;
+      this.set[l][i] = 0;
+    }
+    if (b & 2) {
+      const [f, m] = foodOf(SPECIES[k]);
       this.food[f] = Math.min(this.larder, this.food[f] + m);
+      this.ripe[l][i] = 0;
     }
     return n;
   }
@@ -2107,8 +2137,10 @@ class World {
       small = cap < 0.72 && PLACES[l] > 0;
     return {
       word: z < 0.15 ? 'Seedling' : z < 0.4 ? 'Young' : z < cap * 0.88 ? 'Still growing' : small ? 'Stunted' : 'Full grown',
-      ripe: this.ripe[l][i] >= 1,
-      weeks: Math.ceil((1 - this.ripe[l][i]) * SPECIES[k].seed.every),
+      bears: this.bears(l, i),
+      thrives: this.thrives(l, i),
+      seeds: Math.ceil((1 - this.set[l][i]) * EACH.every[k]), // weeks until there are any, if all stays well
+      food: EATEN[k] ? Math.ceil(((1 - this.ripe[l][i]) * EACH.every[k]) / 2) : 0,
       held:
         z < 0.15 && this.hush(k, i) > 0.3
           ? 'Held back by the plants around it'
@@ -2129,7 +2161,7 @@ class World {
     this.sown.delete(l * N + i);
     if (l === 2) this.vine[i] = 0;
     this.sp[l][i] = 0;
-    this.size[l][i] = this.hp[l][i] = this.age[l][i] = this.ripe[l][i] = 0;
+    this.size[l][i] = this.hp[l][i] = this.age[l][i] = this.ripe[l][i] = this.set[l][i] = 0;
   }
   // Which place in the tile a plant could take, or -1. Free ones first. In a full tile, later-stage plants may take over from earlier ones:
   // that is succession. Wild seedlings don't come up beside their own kind in the same tile, so mixtures form by themselves.
@@ -2163,7 +2195,7 @@ class World {
     this.size[l][i] = 0.05;
     this.hp[l][i] = 0.5;
     this.age[l][i] = 0;
-    this.vigour[l][i] = this.ripe[l][i] = 0;
+    this.vigour[l][i] = this.ripe[l][i] = this.set[l][i] = 0;
     if (x === undefined) this.nestle(l, i);
     else this.stand(l, i, x, y);
   }
@@ -2228,9 +2260,7 @@ class World {
         if (this.age[l][i] < 8 && this.sown.has(l * N + i))
           this.seeds[this.sp[l][i] - 1]++; // you have only just sown it: take the seed back
         else {
-          // Any grown plant, wild or sown, leaves you its ripe seeds, or a single one between crops
-          const k = this.sp[l][i] - 1;
-          if (this.mature(l, i) && !this.gather(l, i) && this.seeds[k] < this.most(k)) this.seeds[k]++;
+          this.gather(l, i); // whatever is ready comes along, whoever planted it
           this.shed(l, i);
         }
         this.kill(l, i);
@@ -2389,7 +2419,8 @@ class World {
       cs: this.called,
       kn: [Object.keys(this.known), this.hunch, [...this.tried]],
       cal: 1, // soil that settles, and long years
-      rp: this.ripe.map((a) => pack(a, 180)),
+      rp: this.ripe.map((a) => pack(a, 120)),
+      st: this.set.map((a) => pack(a, 120)),
       dm: [0, 1, 2].map((l) => [bytes(this.dorm[l]), bytes(this.left[l])]),
       f: World.F.map(([k, m]) => pack(k === 'temp' && this.bio.cold ? this.temp.map((v) => v + FROST) : this[k], m)),
       p: PLACES.map((_, l) => [bytes(this.sp[l]), pack(this.size[l], 255), pack(this.hp[l], 255), pack(this.age[l], 1 / 32)]),
@@ -2423,14 +2454,19 @@ class World {
     w.fate = rng(d.seed + d.week * 3 + 1);
     if (d.sd) {
       d.sd.forEach((n, j) => (w.seeds[names[j] - 1] = n));
-      d.rp.forEach((a, l) => unpack(a, w.ripe[l], 180));
+      // Before seeds had a clock of their own, one did for both
+      d.rp.forEach((a, l) => unpack(a, w.ripe[l], d.st ? 120 : 180));
+      if (d.st) d.st.forEach((a, l) => unpack(a, w.set[l], 120));
+      else w.ripe.forEach((a, l) => w.set[l].set(a));
       d.dm.forEach(([a, c], l) => {
         unpack(a, w.dorm[l]);
         unpack(c, w.left[l]);
         rename(w.dorm[l]);
       });
     } else
-      w.ripe.forEach((a, l) => a.forEach((v, i) => w.sp[l][i] && w.mature(l, i) && (a[i] = ((i * 7919 + l * 331) % 120) / 100))); // older planets: seeds at every stage
+      w.ripe.forEach((a, l) =>
+        a.forEach((v, i) => w.sp[l][i] && w.mature(l, i) && (a[i] = w.set[l][i] = ((i * 7919 + l * 331) % 120) / 100)),
+      ); // older planets: seeds at every stage
     w.rand = rng(d.seed + d.week);
     if (d.v >= 3) {
       // Digging up crust used to spoil the hopper, and whatever was poured from it: such ground goes back to how it was
@@ -2467,7 +2503,7 @@ class World {
     if (d.p.length < PLACES.length)
       for (let i = 0; i < N; i++)
         if (w.sp[0][i] === 1)
-          for (const a of [w.sp, w.size, w.hp, w.age, w.ripe, w.sx, w.sy]) {
+          for (const a of [w.sp, w.size, w.hp, w.age, w.ripe, w.set, w.sx, w.sy]) {
             a[UNDER][i] = a[0][i];
             a[0][i] = 0;
           }

@@ -20,7 +20,7 @@ const CRATER = [
     note: 'The first thing to live on new lava. It feeds itself from the air and slowly dissolves the rock it sits on.',
     needs: { water: [1, 5, 85, 98], shade: [_, _, 60, 86] },
     gives: { shade: 0, block: 0, litter: 6, fix: 8, sweat: 0, hold: 0.2, bind: 0.5, loosen: 0, crack: 0.45 },
-    seed: { start: 120, crop: 5, every: 40, way: 'creep' },
+    seed: { start: 16, crop: 3, every: 160, way: 'creep' },
   },
   {
     id: 'swordfern',
@@ -36,7 +36,7 @@ const CRATER = [
     note: 'Roots in cracks where a little dust has gathered. A mat of it stops the rain from washing new soil away.',
     needs: { water: [5, 10, 88, X], shade: [_, _, 82, 98], temp: [_, _, 37, 41] },
     gives: { shade: 0.08, block: 0.05, litter: 17, fix: 0, sweat: 0.3, hold: 0.35, bind: 0.75, loosen: 0.2, crack: 0.3 },
-    seed: { start: 100, crop: 5, every: 36, way: 'wind', n: 14, far: 9, luck: 0.06 },
+    seed: { start: 14, crop: 3, every: 144, way: 'wind', n: 14, far: 9, luck: 0.3 },
   },
   {
     id: 'ohia',
@@ -54,7 +54,7 @@ const CRATER = [
     note: 'A tree that can start on naked lava. Its roots follow every crack down and pry the rock apart.',
     needs: { water: [6, 12, 90, X], shade: [_, _, 45, 78], temp: [_, _, 35.5, 39] },
     gives: { shade: 0.42, block: 0.45, litter: 20, fix: 1, sweat: 0.45, hold: 0.3, bind: 0.6, loosen: 0.4, crack: 1 },
-    seed: { start: 24, crop: 5, every: 52, way: 'wind', n: 16, far: 14, luck: 0.04 },
+    seed: { start: 5, crop: 3, every: 208, way: 'wind', n: 16, far: 14, luck: 0.2 },
   },
   {
     id: 'peanut',
@@ -77,7 +77,7 @@ const CRATER = [
       temp: [_, _, 35, 38.5],
     },
     gives: { shade: 0.05, block: 0.05, litter: 16, fix: 20, sweat: 0.3, hold: 0.3, bind: 0.8, loosen: 0.35, crack: 0.15 },
-    seed: { start: 60, crop: 4, every: 40, way: 'creep' },
+    seed: { start: 10, crop: 2, every: 160, way: 'creep' },
   },
   {
     id: 'pineapple',
@@ -99,7 +99,7 @@ const CRATER = [
       shade: [_, _, 45, 74],
     },
     gives: { shade: 0.08, block: 0.1, litter: 15, fix: 0, sweat: 0.15, hold: 0.2, bind: 0.5, loosen: 0.3, crack: 0.2 },
-    seed: { start: 24, crop: 3, every: 60, way: 'creep' },
+    seed: { start: 5, crop: 2, every: 240, way: 'creep' },
   },
   {
     id: 'cane',
@@ -121,7 +121,7 @@ const CRATER = [
       shade: [_, _, 38, 66],
     },
     gives: { shade: 0.3, block: 0.45, litter: 42, fix: -4, sweat: 0.8, hold: 0.4, bind: 0.8, loosen: 0.6, crack: 0.3 },
-    seed: { start: 40, crop: 4, every: 44, way: 'creep' },
+    seed: { start: 8, crop: 2, every: 176, way: 'creep' },
   },
   {
     id: 'treefern',
@@ -144,7 +144,7 @@ const CRATER = [
       temp: [_, _, 31.5, 34.5],
     },
     gives: { shade: 0.55, block: 0.35, litter: 40, fix: 0, sweat: 0.95, hold: 0.45, bind: 0.6, loosen: 0.3, crack: 0.35 },
-    seed: { start: 14, crop: 4, every: 56, way: 'wind', n: 16, far: 14, luck: 0.02 },
+    seed: { start: 3, crop: 2, every: 224, way: 'wind', n: 16, far: 14, luck: 0.1 },
   },
   {
     id: 'banana',
@@ -169,7 +169,7 @@ const CRATER = [
       shade: [_, _, 58, 86],
     },
     gives: { shade: 0.45, block: 0.4, litter: 48, fix: -3, sweat: 0.95, hold: 0.4, bind: 0.45, loosen: 0.45, crack: 0.1 },
-    seed: { start: 14, crop: 3, every: 48, way: 'creep' },
+    seed: { start: 3, crop: 2, every: 192, way: 'creep' },
   },
   {
     id: 'ginger',
@@ -191,7 +191,7 @@ const CRATER = [
       shade: [16, 28, 95, X],
     },
     gives: { shade: 0.12, block: 0.1, litter: 28, fix: 0, sweat: 0.4, hold: 0.45, bind: 0.75, loosen: 0.55, crack: 0.1 },
-    seed: { start: 30, crop: 4, every: 44, way: 'creep' },
+    seed: { start: 6, crop: 2, every: 176, way: 'creep' },
   },
   {
     id: 'coffee',
@@ -215,7 +215,7 @@ const CRATER = [
       temp: [_, _, 30.5, 33],
     },
     gives: { shade: 0.35, block: 0.25, litter: 26, fix: 0, sweat: 0.45, hold: 0.35, bind: 0.6, loosen: 0.5, crack: 0.1 },
-    seed: { start: 12, crop: 4, every: 52, way: 'drop', n: 4, far: 4, luck: 0.05, bold: 1 },
+    seed: { start: 3, crop: 2, every: 208, way: 'drop', n: 4, far: 4, luck: 0.25, bold: 1 },
   },
   {
     id: 'breadfruit',
@@ -240,7 +240,7 @@ const CRATER = [
       shade: [_, _, 86, X],
     },
     gives: { shade: 0.85, block: 0.75, litter: 48, fix: 3, sweat: 1, hold: 0.45, bind: 0.75, loosen: 0.6, crack: 0.4 },
-    seed: { start: 5, crop: 3, every: 64, way: 'drop', n: 4, far: 7, luck: 0.07, guard: [0.5, 1] },
+    seed: { start: 2, crop: 2, every: 256, way: 'drop', n: 4, far: 7, luck: 0.35, guard: [0.5, 1] },
   },
   {
     id: 'cocoa',
@@ -265,7 +265,7 @@ const CRATER = [
       temp: [_, _, 29.5, 32],
     },
     gives: { shade: 0.45, block: 0.3, litter: 40, fix: 1, sweat: 0.7, hold: 0.45, bind: 0.65, loosen: 0.5, crack: 0.1 },
-    seed: { start: 6, crop: 3, every: 60, way: 'drop', n: 3, far: 4, luck: 0.03, bold: 1 },
+    seed: { start: 2, crop: 2, every: 240, way: 'drop', n: 3, far: 4, luck: 0.15, bold: 1 },
   },
   {
     id: 'vanilla',
@@ -289,7 +289,7 @@ const CRATER = [
       temp: [_, _, 29.5, 32],
     },
     gives: { shade: 0.05, block: 0.02, litter: 14, fix: 1, sweat: 0.35, hold: 0.3, bind: 0.4, loosen: 0.2, crack: 0.05 },
-    seed: { start: 14, crop: 4, every: 56, way: 'creep', bold: 1 },
+    seed: { start: 3, crop: 2, every: 224, way: 'creep', bold: 1 },
   },
 ];
 // home: where a plant is from. also: another place whose ground has the minerals it needs, as the ship's sensors would tell you
@@ -311,7 +311,7 @@ const HIGHLAND = [
     note: 'Crisp silver cushions that can wait out a year under snow. It sits on bare gravel and keeps the frost off it.',
     needs: { water: [1, 4, 78, 96], shade: [_, _, 58, 85], temp: [-30, -14, 17, 24] },
     gives: { shade: 0, block: 0, litter: 7, fix: 4, sweat: 0, hold: 0.25, bind: 0.5, loosen: 0, crack: 0.3, warm: 0.3 },
-    seed: { start: 120, crop: 5, every: 40, way: 'creep' },
+    seed: { start: 16, crop: 3, every: 160, way: 'creep' },
   },
   {
     id: 'campion',
@@ -338,7 +338,7 @@ const HIGHLAND = [
       crack: 0.4,
       warm: 0.85,
     },
-    seed: { start: 100, crop: 5, every: 40, way: 'wind', n: 10, far: 7, luck: 0.07 },
+    seed: { start: 14, crop: 3, every: 160, way: 'wind', n: 10, far: 7, luck: 0.35 },
   },
   {
     id: 'avens',
@@ -365,7 +365,7 @@ const HIGHLAND = [
       crack: 0.35,
       warm: 0.4,
     },
-    seed: { start: 90, crop: 5, every: 40, way: 'wind', n: 14, far: 16, luck: 0.05 },
+    seed: { start: 14, crop: 3, every: 160, way: 'wind', n: 14, far: 16, luck: 0.25 },
   },
   {
     id: 'juniper',
@@ -392,7 +392,7 @@ const HIGHLAND = [
       crack: 0.5,
       warm: 0.35,
     },
-    seed: { start: 60, crop: 4, every: 48, way: 'drop', n: 3, far: 4, luck: 0.1, keep: 400 },
+    seed: { start: 10, crop: 2, every: 192, way: 'drop', n: 3, far: 4, luck: 0.5, keep: 400 },
   },
   {
     id: 'heather',
@@ -426,7 +426,7 @@ const HIGHLAND = [
       crack: 0.35,
       warm: 0.6,
     },
-    seed: { start: 60, crop: 5, every: 44, way: 'wind', n: 14, far: 9, luck: 0.05 },
+    seed: { start: 10, crop: 3, every: 176, way: 'wind', n: 14, far: 9, luck: 0.25 },
   },
   {
     id: 'cottongrass',
@@ -448,7 +448,7 @@ const HIGHLAND = [
       temp: [-2, 1.5, 17, 24],
     },
     gives: { shade: 0.08, block: 0.12, litter: 40, fix: 0, sweat: 0.5, hold: 0.5, bind: 0.75, loosen: 0.2, warm: 0.25 },
-    seed: { start: 70, crop: 5, every: 36, way: 'wind', n: 16, far: 18, luck: 0.05 },
+    seed: { start: 12, crop: 3, every: 144, way: 'wind', n: 16, far: 18, luck: 0.25 },
   },
   {
     id: 'blueberry',
@@ -471,7 +471,7 @@ const HIGHLAND = [
       temp: [0, 3, 18, 25],
     },
     gives: { shade: 0.2, block: 0.16, litter: 20, fix: 0, sweat: 0.15, hold: 0.3, bind: 0.55, loosen: 0.3, warm: 0.3 },
-    seed: { start: 50, crop: 4, every: 40, way: 'drop', n: 4, far: 4, luck: 0.1 },
+    seed: { start: 8, crop: 2, every: 160, way: 'drop', n: 4, far: 4, luck: 0.5 },
   },
   {
     id: 'potato',
@@ -479,7 +479,7 @@ const HIGHLAND = [
     stage: 1,
     layer: 0,
     grow: 0.26,
-    life: 130,
+    life: 280,
     roots: 0,
     spread: 0.014,
     reach: 2,
@@ -507,7 +507,7 @@ const HIGHLAND = [
       crack: 0.3,
       warm: 0.15,
     },
-    seed: { start: 40, crop: 4, every: 32, way: 'creep' },
+    seed: { start: 8, crop: 2, every: 128, way: 'creep' },
   },
   {
     id: 'birch',
@@ -544,7 +544,7 @@ const HIGHLAND = [
       crack: 0.4,
       warm: 0.35,
     },
-    seed: { start: 24, crop: 5, every: 52, way: 'wind', n: 40, far: 24, luck: 0.02 },
+    seed: { start: 5, crop: 3, every: 208, way: 'wind', n: 40, far: 24, luck: 0.1 },
   },
   {
     id: 'stonepine',
@@ -581,7 +581,7 @@ const HIGHLAND = [
       crack: 0.8,
       warm: 0.4,
     },
-    seed: { start: 20, crop: 4, every: 60, way: 'drop', n: 5, far: 6, luck: 0.1 },
+    seed: { start: 4, crop: 2, every: 240, way: 'drop', n: 5, far: 6, luck: 0.5 },
   },
   {
     id: 'strawberry',
@@ -606,7 +606,7 @@ const HIGHLAND = [
       temp: [3.5, 6.5, 22, 29],
     },
     gives: { shade: 0.05, block: 0.03, litter: 16, fix: 0, sweat: 0.15, hold: 0.3, bind: 0.6, loosen: 0.3, warm: 0.2 },
-    seed: { start: 50, crop: 4, every: 32, way: 'creep' },
+    seed: { start: 8, crop: 2, every: 128, way: 'creep' },
   },
   {
     id: 'mint',
@@ -629,7 +629,7 @@ const HIGHLAND = [
       temp: [3.5, 6.5, 32, 37],
     },
     gives: { shade: 0.06, block: 0.05, litter: 19, fix: -1, sweat: 0.4, hold: 0.3, bind: 0.65, loosen: 0.4, warm: 0.1 },
-    seed: { start: 50, crop: 4, every: 30, way: 'creep' },
+    seed: { start: 8, crop: 2, every: 120, way: 'creep' },
   },
   {
     id: 'apple',
@@ -655,7 +655,7 @@ const HIGHLAND = [
       temp: [6, 9, 25, 32],
     },
     gives: { shade: 0.5, block: 0.45, litter: 34, fix: -2, sweat: 0.45, hold: 0.35, bind: 0.55, loosen: 0.5, warm: 0.25 },
-    seed: { start: 16, crop: 4, every: 52, way: 'drop', n: 4, far: 4, luck: 0.1 },
+    seed: { start: 4, crop: 2, every: 208, way: 'drop', n: 4, far: 4, luck: 0.5 },
   },
   {
     id: 'bluebell',
@@ -677,7 +677,7 @@ const HIGHLAND = [
       temp: [5, 8, 21, 28],
     },
     gives: { shade: 0.04, block: 0.03, litter: 18, fix: 2, sweat: 0.15, hold: 0.3, bind: 0.6, loosen: 0.3, warm: 0.1 },
-    seed: { start: 50, crop: 4, every: 44, way: 'creep' },
+    seed: { start: 8, crop: 2, every: 176, way: 'creep' },
   },
 ];
 // Where else a plant can grow, because its minerals are found there too
@@ -694,7 +694,7 @@ for (const s of SPECIES) s.home = 'desert';
 for (const [home, plants] of Object.entries({ crater: CRATER, highland: HIGHLAND }))
   for (const s of plants) {
     s.home = home;
-    s.seed.most = Math.max(24, s.seed.start * 3);
+    s.seed.most = Math.max(24, s.seed.start * 6);
     SPECIES.push(s);
   }
 // Every place a plant grows in, the one it comes from first

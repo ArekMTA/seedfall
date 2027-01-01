@@ -85,10 +85,10 @@ A slow first-person game about bringing a dead desert planet back to life with s
 ## Seeds
 
 - `SEEDING` in `species.js` says how each kind multiplies: seeds at the start, crop, how it travels, how long it sleeps in the soil and whether it holds others back.
-- In `sim.js`, `grow` ripens crops, `scatter` and `settle` send seeds out, `sprout` wakes the ones in the soil and `gather` puts a crop in your vault.
+- In `sim.js`, `grow` ripens crops (see "Seeds and crops"), `scatter` and `settle` send seeds out, `sprout` wakes the ones in the soil and `gather` puts a crop in your vault.
 - `seeds.js` draws the seed icons, and has the pen (`PEN`) every picture is drawn with. `Sower.ripe` lists what floats over plants: ripe, and of a kind whose pouch has room.
 - `reserve` stops you running out for good.
-- Who planted a plant never matters for gathering, only whether it is grown. `World.clear` also saves the seeds of any grown plant it removes: its ripe crop, or one. A seed you have only just sown comes back too.
+- Who planted a plant never matters for gathering. `World.clear` saves whatever is ready on a plant it removes. A seed you have only just sown comes back too.
 - `SPECIES[k].size` (average metres, full grown) is measured from the models in `Plants.takePictures`.
 
 ## Graphs
@@ -153,3 +153,10 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `World.ailing` finds plants losing health, by kind, with the commonest cause. `grave` means three or more and over a fifth of that kind: only those raise the marker, the dots on the round map and the message. The map rings all of them. A few plants are always on their way out.
 - Text size is `--text` on the root, and every font size is written `calc(Npx * var(--fs))`. Small screens cap it over the land.
 - `scanColours` swaps every scan ramp for colour-blind eyes, and `body.clear` gives the dots shapes.
+
+## Seeds and crops
+
+- Two clocks per plant: `World.ripe` is its food (any grown plant, `EATEN` kinds only) and `World.set` its seeds, which only move while the plant `thrives` (every need graded `THRIVING` or better). 1 and over is ready, past `HANG` it drops. `bears` says what is ready, `offers` what you have room for.
+- `STRAY`: plants in fair conditions lose a few poor seeds to the wind. That is how land fills in by itself, so it sets the pace of the whole map.
+- `reserve` raises a few seeds of any kind that nothing is setting seed for, so nobody gets stuck.
+- Picking shows on the plant. In a plant's `make`, wrap what gets picked in `g.crop(x, y, z, f)`, where x, y, z is the point it hangs from (or `pick` for a share of the blossom). Those corners carry `aAt`, and each plant `aGone`: 1 is picked clean, 0 is ripe.

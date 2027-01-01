@@ -38,7 +38,7 @@ const SPECIES = [
     stage: 0,
     layer: 0,
     grow: 0.34,
-    life: 56,
+    life: 220,
     roots: 0,
     spread: 0.03,
     reach: 4,
@@ -103,7 +103,7 @@ const SPECIES = [
     stage: 1,
     layer: 0,
     grow: 0.3,
-    life: 60,
+    life: 220,
     roots: 0,
     spread: 0.022,
     reach: 3,
@@ -456,34 +456,35 @@ const OLD_KINDS =
     ' ',
   );
 /* How each plant multiplies.
-     start: seeds aboard when you land. crop: seeds you gather from one ripe plant. every: weeks between crops.
+     start: seeds aboard when you land, few enough that each one counts. crop: about how many seeds a plant sets at a time.
+     every: weeks it takes over them, and only weeks when it lacks nothing count. Food ripens twice as fast, on any grown plant.
      way: wind (many seeds, far, mostly to the east, and nearly all are lost), drop (close to the parent), water (carried along the river),
           creep (runners and offshoots, a tile or two at a time, whenever the ground suits).
      n: seeds that land somewhere each time, far: tiles, luck: the chance that one in a good spot comes up.
      keep: weeks a seed can lie asleep in the soil until conditions suit it, 0 for none.
      guard: [how much it holds back seedlings, 0..1, tiles around it]. bold: seedlings that take no notice of that. */
 const SEEDING = {
-  crust: { start: 120, crop: 5, every: 40, way: 'creep' },
-  wheat: { start: 120, crop: 5, every: 24, way: 'drop', n: 3, far: 4, luck: 0.08, keep: 5 * 48 },
-  saltbush: { start: 60, crop: 5, every: 44, way: 'wind', n: 7, far: 7, luck: 0.06 },
-  galleta: { start: 60, crop: 4, every: 44, way: 'creep' },
-  lupine: { start: 60, crop: 5, every: 24, way: 'drop', n: 3, far: 3, luck: 0.05, keep: 25 * 48 },
-  brittle: { start: 30, crop: 4, every: 44, way: 'wind', n: 8, far: 9, luck: 0.09, guard: [0.75, 1] },
-  agave: { start: 16, crop: 4, every: 60, way: 'creep' },
-  ocotillo: { start: 16, crop: 4, every: 52, way: 'wind', n: 6, far: 8, luck: 0.06 },
-  cattail: { start: 30, crop: 6, every: 44, way: 'wind', n: 30, far: 26, luck: 0.12 },
-  paloverde: { start: 12, crop: 5, every: 56, way: 'drop', n: 4, far: 4, luck: 0.012, keep: 10 * 48 },
-  mesquite: { start: 14, crop: 5, every: 56, way: 'water', n: 4, far: 26, luck: 0.03, keep: 15 * 48, guard: [0.45, 1] },
-  saguaro: { start: 8, crop: 6, every: 48, way: 'drop', n: 6, far: 6, luck: 0.1, bold: 1 },
-  deergrass: { start: 40, crop: 4, every: 44, way: 'creep', bold: 1 },
-  willow: { start: 8, crop: 5, every: 52, way: 'wind', n: 14, far: 16, luck: 0.05 },
-  cottonwood: { start: 6, crop: 6, every: 52, way: 'wind', n: 34, far: 32, luck: 0.03 },
-  fanpalm: { start: 6, crop: 4, every: 60, way: 'water', n: 5, far: 36, luck: 0.08 },
-  fig: { start: 3, crop: 3, every: 72, way: 'drop', n: 3, far: 7, luck: 0.08, guard: [0.85, 2] },
-  kapok: { start: 3, crop: 3, every: 80, way: 'wind', n: 22, far: 30, luck: 0.025 },
-  fern: { start: 24, crop: 5, every: 40, way: 'wind', n: 26, far: 12, luck: 0.09, bold: 1 },
+  crust: { start: 16, crop: 3, every: 160, way: 'creep' },
+  wheat: { start: 16, crop: 3, every: 96, way: 'drop', n: 3, far: 4, luck: 0.4, keep: 5 * 48 },
+  saltbush: { start: 10, crop: 3, every: 176, way: 'wind', n: 7, far: 7, luck: 0.3 },
+  galleta: { start: 10, crop: 2, every: 176, way: 'creep' },
+  lupine: { start: 10, crop: 3, every: 96, way: 'drop', n: 3, far: 3, luck: 0.25, keep: 25 * 48 },
+  brittle: { start: 6, crop: 2, every: 176, way: 'wind', n: 8, far: 9, luck: 0.45, guard: [0.75, 1] },
+  agave: { start: 4, crop: 2, every: 240, way: 'creep' },
+  ocotillo: { start: 4, crop: 2, every: 208, way: 'wind', n: 6, far: 8, luck: 0.3 },
+  cattail: { start: 6, crop: 3, every: 176, way: 'wind', n: 30, far: 26, luck: 0.6 },
+  paloverde: { start: 3, crop: 3, every: 224, way: 'drop', n: 4, far: 4, luck: 0.06, keep: 10 * 48 },
+  mesquite: { start: 3, crop: 3, every: 224, way: 'water', n: 4, far: 26, luck: 0.15, keep: 15 * 48, guard: [0.45, 1] },
+  saguaro: { start: 3, crop: 3, every: 192, way: 'drop', n: 6, far: 6, luck: 0.5, bold: 1 },
+  deergrass: { start: 8, crop: 2, every: 176, way: 'creep', bold: 1 },
+  willow: { start: 3, crop: 3, every: 208, way: 'wind', n: 14, far: 16, luck: 0.25 },
+  cottonwood: { start: 2, crop: 3, every: 208, way: 'wind', n: 34, far: 32, luck: 0.15 },
+  fanpalm: { start: 2, crop: 2, every: 240, way: 'water', n: 5, far: 36, luck: 0.4 },
+  fig: { start: 2, crop: 2, every: 288, way: 'drop', n: 3, far: 7, luck: 0.4, guard: [0.85, 2] },
+  kapok: { start: 2, crop: 2, every: 320, way: 'wind', n: 22, far: 30, luck: 0.12 },
+  fern: { start: 5, crop: 3, every: 160, way: 'wind', n: 26, far: 12, luck: 0.45, bold: 1 },
 };
-for (const s of SPECIES) s.seed = { ...SEEDING[s.id], most: Math.max(24, SEEDING[s.id].start * 3) }; // most: what its drawer in the vault holds
+for (const s of SPECIES) s.seed = { ...SEEDING[s.id], most: Math.max(24, SEEDING[s.id].start * 6) }; // most: what its drawer in the vault holds
 const HEIRS = {
   creosote: 'saltbush',
   verbena: 'wheat',

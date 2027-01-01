@@ -189,6 +189,9 @@
             );
           }
           if (!fruit) return;
+          g.crop(X, 0.3 * k, Z, () => golden(X, Z, k, c));
+        };
+        const golden = (X, Z, k, c) => {
           const y = 0.4 * k,
             r = 0.095 * k;
           g.tube(
@@ -242,16 +245,21 @@
             tx = x * 1.7,
             tz = z * 1.7,
             at = (t) => [mix(x, tx, t), h * t, mix(z, tz, t)];
-          const n = g.q < 1 ? 2 : 8,
-            P = [];
-          for (let j = 0; j <= n; j++) P.push([...at((j / n) * 0.72), 0.03 - (j / n) * 0.006 + (g.q === 1 && j % 2 ? 0.005 : 0)]);
-          g.tube(P, g.q < 1 ? 4 : 7, (t) => tint(col(g.form % 2 ? '#8a4a5c' : '#c3a94e'), col('#9bbb58'), t), { ao: [0.6, 1] });
-          for (let j = 0; j < (g.q < 0.2 ? 4 : 7); j++) {
-            const t = 0.35 + (j / 7) * 0.42;
-            g.blade(...at(t), j * 2.4 + i, 0.85, 0.75, 0.075, c[0], c[1 + (j % 2)], { seg: 4, ao: 0.75, droop: 1.5 });
-          }
-          if (g.form === 3 || (g.form === 0 && i % 4 === 0))
-            g.cross(...at(0.74), 0.8, 0.3, CELLS.plume, col('#e6d3c4'), { sway: 0.8 });
+          const one = () => {
+            const n = g.q < 1 ? 2 : 8,
+              P = [];
+            for (let j = 0; j <= n; j++)
+              P.push([...at((j / n) * 0.72), 0.03 - (j / n) * 0.006 + (g.q === 1 && j % 2 ? 0.005 : 0)]);
+            g.tube(P, g.q < 1 ? 4 : 7, (t) => tint(col(g.form % 2 ? '#8a4a5c' : '#c3a94e'), col('#9bbb58'), t), { ao: [0.6, 1] });
+            for (let j = 0; j < (g.q < 0.2 ? 4 : 7); j++) {
+              const t = 0.35 + (j / 7) * 0.42;
+              g.blade(...at(t), j * 2.4 + i, 0.85, 0.75, 0.075, c[0], c[1 + (j % 2)], { seg: 4, ao: 0.75, droop: 1.5 });
+            }
+            if (g.form === 3 || (g.form === 0 && i % 4 === 0))
+              g.cross(...at(0.74), 0.8, 0.3, CELLS.plume, col('#e6d3c4'), { sway: 0.8 });
+          };
+          if (i % 2) g.crop(x, 0, z, one);
+          else one();
         });
       },
     },
@@ -353,21 +361,23 @@
             5,
             col('#86a04c'),
           );
-          for (let i = 0; i < (g.q < 1 ? 9 : 34); i++) {
-            const t = i / 34,
-              q = i * 2.4,
-              r = 0.12 * (1 - t * 0.35);
-            g.ball(
-              X + Math.cos(q) * r,
-              y - 0.32 - t * 0.62,
-              Z + Math.sin(q) * r,
-              0.036,
-              0.085,
-              0.036,
-              col(i % 3 ? '#e2c53c' : '#b9c24a'),
-              { seg: 6, ao: 0.8 },
-            );
-          }
+          g.crop(X, y - 0.3, Z, () => {
+            for (let i = 0; i < (g.q < 1 ? 9 : 34); i++) {
+              const t = i / 34,
+                q = i * 2.4,
+                r = 0.12 * (1 - t * 0.35);
+              g.ball(
+                X + Math.cos(q) * r,
+                y - 0.32 - t * 0.62,
+                Z + Math.sin(q) * r,
+                0.036,
+                0.085,
+                0.036,
+                col(i % 3 ? '#e2c53c' : '#b9c24a'),
+                { seg: 6, ao: 0.8 },
+              );
+            }
+          });
           g.ball(X, y - 1.32, Z, 0.07, 0.13, 0.07, col('#6e2748'), { seg: 8, ao: 1 });
         }
       },
@@ -429,7 +439,8 @@
       make(g) {
         const tall = g.of(2, 2.5, 1.6, 2.2, 1.8, 2.7),
           c = C('#1f5a34', '#3a7d3f', '#6aa656'),
-          stems = g.of(1, 1, 3, 2, 2, 1);
+          stems = g.of(1, 1, 3, 2, 2, 1),
+          cherry = (x, y, z, f) => g.crop(x, y, z, f);
         for (let m = 0; m < stems; m++) {
           const a0 = m * 2.2 + g.dice(0, 2),
             off = stems > 1 ? 0.14 : 0,
@@ -466,17 +477,19 @@
                     ao: 0.6,
                     up: 1,
                   });
-                if (g.q === 1 && g.form !== 1 && (i + k) % 2)
+                if (g.q === 1 && (i + k) % 2)
                   for (let n = 0; n < 3; n++)
-                    g.ball(
-                      px + Math.cos(n * 2.1) * 0.03,
-                      y - 0.01,
-                      pz + Math.sin(n * 2.1) * 0.03,
-                      0.021,
-                      0.024,
-                      0.021,
-                      col(n ? '#c9302c' : '#e0862f'),
-                      { seg: 6, ao: 1 },
+                    cherry(px, y, pz, () =>
+                      g.ball(
+                        px + Math.cos(n * 2.1) * 0.03,
+                        y - 0.01,
+                        pz + Math.sin(n * 2.1) * 0.03,
+                        0.021,
+                        0.024,
+                        0.021,
+                        col(n ? '#c9302c' : '#e0862f'),
+                        { seg: 6, ao: 1 },
+                      ),
                     );
               }
             }
@@ -509,7 +522,8 @@
           size: 1.75,
           cell: CELLS.broad,
           cols: C('#1f5030', '#3c7d3b', '#86b84f'),
-          bloom: { n: 2.2, size: 0.62, cell: CELLS.bloom, cols: C('#c5cf5a', '#a9bf4c') },
+          bloom: { n: 1.2, size: 0.5, cell: CELLS.bloom, cols: C('#c5cf5a', '#a9bf4c') },
+          fruit: { n: 4, r: 0.17, long: 1.12, seg: 7, cols: C('#b5bf52', '#9fb347', '#c6c463') },
           o: { core: 0.6 },
         });
       },
@@ -559,8 +573,10 @@
             c = ['#d9862c', '#a8352c', '#e0b23a'][(i + g.form) % 3];
           const X = px + Math.cos(a) * (r + 0.055),
             Z = pz + Math.sin(a) * (r + 0.055);
-          g.ball(X, h - 0.07, Z, 0.056, 0.115, 0.056, col(c), { seg: 9, rough: 0.05, ao: 0.9 });
-          g.ball(X, h - 0.17, Z, 0.022, 0.045, 0.022, col(c), { seg: 6, ao: 1 });
+          g.crop(px + Math.cos(a) * r, h + 0.03, pz + Math.sin(a) * r, () => {
+            g.ball(X, h - 0.07, Z, 0.056, 0.115, 0.056, col(c), { seg: 9, rough: 0.05, ao: 0.9 });
+            g.ball(X, h - 0.17, Z, 0.022, 0.045, 0.022, col(c), { seg: 6, ao: 1 });
+          });
         }
       },
     },
@@ -598,13 +614,15 @@
           if (g.q < 0.2) continue;
           const [px, py, pz, a] = spot(0.66);
           for (let j = 0; j < 5; j++)
-            g.tube(
-              [
-                [px + Math.cos(a + j * 0.25) * 0.03, py - 0.02, pz + Math.sin(a + j * 0.25) * 0.03, 0.009],
-                [px + Math.cos(a + j * 0.25) * 0.085, py - 0.3, pz + Math.sin(a + j * 0.25) * 0.085, 0.008],
-              ],
-              4,
-              col(j % 2 ? '#6d8f3c' : '#4d3a22'),
+            g.crop(px, py, pz, () =>
+              g.tube(
+                [
+                  [px + Math.cos(a + j * 0.25) * 0.03, py - 0.02, pz + Math.sin(a + j * 0.25) * 0.03, 0.009],
+                  [px + Math.cos(a + j * 0.25) * 0.085, py - 0.3, pz + Math.sin(a + j * 0.25) * 0.085, 0.008],
+                ],
+                4,
+                col(j % 2 ? '#6d8f3c' : '#4d3a22'),
+              ),
             );
           const [fx, fy, fz, b] = spot(0.86);
           for (let j = 0; j < 3; j++)
