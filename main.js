@@ -974,11 +974,21 @@
       $('#flop').hidden = !flop;
       $('#flop').classList.remove('toss');
       if (flop) $('#flop').replaceChildren(picture(flopArt(flop, flop.ks), 260));
+      // A dish you know shows itself beside the tray
+      const ready = $('#ready');
+      $('#tray').classList.toggle('knows', !!d);
+      ready.hidden = !d;
+      if (d)
+        ready.replaceChildren(
+          picture(DISH_ART[d.id], 260),
+          el('b', '', d.name),
+          lacks.length ? el('small', '', `It takes ${listed(lacks.map((k) => dose(d, k)))}`) : '',
+        );
       $('#verdict').replaceChildren(
         flop ? el('b', '', `${flop.name} `) : '',
         say ||
           (d
-            ? `${d.name}.` + (lacks.length ? ` It takes ${listed(lacks.map((k) => dose(d, k)))}.` : '')
+            ? ''
             : old
               ? `You have tried that one: ${flopOf(tray).name.toLowerCase()}.`
               : tray.length
@@ -1044,7 +1054,7 @@
         if (r.dish) {
           sound.note('found');
           galley();
-          return setOut(`That is it. ${r.dish.name}! It takes ${listed(inside(r.dish).map((k) => dose(r.dish, k)))}.`);
+          return setOut('That is it!');
         }
         galley();
         setOut(r.say, flop);
