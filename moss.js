@@ -465,7 +465,7 @@ class Creepers {
   // A rope from its three axes, so it can be stretched between two points and still hang straight down
   lay(k, d2, X, down, Z, at, tone) {
     const K = this.kinds[k],
-      m = K.lod[d2 < 750 && K.lod[0].count < 500 ? 0 : 1];
+      m = K.lod[d2 < 400 && K.lod[0].count < 500 ? 0 : 1];
     if (m.count >= m.instanceMatrix.count) return;
     m.instanceMatrix.array.set([...X, 0, 0, down, 0, 0, ...Z, 0, ...at, 1], m.count * 16);
     const t = 0.75 + tone * 0.45;

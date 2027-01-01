@@ -179,7 +179,13 @@ const Graphs = (() => {
       root.append(kinds);
       if (never)
         root.append(
-          el('p', 'fine', lived.length ? `${never} more kinds have not grown here yet.` : 'Nothing has grown here yet.'),
+          el(
+            'p',
+            'fine',
+            lived.length
+              ? `${never} more ${never > 1 ? 'kinds have' : 'kind has'} not grown here yet.`
+              : 'Nothing has grown here yet.',
+          ),
         );
       root.append(el('h3', '', 'The land'));
       const land = el('div', 'minis');

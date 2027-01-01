@@ -188,6 +188,10 @@ class Life {
     this.here = this.wet = this.bow = 0;
     U.uDamp.value = 0;
     for (const f of this.fx) f.age = 99;
+    for (const m of [this.dust, this.flakes, this.rain]) {
+      m.material.uniforms.uK.value = 0;
+      m.visible = false;
+    }
   }
   catch(world) {
     for (const q of world.storms) {

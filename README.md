@@ -18,7 +18,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `terrain.js`: the landform (mesas, cliffs, wash, spires) as one formula, inside the plot and beyond. `World.base` holds it per fine cell; `fine`/`elev` are measured from it. `new World(seed, true)` is flat. Saves without `t` load flat, as they were.
 - Digging lifts plants inside the ring into the hopper as organic matter (`World.lift`). `sprinkle` waters, `walkOn` wears paths, `buried`/`unearth` are the finds.
 - `finds.js`: the buried finds.
-- Drawing: only plants in view (`plants.view`), grass mostly ahead of you, big ground changes in bands, monthly erosion split over three weeks.
+- Drawing: only plants in view (`plants.view`), grass mostly ahead of you, monthly erosion split over three weeks. Digs are drawn at once. Weathering sets `world.shifted`, and then only the eighths of the land whose drawing would change by more than a centimetre are made again (`Ground.differs`).
 
 ## Rain, waking seeds and moss
 
@@ -27,19 +27,22 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - Every seed is aboard, but sleeps until `ROOM` tiles suit it (`World.rouse`, `World.awake`). `waiting()` in `describe.js` says what is missing.
 - `World.lichen` and `World.moss` spread with humidity (`World.creepers`). The ground, stone and bark shaders paint them; `moss.js` adds ferns, hanging plants and cushions.
 - `main.js` is split up: `config.js` (numbers and buttons), `effects.js` (dust, seeds, clods), `studio.js` (plant portraits), `sowing.js` (where seeds go), `minimap.js`, `store.js` (safe saving).
-- A week runs in six parts, one or two per frame (`World.step`). `tick` runs a whole week for tests.
+- A week runs in seven parts, one or two per frame (`World.step`). Plants grow in two of them, `grow` and `growOn`. `tick` runs a whole week for tests.
 
 ## Speed and comfort
 
 - `index.html#debug` turns shader error checking on. It is off in play, because checking makes loading wait.
 - Auto graphics remembers what it settled on (`prefs.found`), ignores start-up, and tries one step up after a minute of easy running. `prefs.fps` limits fast screens to about 60 pictures a second.
 - `Ground.sortRocks` gives far boulders a simple shape. Portraits are collected later through a pixel buffer (`Studio.collect`). `MiniMap.paint` runs only when the land has changed.
+- Grass blades are one mesh and their flowers another, one tuft in five (`Ground.turf` sets how many). Far plants use rounder shapes with fewer sides.
+- `value(f, i, k)` and `sip(i, k)` take a plant's number: what each one needs is in flat tables at the top of `sim.js`.
+- Screens are checked down to 360 x 640 upright and 667 x 375 on its side.
 
 ## Vines, tools and the map
 
 - `World.climb`: four years of moss on a tree may become vines (`World.vine`: up to 40 is moss ageing, above it vines growing), mostly on giants (the chance goes with height squared), hardly ever on short trees. `Creepers.drape` hangs ropes between points on the limbs (`hold`), with a few leafy strands.
 - Choosing the tool in hand closes its panel, then puts it away. `tool` is then `''`.
-- Walls can't be built any more. Planets that have some keep them, and Remove takes them down.
+- Walls can't be built any more. Planets that have some keep them, and Remove takes them down. `Walls` only makes its stones for those.
 
 ## Playing it as an app
 

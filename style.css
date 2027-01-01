@@ -609,7 +609,7 @@ body.touch kbd {
   }
 }
 .x {
-  position: absolute;
+  position: fixed; /* stays put while a long page scrolls */
   right: var(--r);
   top: var(--t);
   width: 48px;
@@ -2695,7 +2695,10 @@ body.free #acts [data-do='size'] {
   #speeds button {
     width: 32px;
   }
-  body.touch #dock {
+  body #parts {
+    bottom: calc(var(--b) + 150px);
+  }
+  #dock {
     flex-direction: column-reverse;
     align-items: center;
     gap: 8px;
@@ -2731,7 +2734,7 @@ body.free #acts [data-do='size'] {
 }
 @media (max-height: 480px) {
   #tag {
-    top: 26%;
+    top: calc(50% + 16px);
   }
   #vault {
     grid-template-columns: minmax(0, 310px) 1fr minmax(0, 280px);
@@ -2832,6 +2835,10 @@ body.free #acts [data-do='size'] {
   #guide {
     width: 270px;
   }
+  /* The date waits for its lesson, so the panel stands clear of the walking stick */
+  body.learning:not([data-lesson='7'], [data-lesson='8']) #season {
+    display: none;
+  }
   body.learning #tag {
     left: 62%;
     width: 42vw;
@@ -2861,6 +2868,8 @@ body.free #acts [data-do='size'] {
   #tools button:first-child span:last-child {
     transform: translateX(14px);
   }
+}
+@media (max-width: 1010px) {
   body:not(.touch) #tools button {
     width: 44px;
   }
@@ -2944,6 +2953,7 @@ body.free #acts [data-do='size'] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(250px, 320px);
   background: rgba(9, 26, 29, 0.9);
+  overflow: auto;
 }
 #workshop .page {
   margin: 0;
@@ -3236,6 +3246,13 @@ body.free #acts [data-do='size'] {
   #idea h2 {
     margin-top: 0;
   }
+  /* The parts stand where the mix of the ground is told in words, so those wait */
+  #parts {
+    bottom: calc(var(--b) + 72px);
+  }
+  #hud:has(#parts:not([hidden])) #tag :is(.parts, .row) {
+    display: none;
+  }
   body.touch #parts {
     max-width: calc(100vw - 420px);
   }
@@ -3247,6 +3264,96 @@ body.free #acts [data-do='size'] {
   #tree .new i,
   #meal.eaten #gained {
     animation: none;
+  }
+}
+/* A small phone on its side: the buttons beside the tools stand in two rows */
+@media (max-height: 480px) and (max-width: 720px) {
+  #dock {
+    gap: 12px;
+  }
+  #acts {
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 184px;
+    gap: 4px;
+    padding-bottom: 12px;
+  }
+  body #acts button,
+  body.touch #acts button {
+    height: 30px;
+    margin: 0;
+    padding: 0 9px;
+    font-size: 13px;
+  }
+  #tag {
+    width: calc(100vw - 340px);
+  }
+  body.learning #tag {
+    left: 55%;
+    width: calc(100vw - 400px);
+  }
+  #use.pad {
+    bottom: calc(var(--b) + 84px);
+  }
+  #jump.pad {
+    bottom: calc(var(--b) + 82px);
+  }
+}
+/* No room for the mix of the ground in words. Its bar still shows it. */
+@media (max-height: 380px), (max-width: 360px) {
+  #tag .parts {
+    display: none;
+  }
+}
+/* A short phone held upright: the thumbs' places move down, clear of the words under the crosshair */
+@media (max-width: 480px) and (min-height: 481px) and (max-height: 720px) {
+  #hud:has(#parts:not([hidden])) #tag :is(.parts, .row) {
+    display: none;
+  }
+  #stick,
+  #use.pad,
+  #jump.pad {
+    translate: 0 28px;
+  }
+}
+/* The smallest phones */
+@media (max-height: 340px) {
+  #idea {
+    top: 8px;
+  }
+  #use.pad {
+    width: 54px;
+    height: 54px;
+    bottom: calc(var(--b) + 78px);
+  }
+  #tag .row {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  #goal.open p {
+    display: none;
+  }
+  #season {
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  #climate {
+    gap: 1px 6px;
+    font-size: 12px;
+  }
+  #speeds button {
+    width: 26px;
+  }
+  #acts,
+  body.touch #acts {
+    gap: 4px;
+  }
+  body #acts button,
+  body.touch #acts button {
+    padding: 0 6px;
+    font-size: 13px;
   }
 }
 @media (max-width: 480px) and (min-height: 481px) {

@@ -213,13 +213,13 @@ class Sound {
     s.connect(a).connect(g).connect(p).connect(this.world);
     s.start(t, Math.random() * 3, len + 0.1);
   }
-  /* The pop of a seed coming free: a round note that leaps up as it bursts, a tiny click of the husk, and a soft bell after it.
-     One after another they climb a scale, and settle back when you pause. */
   // The printer at work: a soft patter of layers, then a small tune when it is done
   print(long, end = 'found') {
     for (let t = 0; t < long; t += 0.13) setTimeout(() => this.hit(700 + ((t * 8) % 5) * 130, 5, 0.05, 0.09), t * 1000);
     if (end) setTimeout(() => this.note(end), long * 1000);
   }
+  /* The pop of a seed coming free: a round note that leaps up as it bursts, a tiny click of the husk, and a soft bell after it.
+     One after another they climb a scale, and settle back when you pause. */
   pops(n) {
     if (!this.x || this.x.state !== 'running') return;
     const now = this.x.currentTime;

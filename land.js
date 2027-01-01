@@ -377,6 +377,7 @@ gl_FragColor=vec4(air(col,vW),clamp(smoothstep(-.01,.05,dep)*mix(.62,.94,max(d,s
   /* A carpet of short grass and small flowers around you. It follows the green map, so it thickens as the land recovers. */
   buildGrass(scene) {
     const g = new PlantGeo(rng(5), 1),
+      f = new PlantGeo(rng(6), 1), // the flower that one tuft in five has
       a = col('#46602a'),
       b = col('#a4b256');
     for (let i = 0; i < 6; i++) {
@@ -394,7 +395,7 @@ gl_FragColor=vec4(air(col,vW),clamp(smoothstep(-.01,.05,dep)*mix(.62,.94,max(d,s
         { seg: 2, droop: 0.5 },
       );
     }
-    g.blade(0, 0, 0, 1, 0.27, 0.02, 0.008, a, b, { seg: 2, kind: 5 });
+    f.blade(0, 0, 0, 1, 0.27, 0.02, 0.008, a, b, { seg: 2, kind: 5 });
     for (let i = 0; i < 5; i++) {
       const t = i * 1.2566;
       const c = col('#fff'),
@@ -405,7 +406,7 @@ gl_FragColor=vec4(air(col,vW),clamp(smoothstep(-.01,.05,dep)*mix(.62,.94,max(d,s
             [0.034, 0],
             [0.022, -0.011],
           ][j];
-          return g.v(
+          return f.v(
             Math.cos(t) * q[0] - Math.sin(t) * q[1],
             0.27 + (j ? 0.006 : 0),
             Math.sin(t) * q[0] + Math.cos(t) * q[1],
@@ -420,18 +421,17 @@ gl_FragColor=vec4(air(col,vW),clamp(smoothstep(-.01,.05,dep)*mix(.62,.94,max(d,s
             1,
           );
         });
-      g.i.push(o[0], o[2], o[1], o[0], o[3], o[2]);
+      f.i.push(o[0], o[2], o[1], o[0], o[3], o[2]);
     }
-    const base = g.done(),
-      geo = new THREE.InstancedBufferGeometry();
-    for (const n in base.attributes) geo.setAttribute(n, base.attributes[n]);
-    geo.setIndex(base.index);
     const n = 26000,
       r = rng(9),
-      off = new Float32Array(n * 4);
+      off = new Float32Array(n * 4),
+      some = [];
     for (let i = 0; i < n * 4; i++) off[i] = r();
-    geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 4));
-    geo.instanceCount = n;
+    for (let i = 0; i < n * 4; i += 20) {
+      off[i + 3] = 0.8 + off[i + 3] * 0.2;
+      some.push(...off.subarray(i, i + 4));
+    }
     this.grassMat = litMaterial({
       side: THREE.DoubleSide,
       uniforms: {
@@ -445,7 +445,7 @@ gl_FragColor=vec4(air(col,vW),clamp(smoothstep(-.01,.05,dep)*mix(.62,.94,max(d,s
       head: `attribute vec3 aK,color;attribute vec4 aOff;uniform sampler2D uCov,uMix,uDetail;uniform float uReach;uniform vec2 uFwd;varying vec3 vC;varying vec2 vQ;\n${HEIGHT_GLSL}${WINDY}`,
       vert: `vec2 mid=uEye.xz+uFwd*uReach*.28,g=mid+mod(aOff.xy*uReach-mid+uReach*.5,uReach)-uReach*.5;vec2 at=g/uSize+.5;vec4 bn=nz(g*.057+.3),dn=nz(g*.31);vec4 cv=texture2D(uCov,at+(bn.rg-.5)*1.5/uSize),mx=texture2D(uMix,at);
 float want=cv.r*1.25+(dn.r-.5)*.55+(bn.g-.5)*.35,k=smoothstep(.34+aOff.z*.36,.60+aOff.z*.36,want);if(at.x<.003||at.y<.003||at.x>.997||at.y>.997)k=0.;k*=1.-smoothstep(.2,.5,cv.a);if(uCold>.5)k*=1.-smoothstep(.25,.6,snowAt(vec3(g.x,0.,g.y)));
-float d=length(g-mid);k*=1.-uScan*.7;{vec4 dt=texture2D(uDetail,at);k*=1.-.8*smoothstep(.1,.6,dt.a);k*=1.-smoothstep(.2,.6,dt.r);}k*=smoothstep(uReach*.5,uReach*.36,d);bool fl=aK.x>4.5;if(fl)k*=step(.80,aOff.w)*step(.45,cv.r);
+float d=length(g-mid);k*=1.-uScan*.7;{vec4 dt=texture2D(uDetail,at);k*=1.-.8*smoothstep(.1,.6,dt.a);k*=1.-smoothstep(.2,.6,dt.r);}k*=smoothstep(uReach*.5,uReach*.36,d);bool fl=aK.x>4.5;if(fl)k*=step(.45,cv.r);
 if(k<.01){w=vec4(g.x,-900.,g.y,1.);vC=vec3(0.);vQ=vec2(0.);}else{      // nothing grows here: skip the rest
 float an=aOff.w*40.,c=cos(an),s=sin(an);vec3 p=position;p.xz=mat2(c,s,-s,c)*p.xz;float tall=(.7+.85*aOff.z)*(.75+.6*cv.r);p*=vec3(1.1,tall,1.1)*k;if(fl&&k>0.)p*=1.25;
 w=vec4(g.x+p.x,high(g)+p.y-.012,g.y+p.z,1.);float gu=gust(g),ph=uTime*.6-g.x*.45-g.y*.13;w.x+=(gu*.55*(.6+.4*sin(ph))+.02*sin(uTime*.7+an))*p.y;w.z+=gu*.2*sin(ph*.7)*p.y;{vec2 q=w.xz-uEye.xz;float r=length(q);w.xz+=q/(r+.01)*smoothstep(1.1,.15,r)*p.y*1.3;w.y-=p.y*smoothstep(.8,.1,r)*.45;}
@@ -454,11 +454,27 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
       fhead: 'varying vec3 vC;varying vec2 vQ;',
       frag: 'alb=vC;ao=mix(.42,1.,vQ.y);soft=.75;through=.7*vQ.y;',
     });
-    this.grass = new THREE.Mesh(geo, this.grassMat);
-    this.grass.frustumCulled = false;
-    this.grass.receiveShadow = true;
-    this.grass.renderOrder = 1;
+    this.grass = new THREE.Group();
+    for (const [shape, at] of [
+      [g, off],
+      [f, new Float32Array(some)],
+    ]) {
+      const base = shape.done(),
+        geo = new THREE.InstancedBufferGeometry();
+      for (const k in base.attributes) geo.setAttribute(k, base.attributes[k]);
+      geo.setIndex(base.index);
+      geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(at, 4));
+      const m = new THREE.Mesh(geo, this.grassMat);
+      m.frustumCulled = false;
+      m.receiveShadow = true;
+      m.renderOrder = 1;
+      this.grass.add(m);
+    }
     scene.add(this.grass);
+  }
+  // How many tufts of grass to draw
+  turf(n) {
+    this.grass.children.forEach((m, k) => (m.geometry.instanceCount = k ? n / 5 : n));
   }
   use(world) {
     this.world = world;
@@ -482,14 +498,15 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
     return (F[p] * (1 - a) + F[p + 1] * a) * (1 - b) + (F[p + FW] * (1 - a) + F[p + FW + 1] * a) * b;
   }
   // Dunes beyond the plot: long gentle backs, steeper on the side away from the wind
-  outside(x, z) {
+  // h: the height of the landform there, if it is known already
+  outside(x, z, h) {
     const d = Math.max(Math.abs(x) - (W * T) / 2, Math.abs(z) - (H * T) / 2, 0);
     if (!d) return 0;
     const L = this.world.terrain;
     if (L) {
       const s = smooth(0, 3, d),
         e = this.height(toTX(x), toTY(z));
-      return (L.h(x, z) - e) * s + Math.max(0, d - 260) * 0.012;
+      return ((h ?? L.h(x, z)) - e) * s + Math.max(0, d - 260) * 0.012;
     }
     const k = smooth(4, 95, d),
       u = x * 0.021 + Math.sin(z * 0.017) * 1.5,
@@ -502,8 +519,23 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
   rise(x, z) {
     return this.height(toTX(x), toTY(z), this.world.fine);
   }
-  at(x, z) {
-    return this.height(toTX(x), toTY(z)) + this.outside(x, z);
+  at(x, z, h) {
+    return this.height(toTX(x), toTY(z)) + this.outside(x, z, h);
+  }
+  // Whether the ground in a box has moved far enough to see since it was last drawn, or its marks have faded that far
+  differs([x0, y0, x1, y1]) {
+    const { top, detail: D } = this,
+      { fine: F, base: B, loose, cut, tread } = this.world;
+    for (let y = y0 * FINE; y < (y1 + 1) * FINE; y++)
+      for (let c = y * FW + x0 * FINE, end = y * FW + (x1 + 1) * FINE; c < end; c++)
+        if (
+          Math.abs(F[c] + B[c] - top[c]) > 0.01 ||
+          Math.abs(loose[c] * 255 - D[c * 4]) > 14 ||
+          Math.abs(cut[c] * 255 - D[c * 4 + 1]) > 14 ||
+          Math.abs(tread[c] - D[c * 4 + 3]) > 14
+        )
+          return true;
+    return false;
   }
   patch(box) {
     const { NX, NZ, detail: D } = this,
@@ -559,6 +591,7 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
         D[o + 3] = w.tread[c];
       }
     this.detailTex.needsUpdate = true;
+    this.moved = true;
     if (!x0 || !y0 || x1 === FW - 1 || y1 === FH - 1) this.skirt();
     this.boulders(box);
   }
@@ -626,7 +659,9 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
       R = this.rim.length,
       near = this.rings.length,
       M = this.sparse,
-      all = !this.farDone;
+      all = !this.farDone,
+      L = this.world.terrain,
+      h = (this.landform ||= new Float32Array(F.length / 3)); // the landform out there never changes, and is slow to work out
     const put = (i, j, d) => {
       const [a, b] = this.rim[j],
         x = toX(this.edge(a, this.NX, W)),
@@ -635,7 +670,8 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
         X1 = x + (x / l) * d,
         Z1 = z + (z / l) * d;
       F[i * 3] = X1;
-      F[i * 3 + 1] = this.at(X1, Z1);
+      if (all && L) h[i] = L.h(X1, Z1);
+      F[i * 3 + 1] = this.at(X1, Z1, h[i]);
       F[i * 3 + 2] = Z1;
     };
     for (let k = 0; k < (all ? near : 3); k++) for (let j = 0; j < R; j++) put(k * R + j, j, this.rings[k]);
@@ -678,7 +714,8 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
       s = new THREE.Vector3();
     this.rockAt.forEach(([x, y, z, a, w], n) => {
       const inside = x >= 0 && y >= 0 && x < W && y < H;
-      if (inside ? x < x0 - 1 || y < y0 - 1 || x > x1 + 2 || y > y1 + 2 : x0 || y0) return;
+      // Those outside the plot never move
+      if (inside ? x < x0 - 1 || y < y0 - 1 || x > x1 + 2 || y > y1 + 2 : x0 || y0 || x1 < W - 1 || y1 < H - 1) return;
       if (inside && this.world.flat) z *= 0.35 + this.world.stone0[(y | 0) * W + (x | 0)] * 1.7;
       v.set(
         toX(x),
@@ -729,18 +766,22 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
     let any = false;
     const F = this.top,
       h = (this._h16 ||= new Float32Array(FINE * FINE));
+    if (this.moved)
+      for (let i = 0; i < N; i++) {
+        const base = ((i / W) | 0) * FINE * FW + (i % W) * FINE;
+        let low = F[base],
+          sum = low;
+        for (let k = 1; k < 16; k++) {
+          const f = F[base + (k >> 2) * FW + (k & 3)];
+          sum += f;
+          if (f < low) low = f;
+        }
+        this.low[i] = low;
+        this.mid[i] = sum / 16;
+      }
+    this.moved = false;
     for (let i = 0; i < N; i++) {
       L[i] = NaN;
-      const base = ((i / W) | 0) * FINE * FW + (i % W) * FINE;
-      let low = F[base],
-        sum = low;
-      for (let k = 1; k < 16; k++) {
-        const f = F[base + (k >> 2) * FW + (k & 3)];
-        sum += f;
-        if (f < low) low = f;
-      }
-      this.low[i] = low;
-      this.mid[i] = sum / 16;
       if (w.pool[i] < 2.5 || w.cliff[i] > 0.3) continue; // water on a ledge runs off, it doesn't stand
       const o = ((i / W) | 0) * FINE * FW + (i % W) * FINE;
       for (let k = 0; k < h.length; k++) h[k] = F[o + (k >> 2) * FW + (k & 3)];
@@ -755,9 +796,16 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
         y = h[k];
       }
       y += left / k;
-      if (w.pool[i] > 7 || y - h[0] > 0.14) L[i] = y;
+      if (w.pool[i] > 7 || y - h[0] > 0.14) {
+        L[i] = y;
+        any = true;
+      }
     }
     for (let i = 0; i < N; i++) {
+      if (!any) {
+        P[i] = this.low[i] - 0.5;
+        continue;
+      }
       const x = i % W,
         y = (i / W) | 0;
       let v = L[i];
@@ -779,7 +827,7 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
         // On a bank the surface runs on level, and the shape of the ground draws the shoreline. Lower dry ground, such as behind a dam, keeps it buried.
         const bank = !w.wall[i] && (this.mid[i] > v - 0.04 || (w.cliff[i] > 0.3 && v - low < 1.6));
         v = v < -1e8 ? low - 0.5 : bank ? v : Math.min(v, low - 0.05);
-      } else any = true;
+      }
       P[i] = v;
     }
     this.water.visible = this.wetNow = any;
@@ -1001,9 +1049,14 @@ function wallNear(w, x, y, mx, mz, f) {
     f(cx + ax * t, cz + az * t);
   }
 }
+// Walls can't be built any more. Older planets keep theirs, so the stones are only made for those.
 class Walls {
   constructor(scene, ground) {
-    this.kinds = [3, 8].map((s) => {
+    this.count = 0;
+    this.make = () => this.stones(scene, ground.uni.uCov);
+  }
+  stones(scene, uCov) {
+    return [3, 8].map((s) => {
       const g = new Geo(rng(s));
       g.rbox(0, 0, 0, 1, 1, 1, 0.24, col('#fff'), { n: 1 });
       const r = rng(s),
@@ -1022,7 +1075,7 @@ class Walls {
         g.done(),
         litMaterial({
           vertexColors: true,
-          uniforms: { uCov: ground.uni.uCov },
+          uniforms: { uCov },
           head: 'varying vec3 vT;',
           vert: 'vT=vec3(1.);\n#ifdef USE_INSTANCING_COLOR\nvT=instanceColor;\n#endif',
           fhead: 'varying vec3 vT;uniform sampler2D uCov;',
@@ -1035,6 +1088,9 @@ class Walls {
     });
   }
   build(world, ground) {
+    this.count = 0;
+    if (!this.kinds && !world.wall.includes(1)) return;
+    this.kinds ||= this.make();
     const w = world.wall,
       m = new THREE.Matrix4(),
       e = new THREE.Euler(),
@@ -1054,7 +1110,6 @@ class Walls {
       const v = 0.74 + hash((h1 * 9999) | 0, 4) * 0.46;
       this.kinds[k].setColorAt(n[k]++, c.setRGB(v * 1.03, v, v * 0.95));
     };
-    this.count = 0;
     for (let i = 0; i < N; i++) {
       if (!w[i]) continue;
       const x = i % W,

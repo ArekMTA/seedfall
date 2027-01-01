@@ -415,7 +415,9 @@ class Geo {
       for (let j = 0; j < seg; j++) {
         const a = i * (seg + 1) + j,
           b = a + seg + 1;
-        this.i.push(o[a], o[a + 1], o[b], o[a + 1], o[b + 1], o[b]);
+        // At the poles a row is a single point, so each step round has one triangle there and not two
+        if (i) this.i.push(o[a], o[a + 1], o[b]);
+        if (i < rows - 1) this.i.push(o[a + 1], o[b + 1], o[b]);
       }
   }
   // Turned on a lathe: profile [radius, height], optional colours per point

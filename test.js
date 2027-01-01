@@ -104,6 +104,30 @@ for (const seed of seeds('desert')) {
   );
   for (let n = 0; n < 60; n++) made.level(30.5, 32.5, 3, -0.5, 0.1);
   assert(Math.abs(made.elev[mid] + 0.5) < 0.1, 'level should bring the ground to one height');
+  // A full hopper can't shave a bank, but the rake still fills a hollow from it
+  {
+    const p = new World(seed, true),
+      low = 20 * W + 20,
+      high = low + 20;
+    mould(p, 20, 20, 2, -0.3);
+    mould(p, 40, 20, 2, 0.3);
+    for (const k in p.hopper) p.hopper[k] = 0;
+    p.hopper.sand = p.hold + 5;
+    const [was, top] = [p.elev[low], p.elev[high]];
+    p.level(20.5, 20.5, 0.4, 0, 0.1);
+    p.level(40.5, 20.5, 0.4, 0, 0.1);
+    p.sync();
+    assert(p.elev[low] > was + 0.02 && p.elev[high] === top, 'a full hopper fills, and does not shave');
+    // Only weathering redraws the whole land. Saving and mulching leave it alone
+    p.shifted = false;
+    p.save();
+    p.hopper.organic = 3;
+    p.cover(30.5, 30.5, 1, 0.1);
+    assert(p.mulch[30 * W + 30] > 0 && !p.shifted, 'mulch lies on the ground without moving it');
+    p.week = 1;
+    p.erode();
+    assert(p.shifted, 'weathering moves it');
+  }
 
   // Earth is conserved, and how it lies depends on what it is and how wet it is
   {
@@ -347,20 +371,17 @@ for (const seed of seeds('desert')) {
       i = 20 * W + 20;
     p.ground[i] = 100;
     p.water[i] = 10;
-    const dry = p.value(3, i, SPECIES[k]);
+    const dry = p.value(3, i, k);
     p.water[i] = 60;
-    const damp = p.value(3, i, SPECIES[k]);
+    const damp = p.value(3, i, k);
     p.water[i] = 95;
-    assert(
-      dry > 45 && damp === SPECIES[k].needs.water[2] && p.value(3, i, SPECIES[k]) === 95,
-      'rain over groundwater is not a flood',
-    );
+    assert(dry > 45 && damp === SPECIES[k].needs.water[2] && p.value(3, i, k) === 95, 'rain over groundwater is not a flood');
     // A grown tree in trouble declines over years, not weeks
     p.place(k, i);
     p.size[2][i] = p.hp[2][i] = 1;
     p.fit = () => 0;
     p.vigour[2][i] = 0.8;
-    for (let t = 0; t < LAP; t++) p.grow();
+    for (let t = 0; t < LAP; t++) (p.grow(), p.growOn());
     assert(p.sp[2][i] === k + 1, 'a grown tree outlasts one bad year');
   }
   // Vines: only on trees that have been mossy for years, mostly on the tallest, and gone with the tree
@@ -452,7 +473,7 @@ for (const seed of seeds('desert')) {
             p.age[l][i] = 9;
           }
         p.week++;
-        p.grow();
+        (p.grow(), p.growOn());
         most = Math.max(most, count(p, k) - 9);
       }
       assert(most > 0, s.id + ' should spread by itself');
@@ -469,10 +490,10 @@ for (const seed of seeds('desert')) {
     assert.equal(p.seeds[lupine], had - 1);
     const q = World.load(JSON.parse(JSON.stringify(p.save())));
     assert(q.dorm[0][i] === lupine + 1 && q.seeds[lupine] === had - 1, 'and is saved');
-    for (let t = 0; t < 4 * LAP; t++) (p.week++, p.grow());
+    for (let t = 0; t < 4 * LAP; t++) (p.week++, p.grow(), p.growOn());
     assert(p.dorm[0][i] && !p.sp[0][i]);
     p.fit = () => 1;
-    for (let t = 0; t < 2 * LAP && !p.sp[0][i]; t++) (p.week++, p.grow());
+    for (let t = 0; t < 2 * LAP && !p.sp[0][i]; t++) (p.week++, p.grow(), p.growOn());
     assert.equal(p.sp[0][i], lupine + 1, 'until the ground suits it');
     p.size[0][i] = 1;
     p.ripe[0][i] = 1.1;
@@ -488,7 +509,7 @@ for (const seed of seeds('desert')) {
     e.seeds.fill(0);
     e.place(idx('saguaro'), i); // one small survivor is no help
     e.fit = () => 0.4;
-    for (let t = 0; t < LAP; t++) (e.week++, e.grow());
+    for (let t = 0; t < LAP; t++) (e.week++, e.grow(), e.growOn());
     assert(
       e.kinds.every((k) => e.seeds[k] > 0),
       'you can never run out for good',
@@ -511,7 +532,7 @@ for (const seed of seeds('desert')) {
     for (; week < 30 * LAP; week++) {
       p.sp[2][at[1] + 1] = idx('kapok') + 1;
       p.hp[2][at[1] + 1] = 1;
-      p.grow();
+      (p.grow(), p.growOn());
       at.forEach((i, n) => {
         assert(p.size[2][i] >= was[n], 'trees never shrink');
         was[n] = p.size[2][i];

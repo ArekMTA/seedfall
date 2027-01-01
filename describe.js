@@ -276,7 +276,7 @@ function checkup(world, k, i) {
     list = Object.entries({ ...s.needs, ...s.young })
       .map(([id, r]) => {
         const n = FACTORS.findIndex((f) => f.id === id),
-          v = world.value(n, i, s),
+          v = world.value(n, i, k),
           side = v < r[1] ? 'low' : v > r[2] ? 'high' : '';
         const fit = grade(v, r),
           state = !side || fit >= 0.97 ? 'ok' : fit > FATAL ? 'poor' : 'bad',
@@ -327,7 +327,7 @@ function waiting(world, k) {
     if (world.cliff[i] >= 0.3) continue;
     let all = true;
     for (const n of list) {
-      const v = world.value(n.f, i, s),
+      const v = world.value(n.f, i, k),
         under = v < (n.r[0] + n.r[1]) / 2,
         over = v > (n.r[2] + n.r[3]) / 2;
       if (under) n.low++;

@@ -393,10 +393,10 @@ class PlantGeo extends Geo {
   get grow() {
     return Math.min(3, Math.pow(1 / this.q, 0.5));
   } // fewer cards are bigger
-  // Far off, round things are only a few pixels wide
+  // Past the first few metres, fruit and pods are only a few pixels wide
   ball(x, y, z, rx, ry, rz, colour, o = {}) {
-    const far = this.q < 0.2;
-    super.ball(x, y, z, rx, ry, rz, colour, far ? { ...o, seg: Math.min(o.seg || 12, 6) } : o);
+    const most = this.q === 1 ? 99 : Math.max(rx, ry, rz) < 0.2 ? 5 : this.q < 0.2 ? 6 : 9;
+    super.ball(x, y, z, rx, ry, rz, colour, { ...o, seg: Math.min(o.seg || 12, most) });
   }
   uvOf(cell, s, t) {
     return [((cell % 4) + 0.02 + s * 0.96) / 4, (((cell / 4) | 0) + 0.02 + t * 0.96) / 4];
