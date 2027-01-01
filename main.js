@@ -19,8 +19,17 @@
       music: 0.7,
       sound: 0.8,
       look: 1,
+      text: '1',
+      colours: 'usual',
       ...Store.read(PREFS),
     };
+    // How big the words are, and which colours mean what
+    const comfort = () => {
+      document.documentElement.style.setProperty('--text', prefs.text);
+      document.body.classList.toggle('clear', prefs.colours === 'clear');
+      scanColours(prefs.colours === 'clear');
+    };
+    comfort();
     const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
     // Scene
@@ -493,10 +502,10 @@
       high.textContent = L.high;
       bar.classList.toggle('steps', fit);
       note.hidden = !fit;
-      bar.style.background = fit ? '' : `linear-gradient(90deg,${L.ramp})`;
+      bar.style.background = fit ? '' : `linear-gradient(90deg,${rampOf(L)})`;
       if (!fit) return bar.replaceChildren();
       bar.replaceChildren(
-        ...FIT.map(([n, ...c]) => {
+        ...fitSteps().map(([n, ...c]) => {
           const s = el('s', '', n);
           s.style.background = `linear-gradient(90deg,${c[0]},${c.at(-1)})`;
           return s;
@@ -678,10 +687,16 @@
         return;
       }
       $('#pick').classList.remove('no');
-      const c = checkup(world, seed, i);
+      const c = checkup(world, seed, i),
+        pin = pinned(),
+        gives =
+          pin &&
+          wants(pin).filter(
+            (w) => !w.like && world.food[w.k] < w.n && Object.keys(FOODS[w.k].from).some((id) => kindOf(id) === seed),
+          );
       $('#seed').innerHTML =
         top +
-        `<p class="note">${s.note}</p>${best}` +
+        `<p class="note">${s.note}</p>${gives?.length ? `<p class="verdict ok">Gives ${listed(gives.map((w) => FOODS[w.k].name.toLowerCase()))} for the dish you pinned</p>` : ''}${best}` +
         (world.seeds[seed]
           ? ''
           : `<p class="verdict poor">None left</p><p>Gather more when grown plants ripen.${n ? '' : ' As none are growing, the ship is slowly raising a few for you.'}</p>`) +
@@ -951,6 +966,154 @@
         [d] = REAL.filter((d) => !world.known[d.id]).sort((a, b) => near(b) - near(a));
       return d ? `I keep thinking about ${d.wish}.` : 'Everything I missed, all of it. I could stay here.';
     }
+    /* The dish you have pinned, by id in the notes, so it comes along when you fly. One you only half remember shows the part you know. */
+    const pinned = () => {
+        const d = DISHES.find((d) => d.id === notes.pin);
+        return d && (world.known[d.id] || world.hunch[d.id]) ? d : null;
+      },
+      wants = (d) =>
+        world.known[d.id]
+          ? inside(d).map((k) => ({ k, n: d.need[FOODS[k].id] }))
+          : world.hunch[d.id].map((k) => (k < 0 ? { k: ~k, like: FOODS[~k].is } : { k, n: 1 }));
+    // Where to get more of a food: the plant of it that does best here, or the place it grows
+    function source(k, alive) {
+      const own = Object.keys(FOODS[k].from).map(kindOf),
+        [here] = own
+          .filter((s) => world.kinds.includes(s))
+          .sort((a, b) => alive[b] - alive[a] || world.awake[b] - world.awake[a]);
+      if (here !== undefined)
+        return `${SPECIES[here].name}, ${alive[here] ? `${alive[here]} growing` : world.awake[here] ? 'none growing yet' : 'seed still asleep'}`;
+      const { home } = SPECIES[own[0]];
+      return been(home) ? `Grows in the ${BIOMES[home].name.toLowerCase()}` : "Doesn't grow here";
+    }
+    function pinCard() {
+      const e = $('#pin'),
+        d = pinned();
+      e.hidden = !d;
+      if (!d) return;
+      const sure = world.known[d.id],
+        list = wants(d),
+        ready = sure && world.canMake(d),
+        short = list.filter((w) => w.like || world.food[w.k] < w.n),
+        alive = living(),
+        html =
+          `<b>${sure ? d.name : 'Half remembered'}</b><small>${ready ? 'Ready to make' : `${list.length - short.length} of ${inside(d).length}`}</small>` +
+          (ready
+            ? '<span>You have everything. Go to your ship.</span>'
+            : short
+                .map((w) =>
+                  w.like
+                    ? `<span>Something ${w.like}</span>`
+                    : `<span>${FOODS[w.k].name} <i>${world.food[w.k]} of ${w.n}</i><em>${source(w.k, alive)}</em></span>`,
+                )
+                .join(''));
+      if (html !== pinCard.was) e.innerHTML = pinCard.was = html;
+      if (ready && notes.pinReady !== d.id) {
+        notes.pinReady = d.id;
+        toast(`You have everything for ${lower(d)}`, 'The ship can make it whenever you like');
+        sound.note('found');
+      } else if (!ready && notes.pinReady) delete notes.pinReady;
+    }
+    // Plants in trouble: a marker by the round map, dots on it, and a word the first time a kind gets there
+    let ills = [],
+      illShown = true;
+    const wrongs = (o) => LACKS[FKEYS[o.f]][o.low ? 'low' : 'high'] || [],
+      toldOf = new Map(); // kind: when you were last told, in real time
+    function tend(now) {
+      if (tend.world !== world) {
+        tend.world = world;
+        toldOf.clear();
+      }
+      ills = world.ailing();
+      const bad = ills.filter((o) => o.grave),
+        n = bad.reduce((a, o) => a + o.at.length, 0),
+        e = $('#alarm');
+      e.hidden = !n || guide.on;
+      if (n) {
+        e.replaceChildren(`${n}`, el('span', '', ' struggling'));
+        e.ariaLabel = `${n} plants are struggling. Open the map to see where`;
+      }
+      tend.dots = bad.flatMap((o) => o.at.slice(0, 60).map(([l, i]) => [world.px(l, i), world.py(l, i)]));
+      if (screen === 'map') trouble();
+      if (screen !== 'play' || guide.on || now - (tend.told ?? -1e9) < 180000) return;
+      const o = bad.find((o) => !(now - toldOf.get(o.k) < 1200000)); // one kind at a time, and not the same one again for a good while
+      if (!o) return;
+      toldOf.set(o.k, (tend.told = now));
+      toast(
+        `${SPECIES[o.k].name} is struggling`,
+        `${wrongs(o)[1] || 'The ground has changed'} for ${o.at.length} of ${o.all}. ${touch ? 'Tap the round map' : 'Press M'} to see where`,
+        6000,
+      );
+    }
+    // The same on the map, with what would help
+    let illPick = -1;
+    function trouble() {
+      const e = $('#trouble'),
+        shown = ills.slice(0, innerHeight <= 480 || innerWidth <= 480 ? 2 : 5);
+      if (!ills.some((o) => o.k === illPick)) illPick = -1;
+      const pick = ills.find((o) => o.k === illPick);
+      if (pick && !shown.includes(pick)) shown.push(pick);
+      const html = !ills.length
+        ? '<p>No plants are struggling.</p>'
+        : `<h2>Struggling</h2><button class="turn" data-do="ills">${illShown ? 'Hide' : 'Show'}</button>` +
+          shown
+            .map(
+              (o) =>
+                `<button class="ill" data-ill="${o.k}" aria-pressed="${o.k === illPick}"><b>${SPECIES[o.k].name}</b> ${o.at.length} of ${o.all}<small>${wrongs(o)[1] || ''}</small></button>${o.k === illPick ? `<p>${wrongs(o)[2] || ''}</p>` : ''}`,
+            )
+            .join('');
+      if (html !== trouble.was) e.innerHTML = trouble.was = html;
+    }
+    // A ring round each of them. Those close together share one
+    const illCanvas = $('#ills'),
+      illG = illCanvas.getContext('2d');
+    function drawIlls() {
+      const q = Math.min(2, devicePixelRatio || 1),
+        w = Math.round(innerWidth * q),
+        h = Math.round(innerHeight * q);
+      if (illCanvas.width !== w || illCanvas.height !== h) Object.assign(illCanvas, { width: w, height: h });
+      illG.setTransform(q, 0, 0, q, 0, 0);
+      illG.clearRect(0, 0, innerWidth, innerHeight);
+      if (!illShown) return;
+      const seen = new Set();
+      for (const o of ills) {
+        if (illPick >= 0 && o.k !== illPick) continue;
+        for (const [l, i] of o.at) {
+          const key = ((i / W / 2) | 0) * W + (((i % W) / 2) | 0);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const x = toX(world.px(l, i)),
+            z = toZ(world.py(l, i));
+          rp.set(x, ground.at(x, z), z).project(cam);
+          const a = ((rp.x + 1) / 2) * innerWidth,
+            b = ((1 - rp.y) / 2) * innerHeight;
+          if (a < -20 || b < -20 || a > innerWidth + 20 || b > innerHeight + 20) continue;
+          illG.beginPath();
+          illG.arc(a, b, o.grave || illPick >= 0 ? 9 : 6, 0, 7);
+          illG.lineWidth = 5;
+          illG.strokeStyle = 'rgba(27,20,32,.75)';
+          illG.stroke();
+          illG.lineWidth = 2.5;
+          illG.strokeStyle = o.grave || illPick >= 0 ? '#ffbd6e' : '#fff3df';
+          illG.stroke();
+        }
+      }
+    }
+    // Patch notes: on the first visit after an update, over the title page. `all` from the menu, to read them again
+    function news(all) {
+      const next = all === true ? CHANGES : CHANGES.filter((c) => c.id > (prefs.news ?? CHANGES[0].id - 1)),
+        about = (c) => {
+          const e = el('article', '', el('h2', '', c.title), el('p', 'fine', c.date));
+          for (const [part, lines] of Object.entries(c.parts))
+            e.append(el('h3', '', part), el('ul', '', ...lines.map((t) => el('li', '', t))));
+          return e;
+        };
+      if (!next.length) return;
+      $('#told').replaceChildren(...next.map(about));
+      $('#news').hidden = false;
+      $('#told').scrollTop = 0;
+      $('#news .big').focus({ preventScroll: true });
+    }
     const remembered = () => `${REAL.filter((d) => world.known[d.id]).length} of ${REAL.length}`;
     function galley() {
       const { food, made, known, hunch } = world;
@@ -979,6 +1142,13 @@
           ? `From ${listed(s.map((p) => p.name))}${home === world.bio.id ? '' : `, in the ${BIOMES[home].name.toLowerCase()}`}`
           : `Doesn't grow here. The ${BIOMES[home].name.toLowerCase()}, perhaps?`;
       }
+      const pinButton = (d) => {
+        const on = notes.pin === d.id,
+          b = el('button', 'turn', on ? 'Unpin' : 'Pin');
+        b.dataset.pin = DISHES.indexOf(d);
+        b.ariaLabel = `${on ? 'Unpin' : 'Pin'} ${world.known[d.id] ? lower(d) : 'this half remembered dish'}`;
+        return b;
+      };
       const have = (d) => inside(d).reduce((a, k) => a + Math.min(1, food[k] / d.need[FOODS[k].id]), 0) / inside(d).length;
       const chips = (list) => {
         const p = el('p', 'needs');
@@ -1002,6 +1172,7 @@
               b.dataset.make = DISHES.indexOf(d);
               e.append(b);
             }
+            e.append(pinButton(d));
             if (old) e.append(el('p', '', d.memory));
             return e;
           }),
@@ -1023,6 +1194,7 @@
             b.dataset.set = DISHES.indexOf(d);
             e.append(b);
           }
+          e.append(pinButton(d));
           return e;
         }),
       );
@@ -1167,6 +1339,7 @@
       const d = DISHES[k],
         first = !(d.id in world.made);
       if (!world.make(d)) return;
+      if (notes.pin === d.id) delete notes.pin;
       tray.length = 0;
       const all = first && !d.secret && REAL.every((d) => d.id in world.made);
       $('#plate').replaceChildren(picture(DISH_ART[d.id], 560));
@@ -1731,6 +1904,9 @@
       }
       if (name === 'map') {
         Object.assign(mapAt, { x: 0, z: 0, k: 1 });
+        illPick = -1;
+        tend(performance.now());
+        trouble();
         plants.all(world, ground, mapAt, FROM_ABOVE);
         status();
       } else if (from === 'map') replant();
@@ -1857,7 +2033,7 @@
         $(`#mix [for=s-${k}] b`).textContent = prefs[k] ? Math.round(prefs[k] * 100) + '%' : 'Off';
     };
     function settings() {
-      for (const k of ['controls', 'quality', 'fps', 'nights']) press(`#s-${k} button`, 's', prefs[k]);
+      for (const k of ['controls', 'quality', 'fps', 'nights', 'text', 'colours']) press(`#s-${k} button`, 's', prefs[k]);
       for (const k of ['music', 'sound', 'look']) $('#s-' + k).value = prefs[k];
       levels();
       $('#keys').innerHTML = HELP[touch ? 'touch' : 'keys'].map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('');
@@ -2173,6 +2349,17 @@
           setSeed(world.sp[p.l][p.i] - 1);
         },
         swap: () => world.awake[before] && setSeed(before),
+        ills: () => {
+          illShown = !illShown;
+          trouble();
+        },
+        pinned: () => $('#pin').classList.toggle('open'),
+        news: () => news(true),
+        read: () => {
+          prefs.news = CHANGES[0].id;
+          prefsSave();
+          $('#news').hidden = true;
+        },
         lesson: () => guide.next(),
         unlearn: () => guide.end(),
         scan: () => setLayer(layer === 'land' ? lastScan : 'land'),
@@ -2187,6 +2374,13 @@
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.code;
+      if (!$('#news').hidden) {
+        if (/^(Enter|Space|Escape)$/.test(k)) {
+          e.preventDefault();
+          if (!e.repeat) act.read();
+        }
+        return;
+      }
       if (!$('#dream').hidden) {
         if (!e.repeat && $('#dream').classList.contains('dawn') && /^(Enter|Space|Escape)$/.test(k)) {
           e.preventDefault();
@@ -2259,6 +2453,17 @@
         places(d.place);
         globe.face(d.place);
         sound.note('pick', 1);
+      } else if (d.pin) {
+        const { id } = DISHES[d.pin];
+        if (notes.pin === id) delete notes.pin;
+        else notes.pin = id;
+        delete notes.pinReady;
+        sound.note('pick', 1);
+        for (const p of $$('[data-pin]')) p.textContent = DISHES[p.dataset.pin].id === notes.pin ? 'Unpin' : 'Pin';
+      } else if (d.ill) {
+        illPick = illPick === +d.ill ? -1 : +d.ill;
+        illShown = true;
+        trouble();
       } else if (d.make) make(+d.make);
       else if (d.food) toTray(+d.food);
       else if (d.part !== undefined) d.part === portion ? act.portion() : setPortion(d.part);
@@ -2279,6 +2484,11 @@
       } else if (d.s) {
         prefs[g.slice(2)] = d.s;
         prefsSave();
+        if (g === 's-text' || g === 's-colours') {
+          comfort();
+          dirty = true;
+          legend();
+        }
         if (g === 's-controls') setTouch(autoTouch());
         if (g === 's-quality') {
           scale = 1;
@@ -3585,6 +3795,7 @@ void main(){
       pin($('#you'), me.x, me.z, '', 34);
       $('#you').style.setProperty('--turn', -yaw + 'rad');
       pin($('#base'), 0, 5, ' translateX(-50%)');
+      drawIlls();
     }
     // If the device struggles, draw a little less. If it then has time to spare for a good while, try a little more, once.
     let easy = 0,
@@ -3781,10 +3992,12 @@ void main(){
       if (every('ui', 180, now)) {
         if (screen === 'play') windfall.lay(world, ground, me);
         status();
+        pinCard();
+        if ((screen === 'play' || screen === 'map') && every('tend', 3000, now)) tend(now);
         if (every('nudge', 1200, now)) nudges();
         if (screen === 'play') {
           readout();
-          minimap.draw(me, yaw);
+          minimap.draw(me, yaw, tend.world === world ? tend.dots : []);
         }
       } else if (screen === 'play' && (aboard ? 'ship' : aim?.key) !== readout.key) {
         readout.key = aboard ? 'ship' : aim?.key; // a new spot under the crosshair: say so at once
@@ -3828,6 +4041,10 @@ void main(){
     // For tests and the curious
     window.game = {
       fly,
+      get ills() {
+        return ills;
+      },
+      tend,
       flight,
       get away() {
         return away;
@@ -3927,6 +4144,9 @@ void main(){
     sky.life = green();
     sky.brew = world.rained ? 1 : 0;
     show('menu');
+    // Someone here for the first time has nothing to catch up on
+    if (fresh && newcomer() && !Store.read(Store.LAST)) act.read();
+    else news();
     if (unread) toast("Your saved planet couldn't be opened", 'It is set aside, not deleted. This is a new one', 9000);
     // Every shader is prepared together, on other threads where the browser can, before the first picture
     resize();

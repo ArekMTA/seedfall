@@ -47,7 +47,8 @@ class MiniMap {
     }
     this.small.putImageData(this.image, 0, 0);
   }
-  draw(me, yaw) {
+  // ills: [x, y] in tiles, of plants in trouble
+  draw(me, yaw, ills = []) {
     const g = this.out,
       z = 5;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -58,6 +59,15 @@ class MiniMap {
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     g.drawImage(this.small.canvas, -toTX(me.x) * z, -toTY(me.z) * z, W * z, H * z);
+    g.fillStyle = '#ffbd6e';
+    g.strokeStyle = '#2a1a14';
+    g.lineWidth = 1.5;
+    for (const [x, y] of ills) {
+      g.beginPath();
+      g.arc((x - toTX(me.x)) * z, (y - toTY(me.z)) * z, 3.5, 0, 7);
+      g.fill();
+      g.stroke();
+    }
     const hx = (W / 2 - toTX(me.x)) * z,
       hy = (H / 2 - toTY(me.z)) * z,
       hd = Math.hypot(hx, hy),

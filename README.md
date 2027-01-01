@@ -145,3 +145,11 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - The highland: cold, windy and under snow (`World.snow`, melting above `FROST`). `scour` works out the warmth of each tile from stillness, sun, cover and `gives.warm`, so planting close together brings the thaw, and growth is slow until then (`brisk`). The pond is a frozen tarn that thaws late. `blizzard` and `thaw` are weather that only cold places have. `alpine.js` has its plants.
 - Snow is drawn by `snowAt()` in `core.js`, from the green channel of the wind texture. Snowfall is `Life.flakes`, and you can walk on a frozen tarn (`frozen` in `main.js`). A layer with `cold` is only offered where it can snow.
 - `uAsh` turns sandstone into another rock in every shader (`ash()` in `core.js`), and `uDye` is its colour. `Sky.tint` changes the light.
+
+## Patch notes, pins and comfort
+
+- **Every update that goes out needs an entry at the top of `CHANGES` in `changes.js`**, with the next `id`. The game shows it once to everyone who has played before (`news` in `main.js`, remembered in `prefs.news`). Someone brand new never sees it. Plain words, what the player will notice.
+- A pinned dish is `notes.pin`, so it comes along between biomes. `pinCard` draws it; a half remembered dish shows only the part you know.
+- `World.ailing` finds plants losing health, by kind, with the commonest cause. `grave` means three or more and over a fifth of that kind: only those raise the marker, the dots on the round map and the message. The map rings all of them. A few plants are always on their way out.
+- Text size is `--text` on the root, and every font size is written `calc(Npx * var(--fs))`. Small screens cap it over the land.
+- `scanColours` swaps every scan ramp for colour-blind eyes, and `body.clear` gives the dots shapes.

@@ -555,6 +555,32 @@ class World {
       }
     return bad;
   }
+  /* Plants past their first weeks that are losing health, by kind, the most first: { k, f: what is wrong (its place in FACTORS), low: too
+     little of it, all: how many there are, at: [[place, tile]], grave: enough of them that it is more than the odd one }.
+     In any grown land a few plants are always on their way out. */
+  ailing() {
+    const kinds = new Map();
+    for (let l = 0; l < PLACES.length; l++)
+      for (let i = 0; i < N; i++) {
+        const k = this.sp[l][i] - 1;
+        if (k < 0 || this.size[l][i] < 0.15) continue;
+        let o = kinds.get(k);
+        if (!o) kinds.set(k, (o = { k, all: 0, at: [], why: {} }));
+        o.all++;
+        if (this.hp[l][i] > 0.9 || this.fit(k, i, false) + 0.22 >= 0.3) continue;
+        o.at.push([l, i]);
+        const r = SPECIES[k].needs[FKEYS[this.limit]],
+          why = this.limit * 2 + (this.value(this.limit, i, k) < r[1]);
+        o.why[why] = (o.why[why] || 0) + 1;
+      }
+    return [...kinds.values()]
+      .filter((o) => o.at.length)
+      .map(({ k, all, at, why }) => {
+        const w = +Object.keys(why).sort((a, b) => why[b] - why[a])[0];
+        return { k, all, at, f: w >> 1, low: !!(w & 1), grave: at.length > 2 && at.length > all * 0.2 };
+      })
+      .sort((a, b) => b.grave - a.grave || b.at.length - a.at.length);
+  }
   /* How much of the map has nothing to fix, one thing, two, three, and more, as shares of 1. `only` is the commonest single thing
      in the way: { f: its place in FACTORS, low: whether there is too little of it, share } */
   survey(k) {

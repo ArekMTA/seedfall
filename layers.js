@@ -12,6 +12,16 @@ const rampLUT = (cols) => {
 };
 // The lowest and highest values a layer is drawn for. Some places have their own
 const spanOf = (L, bio) => bio.span?.[L.id] || [L.min, L.max];
+// For colour-blind eyes: one run from light to dark, blue against yellow, which every kind of colour vision can read
+const CLEAR = ['#fee838', '#bcaf6f', '#7d7c78', '#434e6c', '#00224e'],
+  CLEAR_FIT = [
+    ['4+', '#00224e'],
+    ['3', '#434e6c'],
+    ['2', '#8a8983'],
+    ['1', '#c9b866'],
+    ['0', '#ffe838', '#fffbd0'],
+  ],
+  CLEAR_TEXTURE = ['#f2cf7c', '#8f969c', '#1f3f86'];
 /* The scan for the seed in hand, in five steps: four or more things to fix before it could live there, then three, two, one and none.
    Ground with nothing to fix gets greener the better the plant would do. */
 const FIT = [
@@ -27,21 +37,30 @@ const FIT = [
   },
   CLIFF_TONE = [92, 86, 92]; // nothing can be planted there, so there is nothing to fix
 const LAYERS = [MIX, ...FACTORS, TEXTURE, BREW, MOSS, SNOWFALL, BANK, GROUNDWATER, HEIGHT, GRIP];
-const LUT = Object.fromEntries(LAYERS.map((l) => [l.id, rampLUT(l.ramp)]));
-LUT.fit = new Uint8Array(256 * 3);
-FIT.forEach(([, ...c], n) => {
-  const part = rampLUT([c[0], c.at(-1)]),
-    at = (k) => Math.round((k * 256) / FIT.length);
-  for (let i = at(n); i < at(n + 1); i++)
-    LUT.fit.set(part.subarray(Math.floor(((i - at(n)) / (at(n + 1) - at(n) - 1)) * 255) * 3).subarray(0, 3), i * 3);
-});
+const LUT = { fit: new Uint8Array(256 * 3) },
+  TEXC = [];
+let clearer = false;
+const fitSteps = () => (clearer ? CLEAR_FIT : FIT),
+  // The colours a layer is drawn in. The soil layers blend three of their own
+  rampOf = (l) => (!clearer || l === MIX ? l.ramp : l === TEXTURE ? CLEAR_TEXTURE : CLEAR);
+function scanColours(on) {
+  clearer = on;
+  for (const l of LAYERS) LUT[l.id] = rampLUT(rampOf(l));
+  TEXC.splice(0, 3, ...rampOf(TEXTURE).map(hex));
+  fitSteps().forEach(([, ...c], n) => {
+    const part = rampLUT([c[0], c.at(-1)]),
+      at = (k) => Math.round((k * 256) / FIT.length);
+    for (let i = at(n); i < at(n + 1); i++)
+      LUT.fit.set(part.subarray(Math.floor(((i - at(n)) / (at(n + 1) - at(n) - 1)) * 255) * 3).subarray(0, 3), i * 3);
+  });
+}
+scanColours(false);
 const RGB = [0, 0, 0],
   blendRGB = (a, b, t) => {
     for (let k = 0; k < 3; k++) RGB[k] = a[k] + (b[k] - a[k]) * t;
     return RGB;
   },
   MIXC = MIX.ramp.map(hex);
-const TEXC = TEXTURE.ramp.map(hex);
 function textureRGB(w, i) {
   const c = clamp(w.clay[i] / 60),
     s = clamp(w.silty[i] / 60) * (1 - c);

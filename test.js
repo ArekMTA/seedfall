@@ -129,6 +129,35 @@ for (const seed of seeds('desert')) {
     assert(p.shifted, 'weathering moves it');
   }
 
+  // Plants in trouble are found by kind, with what is wrong, and healthy ones are left out
+  {
+    const p = new World(seed, true),
+      k = idx('mesquite'),
+      water = FACTORS.findIndex((f) => f.id === 'water');
+    assert.deepEqual(p.ailing(), []);
+    for (let n = 0; n < 4; n++) {
+      p.place(k, 20 * W + 20 + n * 4);
+      p.size[2][20 * W + 20 + n * 4] = 0.6;
+      p.hp[2][20 * W + 20 + n * 4] = n ? 0.5 : 1;
+    }
+    p.fit = function () {
+      this.limit = water;
+      return 0;
+    };
+    const [o] = p.ailing();
+    assert(o.k === k && o.at.length === 3 && o.all === 4 && o.f === water && o.grave, 'three of four are in trouble');
+    p.fit = () => 1;
+    assert.equal(p.ailing().length, 0);
+  }
+  // Patch notes: the newest first, numbered without gaps, and every one says something
+  {
+    const { CHANGES } = require('./changes.js');
+    CHANGES.forEach((c, n) => {
+      assert.equal(c.id, CHANGES.length - n);
+      assert(c.title && c.date && Object.values(c.parts).flat().length);
+    });
+  }
+
   // Earth is conserved, and how it lies depends on what it is and how wet it is
   {
     const heap = (stone, soil, wet) => {
