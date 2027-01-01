@@ -11,10 +11,14 @@ const QUILT = {
 };
 // How firmly the blanket covers a place, 0 to 1. And what that does to a plant rooted there
 const COVERED = `
-float parted(vec2 p){float a=smoothstep(.5,2.6,length(p-uEye.xz));if(uWork.z>0.)a=min(a,smoothstep(uWork.z*.8,uWork.z+1.3,length(p-uWork.xy)));return a;}
+float uWorked(vec2 p){return uWork.z>0.?1.-smoothstep(uWork.z*.8,uWork.z+1.3,length(p-uWork.xy)):0.;}
+float parted(vec2 p){return min(smoothstep(.4,1.7,length(p-uEye.xz)),1.-uWorked(p));}
 float risen(vec3 w){return uQuilted*smoothstep(.5,.96,snowAt(w));}
+vec4 quilted(vec2 p){vec2 n=vec2(textureSize(uQuilt,0));return texture2D(uQuilt,((p/uSize+.5)*(n-1.)+.5)/n);}
+// How high it lies above the ground. top: as kept in the picture of it
+float blanket(float top,float rise,float give){top=top*2.-.4;return mix(-.35,top>0.?top*give*(.62+.42*uPack)+.07*uPack*give:top,rise);}
 `;
-const BURY = `if(uQuilted>.01&&uScan<.5&&M[3].y<300.){float b=texture2D(uQuilt,M[3].xz/uSize+.5).r*risen(M[3].xyz)*parted(M[3].xz);w.xyz=mix(w.xyz,M[3].xyz-vec3(0.,.15,0.),smoothstep(.35,.95,b));}`;
+const BURY = `if(uQuilted>.01&&uScan<.5&&M[3].y<300.){float b=quilted(M[3].xz).r*risen(M[3].xyz)*parted(M[3].xz);w.xyz=mix(w.xyz,M[3].xyz-vec3(0.,.15,0.),smoothstep(.35,.95,b));}`;
 
 class Quilt {
   constructor(scene, ground) {
@@ -41,15 +45,12 @@ class Quilt {
       g,
       litMaterial({
         uniforms: { uRing: ground.uni.uRing, uRingCol: ground.uni.uRingCol, uDisc: ground.uni.uDisc },
-        head: `attribute float aTop,aDip;varying float vDip;${COVERED}`,
-        vert: `float rise=risen(w.xyz),give=mix(.1,1.,parted(w.xz));vDip=aDip*rise*give;
-w.y+=mix(-.35,aTop>0.?aTop*give*(.62+.42*uPack)+.07*uPack*give:aTop,rise);wn=normalize(mix(vec3(0.,1.,0.),wn,rise*give));`,
-        fhead: 'varying float vDip;uniform vec3 uRing,uRingCol;uniform float uDisc;',
-        frag: `vec4 A=nz(vW.xz*.05),B=nz(vW.xz*.31),w1=nz(vW.xz*.16+vec2(A.r,B.r)*.3),w2=nz(vW.xz*.9);float dist=length(cameraPosition-vW),close=smoothstep(30.,4.,dist);
-alb=SNOW*(.90+.10*w1.r)*mix(vec3(1.),vec3(.66,.77,.93),clamp(vDip*3.6,0.,.85));ao=1.-clamp(vDip*1.6,0.,.4);
-N=normalize(N+vec3(w1.r-w1.g,0.,w1.b-.5)*.30+vec3(w2.r-.5,0.,w2.g-.5)*.12*close);soft=.45;through=.05;
-glow+=uSunCol*step(.990,texture2D(uNoise,vW.xz*3.1,-1.).a)*close*pow(max(dot(reflect(-V,normalize(vec3(fract(w2.a*9.)-.5,1.,fract(A.a*9.)-.5))),uSunDir),0.),8.)*.8;
-${RING}`,
+        head: `attribute float aTop,aDip;varying float vDip,vDeep;${COVERED}${TRODDEN}`,
+        vert: `float rise=risen(w.xyz),give=mix(.1,1.,parted(w.xz)),c=blanket(aTop,rise,give);vDip=aDip*rise*give;vDeep=max(c,0.);
+w.y+=pressed(w.xz,c);wn=normalize(mix(vec3(0.,1.,0.),wn,rise*give));`,
+        fhead: `varying float vDip,vDeep;uniform vec3 uRing,uRingCol;uniform float uDisc;${TRODDEN}`,
+        // The fine sheet round you takes its place there
+        frag: `if(max(abs(vW.x-uNear.x),abs(vW.z-uNear.y))<uNear.z)discard;${SNOWY}${RING}`,
       }),
     );
     this.mesh.frustumCulled = false;
@@ -151,11 +152,17 @@ ${RING}`,
       );
       dip[o] = Math.max(0, wide[o] - high[o]) * on;
       px[o * 4] = on * 255;
+      px[o * 4 + 1] = ((next[o] + 0.4) / 2) * 255;
+      px[o * 4 + 2] = Math.min(255, dip[o] * 510);
       if (o % 8000 === 7999) yield;
     }
-    top.set(next);
+    // 0 to 1, with room for what lies out of sight below the ground
+    for (let o = 0; o < next.length; o++) top[o] = (next[o] + 0.4) / 2;
     const I = this.geo.index.array,
-      slope = (l, r, u, d) => [(land[l] + top[l] - land[r] - top[r]) / (c * 2), (land[u] + top[u] - land[d] - top[d]) / (c * 2)];
+      slope = (l, r, u, d) => [
+        (land[l] + next[l] - land[r] - next[r]) / (c * 2),
+        (land[u] + next[u] - land[d] - next[d]) / (c * 2),
+      ];
     let n = 0;
     for (let b = 0, o = 0; b < nz; b++) {
       if (b % 20 === 19) yield;
@@ -164,7 +171,7 @@ ${RING}`,
           q = 1 / Math.hypot(gx, 1, gz);
         pos.set([a * c - (W * T) / 2, land[o], b * c - (H * T) / 2], o * 3);
         nor.set([gx * q, q, gz * q], o * 3);
-        if (a < nx - 1 && b < nz - 1 && Math.max(top[o], top[o + 1], top[o + nx], top[o + nx + 1]) > -0.3) {
+        if (a < nx - 1 && b < nz - 1 && Math.max(next[o], next[o + 1], next[o + nx], next[o + nx + 1]) > -0.3) {
           I.set([o, o + nx, o + 1, o + 1, o + nx, o + nx + 1], n);
           n += 6;
         }

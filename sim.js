@@ -496,6 +496,10 @@ class World {
     const t = this.week;
     return smooth(0.35, 0.5, this.winter) * smooth(-0.35, 0.8, Math.sin(t * 0.061) + 0.55 * Math.sin(t * 0.0227 + 2));
   }
+  // The same, with a blizzard counted in
+  get falling() {
+    return this.spell?.id === 'blizzard' && this.frosty ? 1.5 : this.snowfall;
+  }
   // How much snow there is now, in %
   snowed(i) {
     return Math.max(this.snow[i], this.rime[i]);
@@ -738,7 +742,7 @@ class World {
   begin() {
     this.week++;
     // The snow gets deeper as it falls, settles in between, and sinks away in the thaw
-    const falling = this.spell?.id === 'blizzard' && this.frosty ? 1.5 : this.snowfall;
+    const { falling } = this;
     this.pack = clamp(this.pack * (this.frosty ? 0.991 : 0.975) + falling * 0.02, 0, 1.8);
     if (this.stale) this.shape();
     this.rain();

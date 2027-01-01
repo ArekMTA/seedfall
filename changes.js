@@ -2,6 +2,18 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 13,
+    date: '1 January 2027',
+    title: 'Footprints',
+    parts: {
+      New: [
+        'Snow has real depth under your feet. You leave boot prints in thin snow, and a trench with raised sides where it lies deep.',
+        'Falling snow slowly fills your tracks, and a blizzard does it faster. Until then you can follow them back.',
+      ],
+      Better: ['The snow opens less widely around you as you walk through it.'],
+    },
+  },
+  {
     id: 12,
     date: '1 January 2027',
     title: 'Red on the map too',

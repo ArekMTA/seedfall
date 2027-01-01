@@ -136,6 +136,8 @@ const U = {
   uQuilt: { value: null }, // where the snow on the bushes has closed into one blanket (see quilt.js)
   uQuilted: { value: 0 }, // how far it has come up, 0 to 1
   uPack: { value: 0.8 }, // how deep the snow is, 1 on an ordinary day
+  uTrack: { value: null }, // your tracks in the snow (see tracks.js)
+  uNear: { value: new THREE.Vector3() }, // the middle of the fine sheet of snow round you, and half its width
   uWork: { value: new THREE.Vector3() }, // the spot you are working on, and how wide
   uLampA: { value: new THREE.Vector4(0, -99, 0, 0) },
   uLampB: { value: new THREE.Vector4(0, -99, 0, 0) },
@@ -154,7 +156,7 @@ const U = {
   uSoft: { value: 1 },
 };
 const GLSL = `
-uniform sampler2D uQuilt;uniform float uQuilted,uPack;uniform vec3 uWork;uniform float uTime,uFogK,uNight,uCloudy,uLife,uStorm,uScan,uAutumn,uDamp,uFlat,uAsh,uCold,uBare;uniform vec3 uDye;
+uniform sampler2D uQuilt,uTrack;uniform float uQuilted,uPack;uniform vec3 uWork,uNear;uniform float uTime,uFogK,uNight,uCloudy,uLife,uStorm,uScan,uAutumn,uDamp,uFlat,uAsh,uCold,uBare;uniform vec3 uDye;
 uniform sampler2D uNoise,uWind,uLive; uniform vec2 uSize,uDrift; uniform vec3 uSunDir,uSunCol,uSkyCol,uBounce,uFogCol,uFogSun,uZenith,uHorizon,uLampCol,uEye; uniform vec4 uLampA,uLampB;
 vec4 nz(vec2 p){return texture2D(uNoise,p);}
 // What grows as moss elsewhere is red lichen where it is cold: crimson and rust, with pale grey-green crusts between. a, b: two noises

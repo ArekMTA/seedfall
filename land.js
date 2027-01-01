@@ -47,7 +47,7 @@ class Ground {
     };
     const mat = (this.mat = litMaterial({
       uniforms: this.uni,
-      fhead: `uniform sampler2D uMap,uMark,uDetail,uMix,uCov,uFeet;uniform vec3 uRing,uRingCol;uniform float uFine,uDisc;
+      fhead: `uniform sampler2D uMap,uMark,uDetail,uMix,uCov,uFeet;uniform vec3 uRing,uRingCol;uniform float uFine,uDisc;${TRODDEN}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}`,
       frag: `// Metres of ground under one pixel. Anything thinner than that is widened and faded, or it would blink as you turn.
 float mp=length(fwidth(vW))*.6;
@@ -118,8 +118,9 @@ float wh=0.;if(uCold>.5){float sn=snowAt(vW);if(sn>.03){float lie=A.r*.34+B.g*.3
  alb=mix(alb,SNOW*.86,smoothstep(.55,1.,sn)*smoothstep(.30,.62,A.g*.5+B.r*.5)*.55*(1.-trail*.5));
  vec4 w1=nz(vW.xz*.16+vec2(A.r,B.r)*.3),w2=nz(vW.xz*.9);alb=mix(alb,SNOW*(.93+.10*w1.r),wh);bump=mix(bump,vec3(w1.r-w1.g,0.,w1.b-.5)*.28+vec3(w2.r-.5,0.,w2.g-.5)*.10*close,wh);ao=mix(ao,1.,wh*.7);grass*=1.-wh;org*=1.-wh;
  glow+=uSunCol*wh*step(.990,texture2D(uNoise,vW.xz*3.1,-1.).a)*near_*pow(max(dot(reflect(-V,normalize(vec3(fract(w2.a*9.)-.5,1.,fract(D.a*9.)-.5))),uSunDir),0.),8.)*.8;}}
-// Footprints
-if(dist<13.){vec2 fu=vW.xz/24.;float f=texture2D(uFeet,fu).r,fx=texture2D(uFeet,fu+vec2(.0025,0.)).r-f,fz=texture2D(uFeet,fu+vec2(0.,.0025)).r-f;float k=(1.-grass*.8)*smoothstep(13.,8.,dist);alb*=1.-f*mix(vec3(.17),vec3(.34,.27,.18),wh)*k;bump+=vec3(-fx,0.,-fz)*(1.1+.8*wh)*k;}
+// Tracks in the snow, then footprints
+if(wh>.05&&dist<30.){float c=.10+.11*uPack,e=.045,h0=pressed(vW.xz,c);vec2 tl=vec2(pressed(vW.xz+vec2(e,0.),c)-h0,pressed(vW.xz+vec2(0.,e),c)-h0)/e;float sk=clamp((c-h0)*1.5,0.,.5)*wh;alb*=mix(vec3(1.),vec3(.62,.74,.92),sk*1.6);ao*=1.-sk*.6;bump-=vec3(tl.x,0.,tl.y)*.9*wh;}
+if(dist<13.){vec2 fu=vW.xz/24.;float f=texture2D(uFeet,fu).r,fx=texture2D(uFeet,fu+vec2(.0025,0.)).r-f,fz=texture2D(uFeet,fu+vec2(0.,.0025)).r-f;float k=(1.-grass*.8)*smoothstep(13.,8.,dist)*(1.-wh);alb*=1.-f*.17*k;bump+=vec3(-fx,0.,-fz)*1.1*k;}
 float wet=smoothstep(.10,.55,mx.a);wet=max(wet,uDamp*.55)*(1.-wh);alb*=1.-wet*.46*(1.-crag*.6);gloss=wet*.26*(1.-crag*.7)*(1.-grass)*smoothstep(.2,.7,B.g+wet*.4);
 N=normalize(N+bump);soft=.22+grass*.4+wh*.3;through=grass*.12;
 if(uScan>.5){vec3 s=texture2D(uMap,at).rgb;s=s*s;s=mix(vec3(dot(s,vec3(.3,.6,.1))),s,.74)*.82;alb=mix(s,alb,smoothstep(0.,14.,out_)*.75)*(.93+.14*D.r);float y=high(vW.xz);float ln=abs(fract(y*2.+.5)-.5)/max(fwidth(y*2.),.001);alb*=1.-.22*(1.-smoothstep(.6,1.6,ln))*in_*close;glow+=alb*.16*(1.-smoothstep(0.,14.,out_));}

@@ -77,6 +77,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - Seasons: `bio.swing` is how far a year swings from its average. `World.temp` is the average, and it is what plants, snow and soil reckon with. `World.seasonal` is added wherever today’s temperature is shown (`today`).
 - Wind-bent plants: `World.low` is how much cold and wind a plant has grown up in, averaged over its growth, so height never goes down. `stoop` turns it into height; `flora.js` also leans the plant.
 - Red lichen: where `uCold` is set, `mossy()` in `core.js` recolours moss, and `COLD` in `moss.js` swaps the creepers.
+- Tracks: `tracks.js` keeps your last 420 steps and draws those nearby into a small repeating map (`uTrack`). `pressed()` turns that into a depth, and the ground, the blanket and `Drift` all use it. `Drift` is a fine sheet of snow around you that replaces the blanket there. Tracks aren’t saved.
 - Snow blanket: `quilt.js` lays one smooth surface over the low plants in winter. `World.pack` is how deep the snow is (1 on an ordinary day). It is worked out again in slices when plants or land change. Plants under it sink out of sight in the shader, and far ones are skipped.
 - Drainage: soil wetter than `FULL` drains away below, and open ground loses `DRAIN` of standing water a week. Hollows deeper than 0.8 m and the riverbed keep theirs.
 - `Ground.pools` works out the surface, `ripple` eases it into place, `current` paints the flow, and `beyond` carries the river outside the plot.

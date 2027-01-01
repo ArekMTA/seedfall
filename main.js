@@ -68,6 +68,8 @@
       windfall = new Windfall(out),
       creepers = new Creepers(out),
       quilt = (plants.quilt = new Quilt(out, ground)),
+      tracks = new Tracks(),
+      nearSnow = new Drift(out, ground),
       vents = new Vents(out),
       life = new Life(out),
       hand = new Hand(cam),
@@ -153,9 +155,12 @@
       plants.settle(world);
       creepers.use(world, ground);
       vents.use(world, ground);
+      tracks.clear();
+      snowClock = world.week;
       dirty = true;
     }
-    let studio = null;
+    let studio = null,
+      snowClock = 0; // the step of the world up to which snow has fallen into your tracks
     present();
     // When each slow job last ran. True when it is due again, at most once in so many ms
     const at = {},
@@ -3421,6 +3426,7 @@ void main(){
       const sp = Math.hypot(me.gx, me.gz),
         was = Math.floor(me.step / Math.PI);
       me.step += sp * dt * (run ? 1.35 : 1.75);
+      tracks.walk(me.x, me.z, yaw, !air && surface(i) === 'snow');
       const foot = Math.floor(me.step / Math.PI);
       if (foot !== was && sp > 0.6 && !air) {
         const left = foot % 2 === 0,
@@ -4014,6 +4020,12 @@ void main(){
         screen === 'play' && aim ? spotV.set(aim.x, aim.z, tool in TERRA ? ring.z : 0.5) : spotV.setScalar(0),
         U.uScan.value > 0.5,
       );
+      // Snow fills your tracks in about a minute, a blizzard twice as fast. They never vanish in front of your eyes, however fast time runs
+      const fall = world.falling,
+        gone = Math.max(0, world.week - snowClock) * (fall > 1 ? 0.025 : fall * 0.01 + 0.0006);
+      snowClock = world.week;
+      if (world.bio.cold) tracks.step(gl, me.x, me.z, Math.min(gone, dt * 0.05));
+      nearSnow.step(me.x, me.z, !!world.bio.cold && (screen === 'play' || screen === 'rest') && U.uScan.value < 0.5);
       const gale = life.gale(world);
       U.uBreeze.value += (world.breeze + gale - U.uBreeze.value) * Math.min(1, dt);
       vents.steam.visible = vents.count > 0 && screen !== 'map'; // from above it would hide the land
@@ -4148,6 +4160,8 @@ void main(){
       ground,
       plants,
       quilt,
+      tracks,
+      nearSnow,
       creepers,
       vents,
       stones,
