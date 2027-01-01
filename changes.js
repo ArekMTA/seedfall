@@ -2,6 +2,16 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 9,
+    date: '1 January 2027',
+    title: 'Out of sight',
+    parts: {
+      Better: [
+        'Hiding the struggling plants on the big map now hides their dots and the count on the round map too. It stays that way until you press Show.',
+      ],
+    },
+  },
+  {
     id: 8,
     date: '1 January 2027',
     title: 'First snow',

@@ -21,6 +21,7 @@
       look: 1,
       text: '1',
       colours: 'usual',
+      ills: true, // whether the maps mark struggling plants
       ...Store.read(PREFS),
     };
     // How big the words are, and which colours mean what
@@ -1070,8 +1071,13 @@
       } else if (!ready && notes.pinReady) delete notes.pinReady;
     }
     // Plants in trouble: a marker by the round map, dots on it, and a word the first time a kind gets there
-    let ills = [],
-      illShown = true;
+    let ills = [];
+    // Put away on the big map, they are gone from the round one too, and stay so the next time you play
+    const showIlls = (on) => {
+      prefs.ills = on;
+      prefsSave();
+      tend(performance.now());
+    };
     const wrongs = (o) => LACKS[FKEYS[o.f]][o.low ? 'low' : 'high'] || [],
       toldOf = new Map(); // kind: when you were last told, in real time
     function tend(now) {
@@ -1083,12 +1089,12 @@
       const bad = ills.filter((o) => o.grave),
         n = bad.reduce((a, o) => a + o.at.length, 0),
         e = $('#alarm');
-      e.hidden = !n || guide.on;
+      e.hidden = !n || guide.on || !prefs.ills;
       if (n) {
         e.replaceChildren(`${n}`, el('span', '', ' struggling'));
         e.ariaLabel = `${n} plants are struggling. Open the map to see where`;
       }
-      tend.dots = bad.flatMap((o) => o.at.slice(0, 60).map(([l, i]) => [world.px(l, i), world.py(l, i)]));
+      tend.dots = (prefs.ills ? bad : []).flatMap((o) => o.at.slice(0, 60).map(([l, i]) => [world.px(l, i), world.py(l, i)]));
       if (screen === 'map') trouble();
       if (screen !== 'play' || guide.on || now - (tend.told ?? -1e9) < 180000) return;
       const o = bad.find((o) => !(now - toldOf.get(o.k) < 1200000)); // one kind at a time, and not the same one again for a good while
@@ -1110,8 +1116,8 @@
       if (pick && !shown.includes(pick)) shown.push(pick);
       const html = !ills.length
         ? '<p>No plants are struggling.</p>'
-        : `<h2>Struggling</h2><button class="turn" data-do="ills">${illShown ? 'Hide' : 'Show'}</button>` +
-          (illShown ? shown : []) // put away, it is only its title
+        : `<h2>Struggling</h2><button class="turn" data-do="ills">${prefs.ills ? 'Hide' : 'Show'}</button>` +
+          (prefs.ills ? shown : []) // put away, it is only its title
             .map(
               (o) =>
                 `<button class="ill" data-ill="${o.k}" aria-pressed="${o.k === illPick}"><b>${SPECIES[o.k].name}</b><i>${o.at.length}</i></button>${o.k === illPick ? `<p><b>${wrongs(o)[1] || ''}</b> ${wrongs(o)[2] || ''}</p>` : ''}`,
@@ -1129,7 +1135,7 @@
       if (illCanvas.width !== w || illCanvas.height !== h) Object.assign(illCanvas, { width: w, height: h });
       illG.setTransform(q, 0, 0, q, 0, 0);
       illG.clearRect(0, 0, innerWidth, innerHeight);
-      if (!illShown) return;
+      if (!prefs.ills) return;
       const seen = new Set();
       for (const o of ills) {
         if (illPick >= 0 && o.k !== illPick) continue;
@@ -2398,10 +2404,7 @@
           setSeed(world.sp[p.l][p.i] - 1);
         },
         swap: () => world.awake[before] && setSeed(before),
-        ills: () => {
-          illShown = !illShown;
-          trouble();
-        },
+        ills: () => showIlls(!prefs.ills),
         pinned: () => $('#pin').classList.toggle('open'),
         news: () => news(true),
         read: () => {
@@ -2511,7 +2514,6 @@
         for (const p of $$('[data-pin]')) p.textContent = DISHES[p.dataset.pin].id === notes.pin ? 'Unpin' : 'Pin';
       } else if (d.ill) {
         illPick = illPick === +d.ill ? -1 : +d.ill;
-        illShown = true;
         trouble();
       } else if (d.make) make(+d.make);
       else if (d.food) toTray(+d.food);
