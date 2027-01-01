@@ -43,8 +43,8 @@ const LESSONS = [
   },
   {
     title: 'Ask the ground',
-    keys: 'Press <kbd>F</kbd> to scan. Green ground suits the seed in your hand. Pink would kill it.',
-    touch: 'Tap Scan. Green ground suits the seed in your hand. Pink would kill it.',
+    keys: 'Press <kbd>F</kbd> to scan. Green ground suits the seed in your hand. Yellow has one thing to fix first, purple has many.',
+    touch: 'Tap Scan. Green ground suits the seed in your hand. Yellow has one thing to fix first, purple has many.',
     glow: '#acts [data-do=scan]',
     start: (g) => g.scan(false),
     done: (g) => g.scanning,

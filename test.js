@@ -1,6 +1,6 @@
 /* Headless checks: node test.js
    Plays with a simple bot and checks that succession has to happen in order. */
-const { World, texture, POOL, W, H, N, FINE, FW, FN, CELL } = require('./sim.js');
+const { World, texture, POOL, grade, FATAL, ROOM, W, H, N, FINE, FW, FN, CELL } = require('./sim.js');
 // Shapes the ground quickly: r in tiles, by in metres (up needs earth, so the hopper is filled first)
 const mould = (p, x, y, r, by) => {
   if (by < 0) p.dig(x + 0.5, y + 0.5, r, -by * 1.6);
@@ -30,6 +30,21 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
   console.log(
     `seed ${seed} bare y10: temp ${avg(w.temp).toFixed(1)} hum ${avg(w.hum).toFixed(1)} wind ${avg(w.wind).toFixed(1)} water ${avg(w.water).toFixed(1)} (max ${Math.max(...w.water).toFixed(0)}) soil ${avg(w.soil).toFixed(1)} nitro ${avg(w.nitro).toFixed(1)} rock ${avg(w.rock).toFixed(0)} (${Math.min(...w.rock).toFixed(0)}-${Math.max(...w.rock).toFixed(0)})`,
   );
+  // The scan: no kind is ready where something would kill it, and every step is counted once
+  for (const k of w.kinds) {
+    const { steps, only } = w.survey(k);
+    assert(
+      Math.abs(steps.reduce((a, b) => a + b) - w.cliff.filter((c) => c <= 0.5).length / N) < 1e-6,
+      'every open tile has a step',
+    );
+    assert(Math.abs(steps[0] - w.share(k)) < 1e-6, 'nothing to fix is where it would live');
+    assert(!only || only.share <= steps[1] + 1e-6);
+  }
+  Object.assign(globalThis, { N, grade, FATAL, ROOM });
+  const scan = require('./describe.js');
+  for (let i = 0; i < N; i += 7)
+    for (const k of w.kinds)
+      assert.equal(scan.checkup(w, k, i).fatal, w.lacks(k, i), 'the card and the scan count the same things');
   const share = (w, k) => {
     let c = 0;
     for (let i = 0; i < N; i++) c += w.fit(k, i) > 0.5;

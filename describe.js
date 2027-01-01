@@ -263,8 +263,8 @@ function checkup(world, k, i) {
         const n = FACTORS.findIndex((f) => f.id === id),
           v = world.value(n, i, s),
           side = v < r[1] ? 'low' : v > r[2] ? 'high' : '';
-        const fit = side === 'low' ? (v - r[0]) / (r[1] - r[0]) : side ? (r[3] - v) / (r[3] - r[2]) : 1,
-          state = !side || fit >= 0.97 ? 'ok' : fit > 0.3 ? 'poor' : 'bad',
+        const fit = grade(v, r),
+          state = !side || fit >= 0.97 ? 'ok' : fit > FATAL ? 'poor' : 'bad',
           L = state === 'ok' ? [] : LACKS[id][side];
         return {
           id,
@@ -288,9 +288,10 @@ function checkup(world, k, i) {
     list,
     missing,
     good: list.filter((n) => n.state === 'ok'),
-    state: q <= 0.3 ? 'bad' : missing.length ? 'poor' : 'ok',
+    fatal: list.filter((n) => n.state === 'bad').length, // how many things have to be fixed first
+    state: q <= FATAL ? 'bad' : missing.length ? 'poor' : 'ok',
     word:
-      q <= 0.3
+      q <= FATAL
         ? 'Would die here'
         : !missing.length
           ? 'Ready to plant here'

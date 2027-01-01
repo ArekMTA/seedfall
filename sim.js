@@ -99,6 +99,9 @@ const texture = (clay, silt) => {
 
 // How many tiles must suit a sleeping seed before it wakes
 const ROOM = 12;
+// How well a value suits a need: 1 where the plant is happy, 0 where it dies, and less the further off it is
+const grade = (v, r) => (v < r[1] ? (v - r[0]) / (r[1] - r[0]) : v > r[2] ? (r[3] - v) / (r[3] - r[2]) : 1);
+const FATAL = 0.3; // one condition graded this low is enough to kill a plant
 // Growth per week for each layer, as a share of a species' own pace: ground cover fills out in a year or two, shrubs in about five, trees in fifteen to twenty-five
 const PACE = [0.11, 0.06, 0.03];
 // Leaves come before height: a half-grown plant already does three quarters of the work
@@ -439,14 +442,42 @@ class World {
     this.limit = -1;
     for (let n = 0; n < list.length; n++) {
       const { f, r } = list[n],
-        v = this.value(f, i, s);
-      const q = v < r[1] ? (v - r[0]) / (r[1] - r[0]) : v > r[2] ? (r[3] - v) / (r[3] - r[2]) : 1;
+        q = grade(this.value(f, i, s), r);
       if (q < best) {
         best = q;
         this.limit = f;
       }
     }
     return best < 0 ? 0 : best;
+  }
+  // How many conditions would kill a seed on this tile: what you would have to fix first. this.limit becomes the last of them
+  lacks(k, i) {
+    const s = SPECIES[k];
+    let n = 0;
+    for (const { f, r } of s.packedYoung)
+      if (grade(this.value(f, i, s), r) <= FATAL) {
+        n++;
+        this.limit = f;
+      }
+    return n;
+  }
+  /* How much of the map has nothing to fix, one thing, two, three, and more, as shares of 1. `only` is the commonest single thing
+     in the way: { f: its place in FACTORS, low: whether there is too little of it, share } */
+  survey(k) {
+    const s = SPECIES[k],
+      steps = [0, 0, 0, 0, 0],
+      alone = {};
+    for (let i = 0; i < N; i++) {
+      if (this.cliff[i] > 0.5 || this.wall[i]) continue;
+      const n = this.lacks(k, i);
+      steps[Math.min(4, n)] += 1 / N;
+      if (n !== 1) continue;
+      const f = this.limit,
+        low = this.value(f, i, s) < s.packedYoung.find((p) => p.f === f).r[1],
+        o = (alone[`${f}${low}`] ??= { f, low, share: 0 });
+      o.share += 1 / N;
+    }
+    return { steps, only: Object.values(alone).sort((a, b) => b.share - a.share)[0] };
   }
   // The value a given species experiences: roots reach groundwater, and shade counts only what is above it.
   value(f, i, s) {
@@ -2166,4 +2197,5 @@ class World {
 }
 // The parts of a week, in order
 const WEEK = ['begin', 'flow', 'erode', 'climate', 'grow', 'tally'];
-if (typeof module !== 'undefined') module.exports = { World, texture, POOL, WEEK, ROOM, W, H, N, FINE, FW, FH, FN, CELL };
+if (typeof module !== 'undefined')
+  module.exports = { World, texture, POOL, grade, FATAL, WEEK, ROOM, W, H, N, FINE, FW, FH, FN, CELL };

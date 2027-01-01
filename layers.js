@@ -12,9 +12,29 @@ const rampLUT = (cols) => {
 };
 // The lowest and highest values a layer is drawn for. Some places have their own
 const spanOf = (L, bio) => bio.span?.[L.id] || [L.min, L.max];
-const FIT_RAMP = ['#7c2350', '#c4697a', '#ecc794', '#a5c65b', '#2c7d3a'];
+/* The scan for the seed in hand, in five steps: four or more things to fix before it could live there, then three, two, one and none.
+   Ground with nothing to fix gets greener the better the plant would do. */
+const FIT = [
+    ['4+', '#4f2058'],
+    ['3', '#b23a66'],
+    ['2', '#e2702c'],
+    ['1', '#ffe27c'],
+    ['0', '#74b84a', '#1f6a34'],
+  ],
+  fitAt = (w, k, i) => {
+    const n = w.lacks(k, i);
+    return n ? Math.max(0, 4 - n) * 0.2 + 0.1 : 0.805 + 0.195 * clamp((w.fit(k, i) - FATAL) / (1 - FATAL));
+  },
+  CLIFF_TONE = [92, 86, 92]; // nothing can be planted there, so there is nothing to fix
 const LAYERS = [MIX, ...FACTORS, TEXTURE, BREW, MOSS, BANK, GROUNDWATER, HEIGHT, GRIP];
-const LUT = Object.fromEntries([...LAYERS.map((l) => [l.id, rampLUT(l.ramp)]), ['fit', rampLUT(FIT_RAMP)]]);
+const LUT = Object.fromEntries(LAYERS.map((l) => [l.id, rampLUT(l.ramp)]));
+LUT.fit = new Uint8Array(256 * 3);
+FIT.forEach(([, ...c], n) => {
+  const part = rampLUT([c[0], c.at(-1)]),
+    at = (k) => Math.round((k * 256) / FIT.length);
+  for (let i = at(n); i < at(n + 1); i++)
+    LUT.fit.set(part.subarray(Math.floor(((i - at(n)) / (at(n + 1) - at(n) - 1)) * 255) * 3).subarray(0, 3), i * 3);
+});
 const RGB = [0, 0, 0],
   blendRGB = (a, b, t) => {
     for (let k = 0; k < 3; k++) RGB[k] = a[k] + (b[k] - a[k]) * t;

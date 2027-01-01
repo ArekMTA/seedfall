@@ -258,10 +258,10 @@
     };
     // How much of the map each seed could live on. Counted once a week at most, as it looks at every tile.
     const shares = { week: -1, world: null, of: [] };
+    const portion = (v) => (v === 0 ? '0%' : v < 0.01 ? 'under 1%' : Math.round(v * 100) + '%');
     const share = (k) => {
       if (shares.week !== world.week || shares.world !== world) Object.assign(shares, { week: world.week, world, of: [] });
-      const p = (shares.of[k] ??= world.share(k) * 100);
-      return p === 0 ? '0%' : p < 1 ? 'under 1%' : Math.round(p) + '%';
+      return portion((shares.of[k] ??= world.share(k)));
     };
     const press = (sel, key, val) =>
       $$(sel).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[key]) === String(val)));
@@ -430,14 +430,30 @@
       const e = $('#legend');
       e.hidden = layer === 'land';
       if (e.hidden) return;
-      const L =
-        layer === 'fit'
-          ? { name: SPECIES[seed].name + ' fit', ramp: FIT_RAMP, low: 'Would die', high: 'Would thrive' }
-          : LAYERS.find((l) => l.id === layer);
-      e.children[0].textContent = L.mid ? `${L.name}, ${L.mid} between` : L.name;
-      e.children[1].style.background = `linear-gradient(90deg,${L.ramp})`;
-      e.children[2].textContent = L.low;
-      e.children[3].textContent = L.high;
+      const fit = layer === 'fit',
+        L = fit ? { name: SPECIES[seed].name, low: 'Things to fix', high: 'Ready' } : LAYERS.find((l) => l.id === layer),
+        [name, bar, low, high, note] = e.children;
+      name.textContent = L.mid ? `${L.name}, ${L.mid} between` : L.name;
+      low.textContent = L.low;
+      high.textContent = L.high;
+      bar.classList.toggle('steps', fit);
+      note.hidden = !fit;
+      bar.style.background = fit ? '' : `linear-gradient(90deg,${L.ramp})`;
+      if (!fit) return bar.replaceChildren();
+      bar.replaceChildren(
+        ...FIT.map(([n, ...c]) => {
+          const s = el('s', '', n);
+          s.style.background = `linear-gradient(90deg,${c[0]},${c.at(-1)})`;
+          return s;
+        }),
+      );
+      // And what would open up the most land
+      const { steps, only } = world.survey(seed);
+      note.textContent =
+        `Ready on ${portion(steps[0])} of the map.` +
+        (only && only.share > 0.005
+          ? ` Another ${portion(only.share)} only needs ${LACKS[FACTORS[only.f].id][only.low ? 'low' : 'high'][0]}.`
+          : '');
     }
     const lay = () => {
       const h = ground.rise(aim.x, aim.z) - world.elev0[aim.i];
@@ -464,7 +480,7 @@
         most = innerWidth < 560 ? 2 : 3;
       const short = (k) => {
         const m = checkup(world, k, i).missing;
-        m.slice(0, most).forEach((n) => chips.push([n.state, 'Needs ' + n.want]));
+        m.slice(0, most).forEach((n) => chips.push([n.state, (n.state === 'bad' ? 'Needs ' : 'Better with ') + n.want]));
         if (m.length > most) chips.push(['', `${m.length - most} more`]);
       };
       let t;
@@ -490,9 +506,10 @@
           t = `No ${S.name} seeds left`;
           chips.push(['poor', 'Gather more from ripe plants']);
         } else {
+          const { fatal, word } = checkup(world, seed, i);
           t = world.waits(seed, i)
-            ? `${S.name}: would wait in the soil here`
-            : `${S.name}: ${checkup(world, seed, i).word.toLowerCase()}`;
+            ? `${S.name}: sleeps until ${fatal > 1 ? `${fatal} things are` : 'one thing is'} fixed`
+            : `${S.name}: ${fatal ? `${fatal} ${fatal > 1 ? 'things' : 'thing'} to fix here` : word.toLowerCase()}`;
           if (size && world.seeds[seed] <= aim.spots.length) chips.push(['poor', `Your last ${world.seeds[seed]} seeds`]);
           if (S.needs.water?.[3] <= 100 && world.course.includes(i) && world.pool[i] < POOL)
             chips.push(['poor', 'The river will drown it here']);
@@ -2306,7 +2323,7 @@ void main(){
       rings.instanceMatrix.needsUpdate = rings.instanceColor.needsUpdate = true;
     }
     const fitTint = (i) => {
-      const n = ((clamp(world.fit(seed, i)) * 255) | 0) * 3;
+      const n = ((fitAt(world, seed, i) * 255) | 0) * 3;
       return [...LUT.fit.subarray(n, n + 3)];
     };
     const ring = ground.uni.uRing.value,
@@ -3400,6 +3417,7 @@ void main(){
       if (dirty && every('paint', 180, now)) {
         dirty = false;
         ground.paint(layer, seed);
+        if (layer === 'fit') legend();
         minimap.paint(world, ground, layer);
         U.uScan.value = layer === 'land' || screen === 'vault' ? 0 : 1;
         for (let i = 0; i < N; i++) windPx[i] = clamp((world.wind[i] + life.gale(world)) / 11) * 255;
