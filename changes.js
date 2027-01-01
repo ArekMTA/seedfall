@@ -2,6 +2,16 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 7,
+    date: '1 January 2027',
+    title: 'Clearer scanning',
+    parts: {
+      Better: [
+        'The seed scan no longer counts deep water as something to fix. Water too deep for the seed in your hand is grey, like the cliffs, and the other colours show only what you can put right.',
+      ],
+    },
+  },
+  {
     id: 6,
     date: '1 January 2027',
     title: 'Out of their depth',

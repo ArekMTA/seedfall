@@ -600,11 +600,16 @@ class World {
     const list = YOUNG[k];
     let bad = 0;
     for (let n = 0; n < list.length; n += 5)
-      if (grade(this.value(list[n + 4], i, k), list, n) <= FATAL) {
+      if (list[n + 4] !== FLOOD && grade(this.value(list[n + 4], i, k), list, n) <= FATAL) {
         bad++;
         this.limit = list[n + 4];
       }
     return bad;
+  }
+  // Is the water here too deep for a seedling of this kind? Like a cliff, that is no place to plant, and not something to fix
+  under(k, i) {
+    const r = SPECIES[k].young?.flood || SPECIES[k].needs.flood;
+    return grade(this.flood[i], r) <= FATAL;
   }
   // Does this plant have everything it needs? Only then does it set seed
   thrives(l, i) {
@@ -645,7 +650,7 @@ class World {
       steps = [0, 0, 0, 0, 0],
       alone = {};
     for (let i = 0; i < N; i++) {
-      if (this.cliff[i] > 0.5 || this.wall[i]) continue;
+      if (this.cliff[i] > 0.5 || this.wall[i] || this.under(k, i)) continue;
       const n = this.lacks(k, i);
       steps[Math.min(4, n)] += 1 / N;
       if (n !== 1) continue;

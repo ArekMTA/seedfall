@@ -71,7 +71,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `chip` lets the dig tool cut cliffs. They break into `RUBBLE` (stones, sand, hardly any clay), which mends clay when poured on it.
 - `mend` brings planets saved under the older rules (no `cal` in the save) back to ground that can be worked.
 - `clay` also builds up under standing water, faster with organic matter, and lets less through. Digging removes it. `seep` is damp spreading into the banks.
-- Drowning: `WADING` in `biomes.js` says how deep a plant can stand for good (`deep`, metres) and how many steps it lasts in deeper water (`hold`). `World.soak` is each plant's time under water as a share of that. It falls three times as fast on dry ground, and from 1 the plant withers. `World.flood` is how deep water usually stands on a tile. It is a need like any other (`needs.flood`), so scans, advice and wild seeds all follow it.
+- Drowning: `WADING` in `biomes.js` says how deep a plant can stand for good (`deep`, metres) and how many steps it lasts in deeper water (`hold`). `World.soak` is each plant's time under water as a share of that. It falls three times as fast on dry ground, and from 1 the plant withers. `World.flood` is how deep water usually stands on a tile. It is a need like any other (`needs.flood`), so advice and wild seeds follow it. The seed scan leaves it out of the things to fix: `World.under` ground is grey, like a cliff.
 - Drainage: soil wetter than `FULL` drains away below, and open ground loses `DRAIN` of standing water a week. Hollows deeper than 0.8 m and the riverbed keep theirs.
 - `Ground.pools` works out the surface, `ripple` eases it into place, `current` paints the flow, and `beyond` carries the river outside the plot.
 

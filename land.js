@@ -952,7 +952,7 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
       d[o + 3] = 255;
       if (layer === 'mix') d.set(mixRGB(w, i), o);
       else if (layer === 'texture') d.set(textureRGB(w, i), o);
-      else if (layer === 'fit' && (w.cliff[i] > 0.5 || w.wall[i])) d.set(CLIFF_TONE, o);
+      else if (layer === 'fit' && (w.cliff[i] > 0.5 || w.wall[i] || w.under(seed, i))) d.set(CLIFF_TONE, o);
       else {
         const t = L ? (w[layer][i] - low) / (high - low) : fitAt(w, seed, i),
           n = ((clamp(t) * 255) | 0) * 3,

@@ -316,7 +316,7 @@ function checkup(world, k, i, young = true) {
     list,
     missing,
     good: list.filter((n) => n.state === 'ok'),
-    fatal: list.filter((n) => n.state === 'bad').length, // how many things have to be fixed first
+    fatal: list.filter((n) => n.state === 'bad' && n.id !== 'flood').length, // how many things have to be fixed first. Deep water is no place to plant
     state: q <= FATAL ? 'bad' : missing.length ? 'poor' : 'ok',
     word:
       q <= FATAL

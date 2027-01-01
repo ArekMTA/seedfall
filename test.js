@@ -58,7 +58,7 @@ for (const seed of seeds('desert')) {
   for (const k of w.kinds) {
     const { steps, only } = w.survey(k);
     assert(
-      Math.abs(steps.reduce((a, b) => a + b) - w.cliff.filter((c) => c <= 0.5).length / N) < 1e-6,
+      Math.abs(steps.reduce((a, b) => a + b) - w.cliff.filter((c, i) => c <= 0.5 && !w.under(k, i)).length / N) < 1e-6,
       'every open tile has a step',
     );
     assert(Math.abs(steps[0] - w.share(k)) < 1e-6, 'nothing to fix is where it would live');
@@ -588,8 +588,10 @@ for (const seed of seeds('desert')) {
     assert(stand('cattail', 0.4, 2000) && !stand('cattail', 1.2, 600), 'cattails like the shallows');
     assert(stand('fig', 0.3, 2000) && !stand('fig', 1, 1600));
     const q = new World(seed, true),
-      flooded = (id, cm) => ((q.flood[i] = cm), q.fit(idx(id), i), q.value(FACTORS.length - 1, i, 0), q.lacks(idx(id), i));
-    assert(flooded('galleta', 40) > flooded('galleta', 0), 'the scan knows');
+      flooded = (id, cm) => ((q.flood[i] = cm), q.fit(idx(id), i), [q.lacks(idx(id), i), q.under(idx(id), i)]);
+    const [dry, wet] = [flooded('galleta', 0), flooded('galleta', 40)];
+    assert(dry[0] === wet[0] && !dry[1] && wet[1], 'deep water is no place to plant, not one more thing to fix');
+    assert(!flooded('cattail', 20)[1]);
     // Saved and loaded
     q.place(0, i);
     q.soak[q.put][i] = 0.5;

@@ -586,10 +586,11 @@
           const ks = toSow();
           t = `Mix of ${listed(ks.map((k) => SPECIES[k].name))}`;
           for (const k of ks) {
-            const n = world.lacks(k, i);
+            const n = world.lacks(k, i),
+              deep = world.under(k, i);
             chips.push([
-              !world.seeds[k] || n ? 'poor' : 'ok',
-              `${SPECIES[k].name}: ${!world.seeds[k] ? 'no seeds left' : n ? `${n} to fix` : 'ready'}`,
+              !world.seeds[k] || n || deep ? 'poor' : 'ok',
+              `${SPECIES[k].name}: ${!world.seeds[k] ? 'no seeds left' : deep ? 'water too deep' : n ? `${n} to fix` : 'ready'}`,
             ]);
           }
         } else if (!world.seeds[seed]) {
@@ -2788,6 +2789,7 @@ void main(){
       rings.instanceMatrix.needsUpdate = rings.instanceColor.needsUpdate = true;
     }
     const fitTint = (i, k = seed) => {
+      if (world.under(k, i)) return CLIFF_TONE;
       const n = ((fitAt(world, k, i) * 255) | 0) * 3;
       return [...LUT.fit.subarray(n, n + 3)];
     };

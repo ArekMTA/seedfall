@@ -35,7 +35,7 @@ const FIT = [
     const n = w.lacks(k, i);
     return n ? Math.max(0, 4 - n) * 0.2 + 0.1 : 0.805 + 0.195 * clamp((w.fit(k, i) - FATAL) / (1 - FATAL));
   },
-  CLIFF_TONE = [92, 86, 92]; // nothing can be planted there, so there is nothing to fix
+  CLIFF_TONE = [92, 86, 92]; // cliffs and deep water: nothing can be planted there, so there is nothing to fix
 const LAYERS = [MIX, ...FACTORS, TEXTURE, BREW, MOSS, SNOWFALL, BANK, GROUNDWATER, HEIGHT, GRIP];
 const LUT = { fit: new Uint8Array(256 * 3) },
   TEXC = [];
