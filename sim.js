@@ -293,6 +293,7 @@ class World {
     this._list = new Uint16Array(N * 2);
     this._near = new Uint8Array(N);
     this.table = 0; // how full the water table under the riverbed is, 0..1. Every shower tops it up.
+    this.pack = 0; // how deep the winter's snow lies, 1 on an ordinary day. It builds as it falls and settles in between
     this.surge = 0; // the flood still coming down from the hills
     this.steady = 0; // steps the river has run without a break
     this.river();
@@ -486,7 +487,7 @@ class World {
      days in between. */
   get snowfall() {
     const t = this.week;
-    return smooth(0.35, 0.5, this.winter) * smooth(-0.15, 0.95, Math.sin(t * 0.061) + 0.55 * Math.sin(t * 0.0227 + 2));
+    return smooth(0.35, 0.5, this.winter) * smooth(-0.35, 0.8, Math.sin(t * 0.061) + 0.55 * Math.sin(t * 0.0227 + 2));
   }
   // How much snow there is now, in %
   snowed(i) {
@@ -729,6 +730,9 @@ class World {
   }
   begin() {
     this.week++;
+    // The snow gets deeper as it falls, settles in between, and sinks away in the thaw
+    const falling = this.spell?.id === 'blizzard' && this.frosty ? 1.5 : this.snowfall;
+    this.pack = clamp(this.pack * (this.frosty ? 0.991 : 0.975) + falling * 0.02, 0, 1.8);
     if (this.stale) this.shape();
     this.rain();
     this.forecast();
@@ -2569,7 +2573,7 @@ class World {
       week: this.week,
       goal: this.bio.goals[this.goal]?.id ?? 'done',
       best: this.best,
-      r: [this.rained, this.showers, this.table, this.surge, this.steady],
+      r: [this.rained, this.showers, this.table, this.surge, this.steady, +this.pack.toFixed(3)],
       a: SPECIES.filter((s, k) => this.awake[k]).map((s) => s.id),
       n: SPECIES.map((s) => s.id), // what the plant numbers mean
       green: this.green,
@@ -2688,6 +2692,7 @@ class World {
       [w.rained, w.showers] = d.r;
       w.table = d.r[2] ?? Math.min(1, w.showers * 0.04); // planets from before the river have had their rain already
       w.surge = d.r[3] ?? 0;
+      w.pack = d.r[5] ?? w.winter;
       w.steady = d.r[4] ?? 0;
       Object.assign(w.best, d.best);
     } else w.rained = w.showers = 1;

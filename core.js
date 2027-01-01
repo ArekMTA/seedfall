@@ -133,6 +133,10 @@ const U = {
   uHorizon: { value: col('#fdb') },
   uLife: { value: 0 },
   uStorm: { value: 0 },
+  uQuilt: { value: null }, // where the snow on the bushes has closed into one blanket (see quilt.js)
+  uQuilted: { value: 0 }, // how far it has come up, 0 to 1
+  uPack: { value: 0.8 }, // how deep the snow is, 1 on an ordinary day
+  uWork: { value: new THREE.Vector3() }, // the spot you are working on, and how wide
   uLampA: { value: new THREE.Vector4(0, -99, 0, 0) },
   uLampB: { value: new THREE.Vector4(0, -99, 0, 0) },
   uLampCol: { value: col('#ffb86b') },
@@ -150,7 +154,7 @@ const U = {
   uSoft: { value: 1 },
 };
 const GLSL = `
-uniform float uTime,uFogK,uNight,uCloudy,uLife,uStorm,uScan,uAutumn,uDamp,uFlat,uAsh,uCold,uBare;uniform vec3 uDye;
+uniform sampler2D uQuilt;uniform float uQuilted,uPack;uniform vec3 uWork;uniform float uTime,uFogK,uNight,uCloudy,uLife,uStorm,uScan,uAutumn,uDamp,uFlat,uAsh,uCold,uBare;uniform vec3 uDye;
 uniform sampler2D uNoise,uWind,uLive; uniform vec2 uSize,uDrift; uniform vec3 uSunDir,uSunCol,uSkyCol,uBounce,uFogCol,uFogSun,uZenith,uHorizon,uLampCol,uEye; uniform vec4 uLampA,uLampB;
 vec4 nz(vec2 p){return texture2D(uNoise,p);}
 vec3 ash(vec3 c){float l=dot(c,vec3(.36,.4,.24));return mix(c,mix(uDye*l,c*mix(.22,1.,uCold),mix(.3,.08,uCold)),uAsh);}

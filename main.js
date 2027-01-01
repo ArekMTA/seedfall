@@ -67,6 +67,7 @@
       home = buildHome(out, ground),
       windfall = new Windfall(out),
       creepers = new Creepers(out),
+      quilt = (plants.quilt = new Quilt(out, ground)),
       vents = new Vents(out),
       life = new Life(out),
       hand = new Hand(cam),
@@ -125,7 +126,10 @@
     const keys = new Set(),
       move = { x: 0, y: 0 };
     // Draws every plant again, as seen from here
-    const replant = () => plants.all(world, ground, me, quality);
+    const replant = () => {
+      quilt.finish(world, ground, plants);
+      plants.all(world, ground, me, quality);
+    };
     // Puts the world that is loaded on the screen
     function present() {
       const { look } = world.bio;
@@ -3639,6 +3643,7 @@ void main(){
       );
       sound.note('goal');
     }
+    const spotV = new THREE.Vector3();
     let slipping = 0,
       last = 0,
       clock = 0,
@@ -3992,6 +3997,15 @@ void main(){
       const E = cam.position;
       if (screen !== 'vault') ground.sortRocks(dt, E);
       life.update(dt, E, world, still, screen === 'map');
+      quilt.step(
+        now,
+        world,
+        ground,
+        plants,
+        // Digging opens the snow as wide as the hole, anything else just enough to see the spot
+        screen === 'play' && aim ? spotV.set(aim.x, aim.z, tool in TERRA ? ring.z : 0.5) : spotV.setScalar(0),
+        U.uScan.value > 0.5,
+      );
       const gale = life.gale(world);
       U.uBreeze.value += (world.breeze + gale - U.uBreeze.value) * Math.min(1, dt);
       vents.steam.visible = vents.count > 0 && screen !== 'map'; // from above it would hide the land
@@ -4125,6 +4139,7 @@ void main(){
       setSpeed,
       ground,
       plants,
+      quilt,
       creepers,
       vents,
       stones,

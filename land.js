@@ -1,4 +1,7 @@
 /* The ground you walk on, and what rests on it: sand, stones, soil, grass, water, boulders and dry-stone walls. */
+// The circle that shows where a tool will work: a soft pool of light, or a crisp ring. The snow blanket draws it too
+const RING = `if(uRing.z>0.&&uDisc>0.){float r=length(vW.xz-uRing.xy)/uRing.z,q=1.-smoothstep(.62,1.12,r);vec3 rc=uRingCol*(.35+.65*(1.-uNight));q*=uDisc*(.8+.2*smoothstep(.2,.85,r));alb=mix(alb,rc,q*.30);glow+=rc*q*.16;}
+else if(uRing.z>0.){float r=length(vW.xz-uRing.xy),w=.028+dist*.0035;float e=1.-smoothstep(w*.35,w,abs(r-uRing.z));glow+=uRingCol*(e*.55+step(r,uRing.z)*.06);}`;
 const HEIGHT_GLSL = `uniform sampler2D uHigh;
 float hAt(ivec2 p){return texelFetch(uHigh,clamp(p,ivec2(0),ivec2(${FW - 1},${FH - 1})),0).r;}
 float high(vec2 xz){vec2 p=(xz/uSize+.5)*vec2(${FW}.,${FH}.)-.5,f=fract(p);ivec2 i=ivec2(floor(p));return mix(mix(hAt(i),hAt(i+ivec2(1,0)),f.x),mix(hAt(i+ivec2(0,1)),hAt(i+ivec2(1,1)),f.x),f.y);}\n`;
@@ -122,11 +125,7 @@ N=normalize(N+bump);soft=.22+grass*.4+wh*.3;through=grass*.12;
 if(uScan>.5){vec3 s=texture2D(uMap,at).rgb;s=s*s;s=mix(vec3(dot(s,vec3(.3,.6,.1))),s,.74)*.82;alb=mix(s,alb,smoothstep(0.,14.,out_)*.75)*(.93+.14*D.r);float y=high(vW.xz);float ln=abs(fract(y*2.+.5)-.5)/max(fwidth(y*2.),.001);alb*=1.-.22*(1.-smoothstep(.6,1.6,ln))*in_*close;glow+=alb*.16*(1.-smoothstep(0.,14.,out_));}
 // The spots a tool would touch, as soft discs of light
 vec4 mk=texture2D(uMark,at);if(mk.a>.5&&in_>.5){vec2 c=fract(at*vec2(${W}.,${H}.))-.5;float r=length(c);float d=smoothstep(.46,.40,r)*(.30+.70*smoothstep(.27,.42,r));vec3 mc=mk.rgb*mk.rgb;alb=mix(alb,mc,d*.55);glow+=mc*d*(.32+.10*sin(uTime*2.6))*(.35+.65*(1.-uNight));}
-if(uRing.z>0.&&uDisc>0.){float r=length(vW.xz-uRing.xy)/uRing.z,q=1.-smoothstep(.62,1.12,r);vec3 rc=uRingCol*(.35+.65*(1.-uNight));q*=uDisc*(.8+.2*smoothstep(.2,.85,r));alb=mix(alb,rc,q*.30);glow+=rc*q*.16;}
-else if(uRing.z>0.){float r=length(vW.xz-uRing.xy),w=.028+dist*.0035;float e=1.-smoothstep(w*.35,w,abs(r-uRing.z));glow+=uRingCol*(e*.55+step(r,uRing.z)*.06);}`.replace(
-        'uniform',
-        'uniform',
-      ),
+${RING}`.replace('uniform', 'uniform'),
     }));
     mat.fragmentShader = mat.fragmentShader.replace('float h21(', HEIGHT_GLSL + 'float h21(');
     const grid = (nx, nz) => {

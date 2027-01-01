@@ -1517,6 +1517,18 @@ for (const seed of seeds('highland')) {
     }
     assert(q.winter === 1 && avg(q.temp) - q.chill < -4, 'it freezes');
     assert(white() > 0.9, `snow over everything, not ${white()}`);
+    {
+      let lo = 9,
+        hi = 0;
+      const d = World.load(JSON.parse(JSON.stringify(q.save())));
+      assert(Math.abs(d.pack - q.pack) < 0.01, 'its depth is saved');
+      for (let t = 0; t < 400; t++) {
+        d.tick();
+        lo = Math.min(lo, d.pack);
+        hi = Math.max(hi, d.pack);
+      }
+      assert(lo > 0.2 && hi < 1.81 && hi - lo > 0.2, `the snow gets deeper and shallower: ${lo.toFixed(2)} to ${hi.toFixed(2)}`);
+    }
     assert(slow < 8, `it comes slowly, not ${slow}% at a time`);
     const at = grown.filter(([l, i]) => q.sp[l][i] === idx('juniper') + 1),
       size = at.map(([l, i]) => q.size[l][i]),
@@ -1530,6 +1542,7 @@ for (const seed of seeds('highland')) {
     );
     assert(avg(at.map(([l, i]) => q.hp[l][i])) > avg(hp) - 0.05, 'and the cold does not hurt them');
     while (monthOf(q.week) !== 'May') q.tick();
+    assert(q.pack < 0.02, 'no depth left in May');
     assert(white() === 0 && avg(q.temp) > mild - 1 && avg(q.snow) < firn + 5, 'spring gives it all back');
     assert(new World(seed, true).winter === 0, 'no winter in the desert');
   }

@@ -2,6 +2,19 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 10,
+    date: '1 January 2027',
+    title: 'Deep snow',
+    parts: {
+      Better: [
+        'The highland sky now clouds over and turns grey when it snows, even before the first rain. Between falls, winter skies are paler.',
+        'It snows a little more often in winter.',
+        'Snow on low plants melts together into one smooth, rolling surface instead of many separate lumps.',
+        'The snow gets deeper as it falls, settles in clear weather and sinks away in spring. It parts around you and around the spot you are working on.',
+      ],
+    },
+  },
+  {
     id: 9,
     date: '1 January 2027',
     title: 'Out of sight',

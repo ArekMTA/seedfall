@@ -145,6 +145,9 @@ void main(){
     if (U.uCold.value) sun.lerp(this.tmp[0].setRGB(pale * 0.97, pale, pale * 1.06), 0.62);
     U.uNight.value = night;
     U.uFogK.value = mix(1.25, 0.8, this.life) * this.haze;
+    // Winter skies are paler, and when it snows there is no blue left in them
+    const snowing = mood?.flurry || 0,
+      wan = mood ? U.uBare.value * (1 - night) : 0;
     if (mood) {
       // Weather in the air. Haze closes in, but the shapes of the land stay readable.
       const day = 1 - night * 0.8,
@@ -154,7 +157,7 @@ void main(){
         [mood.mist, Sky.mist, 5, 0.32],
         [mood.heat, Sky.heat, 0.5, -0.08],
         [mood.soak, Sky.mist, 0.6, 0.35],
-        [mood.flurry || 0, Sky.squall, 1.5, 0.3],
+        [snowing, Sky.squall, 1.7, 0.5],
         [mood.thunder, Sky.gloom, 0.6, 0.45],
         [mood.blizzard, Sky.squall, 5, 0.45],
       ]) {
@@ -166,6 +169,8 @@ void main(){
         veil(U.uZenith, to, k * 0.42);
         veil(U.uFogSun, to, k * 0.4);
       }
+      veil(U.uZenith, Sky.squall, Math.max(wan * 0.3, snowing * 0.8));
+      veil(U.uHorizon, Sky.squall, Math.max(wan * 0.25, snowing * 0.7));
       if (flash > 0) for (const c of [U.uSkyCol, U.uZenith, U.uHorizon, U.uFogCol]) c.value.lerp(Sky.flash, flash * 0.3);
     }
     U.uLife.value = this.life;
@@ -173,8 +178,10 @@ void main(){
     U.uCloudy.value = mix(0.35, 0.75, this.life) * mix(0.25, 1, this.brew) * (1 - night * 0.5);
     this.uni.uCover.value = clamp(
       mix(-0.25, mix(0.3, 0.56, this.life), this.brew) +
-        Math.max(storm, mood ? Math.max(mood.soak, mood.thunder, (mood.flurry || 0) * 0.8) * 0.9 : 0) * 0.5,
+        Math.max(storm, mood ? Math.max(mood.soak, mood.thunder) * 0.9 : 0) * 0.5,
     );
+    // Snow clouds come whether or not it has ever rained here
+    this.uni.uCover.value = clamp(Math.max(this.uni.uCover.value + wan * 0.12, wan * 0.42, snowing * 1.05));
     // Northern lights. Each night has its own: mostly faint, and now and then the whole sky. Best where it is cold. They swell and fade
     if (dt && h > 9 && h < 17) this.lights = 0;
     else if (dt && !this.lights) {

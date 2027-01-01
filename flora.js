@@ -1822,13 +1822,13 @@ function farPlantMaterial(F, tree) {
       uFall: { value: F.fall || 0 },
       uDrop: { value: F.drop || 0 },
     },
-    head: `attribute vec3 aK;varying vec3 vK;uniform float uBend,uFall;\n${WINDY}${PICKED}`,
+    head: `attribute vec3 aK;varying vec3 vK;uniform float uBend,uFall;\n${WINDY}${PICKED}${COVERED}`,
     vert:
       SWAY +
       `ao=aK.z;bool cardy=aK.x<.5||(aK.x>2.5&&aK.x<3.5);through=cardy?.62:aK.x>3.5&&aK.x<4.5?.85:0.;soft=cardy||aK.x>3.5?.55:.1;if(aK.x>.5&&aK.x<1.5){vC*=.9;${tree ? 'float mo=texture2D(uLive,w.xz/uSize+.5).g*step(w.y,300.);vC=mix(vC,vec3(.13,.20,.05),smoothstep(.3,.8,mo)*.75);' : ''}}if(aK.x>6.5&&aK.x<7.5)vC*=.8;
 if(uFall>0.&&aK.x<.5){float q=nz(w.xz*.013+w.y*.02).r;float f=smoothstep(q*.7,q*.7+.35,uAutumn*uFall);float l=dot(vC,vec3(.3,.6,.1));vC=mix(vC,l*mix(vec3(2.5,1.4,.3),vec3(2.6,.9,.28),nz(w.xz*.05).g),f*.9);}
 if(uCold>.5&&(aK.x<5.||aK.x>6.)&&aK.x<7.5)vC=mix(vC,SNOW,smoothstep(.1,.7,wn.y+.2*position.y)*smoothstep(.25,.9,snowAt(w.xyz))*.75);
-if(uScan>.5)vC=mix(vC,vec3(dot(vC,vec3(.33)))*vec3(1.05,1.,.95),.55);`,
+if(uScan>.5)vC=mix(vC,vec3(dot(vC,vec3(.33)))*vec3(1.05,1.,.95),.55);${tree ? '' : BURY}`,
     fhead: 'varying vec3 vK;uniform sampler2D uAtlas;uniform float uScan,uFlat;',
     frag:
       SHEER +
@@ -1842,7 +1842,7 @@ function cardMaterial(F, l) {
     side: THREE.DoubleSide,
     alphaToCoverage: true,
     uniforms: { uPic: { value: null }, uFall: { value: F.fall || 0 }, uDrop: { value: F.drop || 0 }, uRows: { value: 2 } }, // rows: two more where there is a winter
-    head: 'varying float vFall,vMoss,vSnow;varying vec2 vCell;uniform float uFall,uDrop;\n',
+    head: 'varying float vFall,vMoss,vSnow;varying vec2 vCell;uniform float uFall,uDrop;\n' + COVERED,
     vert: `vC=vec3(1.);
 #ifdef USE_INSTANCING_COLOR
 vC=instanceColor;
@@ -1854,7 +1854,7 @@ vCell=vec2(mod(M[0].w,3.),floor(M[0].w/3.+.01));
 w=vec4(root+rt*position.x*wide*flip+vec3(0.,position.y*tall,0.)+vec3(d.x,0.,d.y)*normal.x*wide*.6,1.);
 wn=normalize(rt*(uv.x-.5)*1.5*flip+vec3(d.x,0.,d.y)*.55+vec3(0.,.25+uv.y*.6,0.));}
 ao=.55+.35*uv.y;through=${['.5', '.5', '.55'][l]};soft=.5;vSnow=max(smoothstep(.14,.85,snowAt(M[3].xyz)),uBare*step(.9,uDrop));vFall=0.;vMoss=${l === 2 ? 'smoothstep(.3,.8,texture2D(uLive,M[3].xz/uSize+.5).g)*.75' : '0.'};
-if(uFall>0.){float q=nz(w.xz*.013).r;vFall=smoothstep(q*.7,q*.7+.35,uAutumn*uFall)*.9;}`,
+if(uFall>0.){float q=nz(w.xz*.013).r;vFall=smoothstep(q*.7,q*.7+.35,uAutumn*uFall)*.9;}${l < 2 ? BURY : ''}`,
     fhead: 'varying float vFall,vMoss,vSnow;varying vec2 vCell;uniform sampler2D uPic,uNoise;uniform float uScan,uFlat,uRows;',
     frag: `${SHEER}vec2 cl=floor(vCell+.5),pu=clamp(vUv,.006,.994);vec4 t=texture2D(uPic,(cl+pu)/vec2(3.,uRows));
 // The picture of it under snow comes through patch by patch
@@ -1874,7 +1874,7 @@ function plantMaterial(F, tree) {
       uFall: { value: F.fall || 0 },
       uDrop: { value: F.drop || 0 },
     },
-    head: `attribute vec3 aK;varying vec3 vK,vC;varying float vFade;uniform float uBend;\n${WINDY}${PICKED}`,
+    head: `attribute vec3 aK;varying vec3 vK,vC;varying float vFade;uniform float uBend;\n${WINDY}${PICKED}${COVERED}`,
     vert:
       SWAY +
       `
@@ -1882,7 +1882,8 @@ function plantMaterial(F, tree) {
 {vec3 root=M[3].xyz;float g=gust(root.xz);float fl=aK.y*(.012+.042*g);vec3 q=position*3.1;w.xyz+=vec3(sin(uTime*.75+q.x+q.z*2.+root.x),sin(uTime*.58+q.y*2.+root.z)*.7,cos(uTime*.66+q.z+q.x))*fl*step(aK.x,3.5);
  // Leaves lean aside as you brush past
  vec2 bq=w.xz-uEye.xz;float bl=length(bq);w.xz+=bq/(bl+.01)*smoothstep(1.2,.25,bl)*.42*clamp(w.y-root.y,0.,.9)*step(.01,aK.y);}
-#endif`,
+#endif
+${tree ? '' : BURY}`,
     fhead: `varying vec3 vK,vC;uniform sampler2D uAtlas;uniform float uFall;`,
     frag: `${SHEER}float kind=floor(vK.x+.5);alb=vC;ao=vK.z;bool cardy=kind<.5||(kind>2.5&&kind<3.5);
 if(cardy){vec4 t=texture2D(uAtlas,vUv);alb*=t.rgb*t.rgb*1.18;float px=length(fwidth(vUv))*512.;float a=t.a*(1.+clamp(px-1.,0.,4.)*.22);
@@ -2105,6 +2106,8 @@ class Plants {
       tilt = [0.22, 0.2, 0.1][l] * (s.id === 'saguaro' ? 0.4 : 1),
       range = [0.55, 0.55, 0][l],
       V = this.view,
+      under = l < 2 && this.quilt?.mesh.visible,
+      buried = (QUILT.hide / T) ** 2,
       keep = ((l < 2 ? [7, 12][l] : 20 + s.tall * 1.6) / T) ** 2;
     let c0 = 0,
       c1 = 0; // out of sight, and too far off to throw a shadow into view: not drawn
@@ -2151,6 +2154,7 @@ class Plants {
         y = world.py(g, i),
         X = toX(x),
         Z = toZ(y);
+      if (under && d > buried && this.quilt.hides(world, x, y)) continue;
       if (l && X * X + Z * Z < 5.8) continue; // nothing tall comes up through the lander
       const id = (hash(at, (world.sx[g][i] + 128) * 256 + world.sy[g][i] + 128) * 1e9) | 0,
         v = (hash(id, 1) * SHAPES) | 0;
