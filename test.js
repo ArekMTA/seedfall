@@ -1477,7 +1477,7 @@ for (const seed of seeds('highland')) {
   );
   for (let t = 0; t < 3 * LAP; t++) w.tick();
   const snowy = (q) => q.snow.filter((v) => v > 30).length / N;
-  assert(avg(w.temp) < 3 && snowy(w) > 0.5, `left alone it stays under snow, not ${avg(w.temp)} and ${snowy(w)}`);
+  assert(avg(w.temp) < -2 && snowy(w) > 0.5, `left alone it stays under snow, not ${avg(w.temp)} and ${snowy(w)}`);
   assert.deepEqual(
     w.kinds
       .filter((k) => w.awake[k])
@@ -1545,6 +1545,17 @@ for (const seed of seeds('highland')) {
     assert(q.pack < 0.02, 'no depth left in May');
     assert(white() === 0 && avg(q.temp) > mild - 1 && avg(q.snow) < firn + 5, 'spring gives it all back');
     assert(new World(seed, true).winter === 0, 'no winter in the desert');
+    // Every place has a year of its own: hard in the highland, plain in the desert, hardly there in the tropics
+    const range = (b) => {
+      const o = new World(seed, false, b),
+        days = [...Array(12).keys()].map((m) => ((o.week = m * 400 + 200), o.seasonal));
+      return Math.max(...days) - Math.min(...days);
+    };
+    const [hi, de, cr] = ['highland', 'desert', 'crater'].map(range);
+    assert(
+      hi > 18 && de > 10 && de < 14 && cr > 2 && cr < 5,
+      `warmest to coldest month: ${[hi, de, cr].map((v) => v.toFixed(1))}`,
+    );
   }
   w = new World(seed, false, 'highland');
   const before = avg(w.temp),
@@ -1593,8 +1604,41 @@ for (const seed of seeds('highland')) {
     'everything can grow there: ' + w.kinds.map((k) => SPECIES[k].id).filter((id) => !ever.has(id)),
   );
   assert(w.goal >= HIGH.goals.length - 2, 'and the last goals are within reach');
+  // Cold wind keeps plants low. Shelter lets them grow, and nothing ever gets shorter
+  {
+    const q = new World(seed, false, 'highland'),
+      k = SPECIES.findIndex((s) => s.id === 'stonepine'),
+      [a, b] = [20 * W + 30, 50 * W + 60];
+    let was = 0;
+    for (let t = 0; t < 2400; t++) {
+      for (const [i, wind] of [
+        [a, 16],
+        [b, 0.5],
+      ]) {
+        if (!t) ((q.sp[2][i] = k + 1), (q.size[2][i] = 0.05));
+        q.hp[2][i] = 1;
+        q.vigour[2][i] = 0.9;
+        q.wind[i] = wind;
+        q.temp[i] = i === a ? 2 : 9;
+      }
+      q.fit = () => 1;
+      q.grow();
+      q.growOn();
+      const tall = q.size[2][a] * q.stoop(2, a);
+      assert(tall >= was - 1e-6, 'a tree never gets shorter');
+      was = tall;
+    }
+    console.log(
+      `   stone pine in the wind ${(q.stoop(2, a) * 100).toFixed(0)}% of its height, sheltered ${(q.stoop(2, b) * 100).toFixed(0)}%`,
+    );
+    assert(q.stoop(2, a) < 0.75 && q.stoop(2, b) > 0.95, 'wind stunts trees, shelter does not');
+  }
   const z = World.load(JSON.parse(JSON.stringify(w.save())));
   assert(z.bio === HIGH && z.goal === w.goal, 'it is saved as a highland');
+  assert(
+    z.low[2].every((v, i) => Math.abs(v - w.low[2][i]) < 0.01),
+    'and its trees are as bent as they were',
+  );
   assert(Math.abs(snowy(z) - snowy(w)) < 0.02 && Math.abs(avg(z.temp) - avg(w.temp)) < 0.2, 'with its snow and its warmth');
   for (const a of [w.temp, w.hum, w.water, w.soil, w.nitro, w.elev, w.snow]) assert(a.every(Number.isFinite));
 }

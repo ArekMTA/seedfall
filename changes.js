@@ -2,6 +2,23 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 11,
+    date: '1 January 2027',
+    title: 'Hard country',
+    parts: {
+      New: [
+        'Every place has a real year now. The highland swings hard, the desert has hot summers and mild winters, and the crater hardly changes. Plants go by the average over the year, so no single summer or winter will kill what suits a place.',
+        'In the highland, plants that grow up in cold wind stay low and lean away from it. In shelter they grow tall. Nothing you already have gets shorter.',
+        'Red lichens cover the highland’s cliffs and tree trunks in place of green moss: crusts, scarlet cups and hanging beards.',
+      ],
+      Balance: [
+        'The highland is much windier, most of all in winter and in blizzards. Stone pine, birch, heather, cottongrass and blueberry stand it better than they did. Crab apple, strawberry, mint, potato and bluebell need good shelter.',
+        'The highland is about 5 °C cooler, and its plants and the melting snow are adjusted to match.',
+      ],
+      Fixed: ['Fallen leaves no longer smear into yellow streaks down cliffs.'],
+    },
+  },
+  {
     id: 10,
     date: '1 January 2027',
     title: 'Deep snow',

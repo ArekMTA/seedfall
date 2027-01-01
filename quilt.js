@@ -96,7 +96,7 @@ ${RING}`,
         for (let i = 0; i < N; i++) {
           if (world.sp[g][i] !== k + 1 || world.cliff[i] > 0.4) continue;
           const z = Plants.grown(layer, world.size[g][i]),
-            h = tall * z * 0.86 * (layer ? QUILT.bush : 1),
+            h = tall * z * world.stoop(g, i) * 0.86 * (layer ? QUILT.bush : 1),
             x0 = world.px(g, i) * T,
             z0 = world.py(g, i) * T,
             R = (across / 2) * z * 1.05 + c * 0.6;

@@ -60,7 +60,8 @@ function suitedTo(s) {
     );
   if (n.wind)
     out.push(
-      phrase(n.wind[2], [
+      // Against the wind where the plant comes from: what is open there would be a gale elsewhere
+      phrase(n.wind[2] * (s.home === 'highland' ? 0.575 : 1), [
         [8.3, 'open wind'],
         [6.2, 'light shelter from the wind'],
         [4.8, 'good shelter from the wind'],

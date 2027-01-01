@@ -230,6 +230,86 @@ const CREEPERS = [
       );
     },
   },
+  // For cold places, where lichens stand in for moss and ferns. Flat crusts with curled lobes, in rust and crimson
+  {
+    id: 'crust',
+    from: 0.3,
+    make(g) {
+      const c = C('#7e2418', '#b5482a', '#c8743a', '#9a3220');
+      for (let i = 0; i < (g.q < 1 ? 2 : 5); i++) {
+        const a = i * 2.4,
+          d = 0.1 * Math.sqrt(i),
+          s = (g.q < 1 ? 0.34 : 0.27) - i * 0.022,
+          n = V3(Math.cos(a) * 0.14, Math.sin(a) * 0.14, 1).normalize();
+        g.card(Math.cos(a) * d * 1.4, Math.sin(a) * d, 0.02 + i * 0.006, n, a, s, s, CELLS.lichen, c[i % 4], V3(0, 0.3, 1), {
+          ao: 0.85,
+          sway: 0,
+        });
+      }
+      if (g.q < 1) return;
+      for (let i = 0; i < 11; i++) {
+        const a = i * 2.4,
+          d = 0.06 * Math.sqrt(i);
+        g.lance(Math.cos(a) * d * 1.4, Math.sin(a) * d, 0.02, a, 0.075, 0.05, 0.35, 0.6, C('#8e2c1c', '#c4552f', '#d99a63'), {
+          seg: 3,
+        });
+      }
+    },
+  },
+  // Cup lichen: pale stalks, each with a scarlet tip
+  {
+    id: 'cups',
+    from: 0.42,
+    make(g) {
+      const pale = C('#8f9c86', '#b3bba2', '#a3ab8d'),
+        red = C('#c81f1c', '#e03a26', '#a81a1e');
+      for (let i = 0; i < (g.q < 1 ? 7 : 17); i++) {
+        const a = i * 2.4,
+          d = 0.042 * Math.sqrt(i),
+          x = Math.cos(a) * d * 1.5,
+          y = Math.sin(a) * d,
+          L = g.rand(0.08, 0.17),
+          w = g.q < 1 ? 0.016 : 0.01,
+          tx = x + Math.cos(a) * 0.02,
+          ty = y + L * 0.75;
+        g.tube(
+          [
+            [x, y, 0, w],
+            [tx, ty, L * 0.8, w * 0.9],
+          ],
+          g.q < 1 ? 3 : 5,
+          pale[i % 3],
+          { sway: 0 },
+        );
+        g.ball(tx, ty, L * 0.84, w * 2, w * 1.6, w * 1.8, red[i % 3], { seg: g.q < 1 ? 4 : 6 });
+      }
+    },
+  },
+  // Beard lichen, in fine hanging tufts
+  {
+    id: 'beard',
+    from: 0.55,
+    make(g) {
+      const c = C('#a2492c', '#8a2f22', '#b98a5c');
+      for (let i = 0; i < (g.q < 1 ? 4 : 9); i++) {
+        const x = (i / (g.q < 1 ? 3 : 8) - 0.5) * 0.34,
+          L = g.rand(0.22, 0.52);
+        g.card(
+          x,
+          0.03 - L * 0.5,
+          0.05 + g.rand(0, 0.05),
+          V3(g.rand(-0.4, 0.4), 0.15, 1).normalize(),
+          3.14 + g.rand(-0.2, 0.2),
+          0.15,
+          L,
+          CELLS.plume,
+          c[i % 3],
+          V3(0, 0.35, 1),
+          { ao: 0.7, sway: 0.5 },
+        );
+      }
+    },
+  },
 ];
 // Two strands wound round each other, so it reads as rope and not as pipe
 function twine(g, n, r, at) {
@@ -259,6 +339,8 @@ const VINE = 5,
   SWAG = 7,
   HOOP = 8,
   ROPE = 9,
+  // What grows in the cold in place of a cushion, a fern, a trailer and a flower
+  COLD = { 1: 10, 2: 11, 3: 12, 4: 11 },
   HANGS = 3; // metres of wood a tree needs before a rope hangs from it
 
 class Creepers {
@@ -521,7 +603,8 @@ class Creepers {
       hidden = (x, z, d2) => V && V.c > -1 && d2 > 150 && (x - eye.x) * V.x + (z - eye.z) * V.z < V.c * Math.sqrt(d2); // behind you
     this.turned = V?.x;
     for (const K of this.kinds) for (const m of K.lod) m.count = 0;
-    const R2 = reach * reach,
+    const cold = !!world.bio.cold,
+      R2 = reach * reach,
       { moss, lichen } = world;
     // Trees: the instances on screen already know where every trunk stands
     for (const { s, lod } of plants.kinds) {
@@ -552,7 +635,7 @@ class Creepers {
               y = M[1] * q[0] + M[5] * q[1] + M[9] * q[2] + M[13],
               z = M[2] * q[0] + M[6] * q[1] + M[10] * q[2] + M[14];
             this.put(
-              n % 4 === 3 ? 1 : 2,
+              cold ? [10, 12, 10, 11][n % 4] : n % 4 === 3 ? 1 : 2,
               d2,
               x,
               y,
@@ -569,12 +652,13 @@ class Creepers {
     }
     // Then the cliffs, with whatever is left of the allowance
     for (const L of this.ledges) {
-      const K = this.kinds[L.k],
+      const k = (cold && COLD[L.k]) || L.k,
+        K = this.kinds[k],
         grown = clamp(((K.lichen ? lichen : moss)[L.i] / 100 - K.from - L.late) / 0.16);
       if (!grown) continue;
       const d2 = (L.x - eye.x) ** 2 + (L.z - eye.z) ** 2;
       if (d2 > R2 || hidden(L.x, L.z, d2)) continue;
-      this.put(L.k, d2, L.x, L.y, L.z, ...L.n, L.size * (0.25 + 0.75 * grown), L.tone);
+      this.put(k, d2, L.x, L.y, L.z, ...L.n, L.size * (0.25 + 0.75 * grown), L.tone);
     }
     for (const K of this.kinds)
       for (const m of K.lod) {

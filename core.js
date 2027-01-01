@@ -157,6 +157,8 @@ const GLSL = `
 uniform sampler2D uQuilt;uniform float uQuilted,uPack;uniform vec3 uWork;uniform float uTime,uFogK,uNight,uCloudy,uLife,uStorm,uScan,uAutumn,uDamp,uFlat,uAsh,uCold,uBare;uniform vec3 uDye;
 uniform sampler2D uNoise,uWind,uLive; uniform vec2 uSize,uDrift; uniform vec3 uSunDir,uSunCol,uSkyCol,uBounce,uFogCol,uFogSun,uZenith,uHorizon,uLampCol,uEye; uniform vec4 uLampA,uLampB;
 vec4 nz(vec2 p){return texture2D(uNoise,p);}
+// What grows as moss elsewhere is red lichen where it is cold: crimson and rust, with pale grey-green crusts between. a, b: two noises
+vec3 mossy(vec3 green,float a,float b){if(uCold<.5)return green;vec3 c=mix(vec3(.13,.022,.022),vec3(.29,.046,.036),smoothstep(.25,.75,a));c=mix(c,vec3(.33,.105,.05),smoothstep(.62,.80,b)*.5);return mix(c,vec3(.40,.43,.35),smoothstep(.40,.28,b)*.85);}
 vec3 ash(vec3 c){float l=dot(c,vec3(.36,.4,.24));return mix(c,mix(uDye*l,c*mix(.22,1.,uCold),mix(.3,.08,uCold)),uAsh);}
 const vec3 SNOW=vec3(.72,.78,.87);
 // How much snow lies here, 0 to 1. It is white all round the plot.

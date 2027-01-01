@@ -29,7 +29,7 @@ const SPECIES = [
     spread: 0.01,
     reach: 2,
     note: 'Cyanobacteria that glue loose sand together, pull nitrogen from the air and help rain soak in.',
-    needs: { water: [1, 4, 45, 70], shade: [_, _, 40, 70], temp: [1, 3, 41, 48] },
+    needs: { water: [1, 4, 45, 70], shade: [_, _, 40, 70], temp: [-4, -2, 41, 48] },
     gives: { shade: 0, block: 0, litter: 6, fix: 9, sweat: 0, hold: 0.3, bind: 0.75, loosen: 0 },
   },
   {
@@ -114,7 +114,7 @@ const SPECIES = [
       soil: [3, 7, X, X],
       wind: [_, _, 6, 8.5],
       shade: [_, _, 45, 75],
-      temp: [-1, 2.5, 37, 42],
+      temp: [-6, -2.5, 37, 42],
     },
     gives: { shade: 0.06, block: 0.05, litter: 12, fix: 20, sweat: 0.12, hold: 0.2, bind: 0.3, loosen: 0.65 },
   },
@@ -688,6 +688,11 @@ const MOSS = {
   low: 'bare',
   high: 'thick moss',
 };
+// What the same layer is called, and looks like, where it is cold
+const MOSSES = [
+  { name: MOSS.name, high: MOSS.high, ramp: MOSS.ramp },
+  { name: 'Red lichen', high: 'thick lichen', ramp: ['#d9d3c4', '#cfae8c', '#c9773f', '#a8402a', '#6b1717'] },
+];
 
 const SNOWFALL = {
   id: 'snow',
@@ -838,6 +843,7 @@ if (typeof module !== 'undefined')
     TEXTURE,
     BREW,
     MOSS,
+    MOSSES,
     SNOWFALL,
     BANK,
     RAIN,

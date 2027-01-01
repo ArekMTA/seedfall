@@ -85,7 +85,7 @@ class Records {
         lost: w.deaths,
         asleep,
         hum: mean(w.hum),
-        temp: mean(w.temp),
+        temp: mean(w.temp) + w.seasonal,
         rain: w.showers,
         water: mean(w.water),
         pool: (pool / size) * 100,

@@ -32,9 +32,9 @@ const RUBBLE = { swell: 1.5, rock: 0.35, clay: 2, silt: 6 }; // broken cliff tak
 const VENTS = 12; // steam vents in the crater
 const LANDS = { crater: Crater, highland: Highland }; // the lie of the land, where it isn't desert
 // Cold places. Snow lies where the ground is colder than this, in °C, and is gone where it is warmer than that. In between, patches
-const SNOW = [0, 5],
+const SNOW = [-5, 0],
   BARE = 25, // %, under which the ground counts as free of snow, and a pool as free of ice
-  FROST = 20; // added to temperatures where they are saved, so they are never below zero
+  FROST = 25; // added to temperatures where they are saved, so they are never below zero
 // Wind carries moisture off, out of the ground, the ponds and the air alike. How fast at so many m/s: 1 in the open desert, a quarter of that in still air
 const airing = (v) => 0.18 + v * 0.089;
 const PATCHY = 0.174; // how much the wind differs from tile to tile
@@ -144,6 +144,8 @@ EACH.wades = Float64Array.from(SPECIES, (s) => s.needs.flood[2]); // cm of stand
 EACH.lasts = Float64Array.from(SPECIES, (s) => s.wade.hold); // steps it lasts in deeper water
 // Which kinds give food
 const EATEN = SPECIES.map((s) => !!foodOf(s));
+// How much of its height a plant gives up where it grows in a hard, cold wind
+EACH.stoop = Float64Array.from(SPECIES, (s) => s.stoop ?? [0.15, 0.4, 0.62][s.layer]);
 EACH.every = Float64Array.from(SPECIES, (s) => s.seed.every);
 EACH.quenched = Float64Array.from(SPECIES, (s) => (s.needs.water ? s.needs.water[2] : 100)); // the water it is happy up to
 // How much of a tile a full-grown plant covers, for each place in it
@@ -303,6 +305,7 @@ class World {
     this.ripe = PLACES.map(f); // food on the plant: 1 and over is ready
     this.set = PLACES.map(f); // seeds on the plant, the same
     this.soak = PLACES.map(f); // how long its roots have been under water, 1 being as long as it can stand
+    this.low = PLACES.map(f); // how much cold wind each plant has grown up in, 0-1 (see `stoop`)
     this.vigour = PLACES.map(f); // how well each plant has done lately. Not saved: it starts again from the present
     // Where in its tile each plant stands, in 1/256 of a tile from the middle. Looks only: the climate works in whole tiles.
     this.sx = PLACES.map(() => new Int8Array(N));
@@ -464,7 +467,7 @@ class World {
     if (d < 0) this.wet[i] = Math.min(100, this.wet[i] - d * 0.4);
     if (!chill && !rime[i]) return;
     // Winter: it takes weeks to whiten, the coldest ground first, and goes rather faster
-    const to = chill ? 100 * smooth(3, -2, this.temp[i] - chill + this.vary[i] * 4) : 0,
+    const to = chill ? 100 * smooth(-2, -7, this.temp[i] - chill + this.vary[i] * 4) : 0,
       c = (to - rime[i]) * (to > rime[i] ? 0.004 + 0.007 * fall : 0.014);
     rime[i] = to || rime[i] > 0.5 ? rime[i] + c : 0;
     if (c < 0) this.wet[i] = Math.min(100, this.wet[i] - c * 0.15);
@@ -478,6 +481,10 @@ class World {
   }
   get chill() {
     return this.winter * (this.bio.winter || 0);
+  }
+  // How many °C today is above or below the average of the year
+  get seasonal() {
+    return (this.bio.swing || 0) * this.season - this.chill;
   }
   // Cold enough that whatever falls is snow
   get frosty() {
@@ -493,9 +500,9 @@ class World {
   snowed(i) {
     return Math.max(this.snow[i], this.rime[i]);
   }
-  // A layer as it is today, for showing. The rest of the game reckons with the growing season
+  // A layer as it is today, for showing. Plants reckon with the average of the year, so no summer or winter kills what suits a place
   today(id, i) {
-    return id === 'snow' ? this.snowed(i) : id === 'temp' ? this.temp[i] - this.chill : this[id][i];
+    return id === 'snow' ? this.snowed(i) : id === 'temp' ? this.temp[i] + this.seasonal : this[id][i];
   }
   // Wakes seeds that at least ROOM tiles would suit. Looks at n species at a time and takes turns, because each look covers the whole land.
   rouse(n) {
@@ -802,7 +809,7 @@ class World {
       }
     } else if (id === 'blizzard') {
       for (let i = 0; i < N; i++) {
-        if (this.temp[i] < 7) this.snow[i] = Math.min(100, this.snow[i] + 6);
+        if (this.temp[i] < 2) this.snow[i] = Math.min(100, this.snow[i] + 6);
         if (this.chill > 4) this.rime[i] = Math.min(100, this.rime[i] + 4);
       }
     } else if (id === 'dust')
@@ -907,7 +914,7 @@ class World {
             (1 - this.clay[i] * 0.005) *
             (1 - this.silty[i] * 0.001);
         // Where it is cold it comes down as snow, and waits
-        const falls = this.bio.cold ? frost * smooth(1, 4, this.temp[i] - chill) : 1;
+        const falls = this.bio.cold ? frost * smooth(-4, -1, this.temp[i] - chill) : 1;
         if (falls < 1) {
           const on = chill ? this.rime : this.snow;
           on[i] = Math.min(100, on[i] + a * (1 - falls) * (chill ? 0.3 : 1));
@@ -1746,7 +1753,10 @@ class World {
   blow() {
     const { sp, size, wind, _t, lee, week } = this,
       // The wind over the whole planet has its breezy and its quieter days. Nothing you grow slows it: plants only shelter the land close by
-      sway = (this.air?.gust || 1) * (1 + 0.05 * Math.sin(week / 31) + 0.03 * Math.sin(week / 11.3));
+      sway =
+        (this.air?.gust || 1) *
+        (1 + (this.bio.bite || 0) * this.winter) *
+        (1 + 0.05 * Math.sin(week / 31) + 0.03 * Math.sin(week / 11.3));
     this.breeze = this.bio.wind * sway + (this.air?.blow || 0);
     // It blows left to right and slightly down. Each plant casts shelter that fades downwind.
     _t.fill(0);
@@ -1799,7 +1809,7 @@ class World {
       { warmth, chill, snowfall: falling } = this,
       baseHum = H0 + this.green * 9,
       { warm = 0, dry = 1, damp = 0 } = this.air || {},
-      hot = (1 + this.season * 0.12) * dry; // a season lasts long enough to feel, so it is gentle
+      hot = (1 + this.season * this.bio.swing * 0.02) * dry; // a season lasts long enough to feel, so it is gentle
     let green = 0;
     for (let y = 0; y < H; y++)
       for (let x = W - 1; x >= 0; x--) {
@@ -1922,7 +1932,7 @@ class World {
   // A week for the plants in these places of every tile
   growIn(places) {
     const { rand: r, brim } = this,
-      warm = 1 + this.season * 0.15,
+      warm = 1 + this.season * this.bio.swing * 0.025,
       awake = 1 - 0.95 * this.winter, // plants rest under the snow
       bitter = this.winter > 0.3;
     for (const l of places) {
@@ -1931,6 +1941,7 @@ class World {
         hp = this.hp[l],
         age = this.age[l],
         vigour = this.vigour[l],
+        low = this.low[l],
         soak = this.soak[l];
       for (let i = 0; i < N; i++) {
         if (!sp[i]) continue;
@@ -1940,10 +1951,11 @@ class World {
           q = young ? fit + 0.05 : Math.min(1, fit + HARDY),
           sun = l === 2 ? this.sun(i) : 1,
           well = fit * (0.25 + 0.75 * sun),
-          brisk = this.bio.cold ? (0.3 + 0.7 * smooth(0, 10, this.temp[i])) * awake : 1; // little happens where it is barely above freezing
+          brisk = this.bio.cold ? (0.3 + 0.7 * smooth(-5, 5, this.temp[i])) * awake : 1; // little happens where it is hardly ever above freezing
         age[i] += awake;
         vigour[i] += (well - vigour[i]) * (vigour[i] ? 0.012 : 1);
-        const cap = this.cap(l, i);
+        const cap = this.cap(l, i),
+          before = size[i];
         if (size[i] < cap)
           size[i] += Math.min(
             cap - size[i],
@@ -1955,6 +1967,14 @@ class World {
               (1 - (size[i] / cap) ** 2 + 0.02) *
               (young ? 1 - 0.6 * this.hush(k, i) : 1),
           );
+        // New growth in a cold wind stays low. It is an average over all a plant has grown, so it never gets shorter. Shelter lets it straighten up
+        if (this.bio.cold) {
+          const e = this.exposed(i);
+          low[i] =
+            size[i] > before
+              ? (low[i] * before + e * (size[i] - before)) / size[i]
+              : low[i] - Math.max(0, low[i] - e) * 0.0002 * awake;
+        }
         // Time spent in water deeper than it can take, as a share of what it can stand. On dry ground it recovers three times as fast.
         const held = soak[i] >= 1,
           cm = brim[i] > -98 ? this.depth(l, i) : 0;
@@ -2276,20 +2296,29 @@ class World {
   cap(l, i) {
     return 0.22 + 0.78 * smooth(0.25, 0.85, this.vigour[l][i]);
   }
+  // How hard cold and wind together bite at a tile, 0-1
+  exposed(i) {
+    const cold = smooth(9, -1, this.temp[i]);
+    return 1 - (1 - smooth(1, 8, this.wind[i]) * (0.4 + 0.6 * cold)) * (1 - 0.35 * cold); // cold alone does a little
+  }
+  // The share of its usual height a plant has, from the wind it grew up in
+  stoop(l, i) {
+    return 1 - this.low[l][i] * EACH.stoop[this.sp[l][i] - 1];
+  }
   // Light reaching a tree past its taller neighbours, 0..1. Trees of its own height don't count: the first one up wins.
   sun(i) {
     const sp = this.sp[2],
       size = this.size[2],
       x = i % W,
       y = (i / W) | 0,
-      h = EACH.tall[sp[i] - 1] * size[i];
+      h = EACH.tall[sp[i] - 1] * size[i] * this.stoop(2, i);
     let sun = 1;
     for (let b = Math.max(0, y - 2); b <= Math.min(H - 1, y + 2); b++)
       for (let a = Math.max(0, x - 2); a <= Math.min(W - 1, x + 2); a++) {
         const j = b * W + a;
         if (!sp[j] || j === i) continue;
         const o = sp[j] - 1,
-          t = EACH.tall[o] * size[j],
+          t = EACH.tall[o] * size[j] * this.stoop(2, j),
           d = Math.max(Math.abs(a - x), Math.abs(b - y)),
           wide = EACH.wide[o];
         if (t > h && d <= wide) sun *= 1 - EACH.shade[o] * leaf(size[j]) * CROWN[wide][d] * smooth(0, 0.5, (t - h) / t);
@@ -2302,8 +2331,20 @@ class World {
       z = this.size[l][i],
       cap = this.cap(l, i),
       small = cap < 0.72 && PLACES[l] > 0;
+    const bent = this.stoop(l, i) < 0.8;
     return {
-      word: z < 0.15 ? 'Seedling' : z < 0.4 ? 'Young' : z < cap * 0.88 ? 'Still growing' : small ? 'Stunted' : 'Full grown',
+      word:
+        z < 0.15
+          ? 'Seedling'
+          : z < 0.4
+            ? 'Young'
+            : z < cap * 0.88
+              ? 'Still growing'
+              : small
+                ? 'Stunted'
+                : bent
+                  ? 'Full grown, low and wind-bent'
+                  : 'Full grown',
       bears: this.bears(l, i),
       thrives: this.thrives(l, i),
       seeds: Math.ceil((1 - this.set[l][i]) * EACH.every[k]), // weeks until there are any, if all stays well
@@ -2312,7 +2353,9 @@ class World {
         z < 0.15 && this.hush(k, i) > 0.3
           ? 'Held back by the plants around it'
           : !small
-            ? ''
+            ? bent
+              ? 'Kept low by the cold wind. In shelter it would grow taller'
+              : ''
             : l === 2 && this.sun(i) < Math.min(0.75, this.fit(k, i, false))
               ? 'Held back by shade'
               : 'Held back by poor conditions',
@@ -2362,7 +2405,7 @@ class World {
     this.size[l][i] = 0.05;
     this.hp[l][i] = 0.5;
     this.age[l][i] = 0;
-    this.vigour[l][i] = this.ripe[l][i] = this.set[l][i] = this.soak[l][i] = 0;
+    this.low[l][i] = this.vigour[l][i] = this.ripe[l][i] = this.set[l][i] = this.soak[l][i] = 0;
     if (x === undefined) this.nestle(l, i);
     else this.stand(l, i, x, y);
   }
@@ -2460,7 +2503,8 @@ class World {
       made: this.made,
     };
     // Cliffs don't count as land, but they can go green
-    const N1 = (this.open ||= this.cliff.reduce((n, c) => n + (c <= 0.5), 0)),
+    const lull = this.bio.lull || 5.5,
+      N1 = (this.open ||= this.cliff.reduce((n, c) => n + (c <= 0.5), 0)),
       rough = (this.rough ??= this.cliff.reduce((n, c) => n + (c > 0.3), 0));
     if (!rough) s.walls = 1; // old flat planets have none
     const grown = SPECIES.map(() => 0);
@@ -2486,7 +2530,7 @@ class World {
       for (let t = 0; t < 4; t++) s.cover[t] += seen[t] / N1;
       if (this.elev[i] - this.elev0[i] < -0.7 && this.water[i] > 18) s.catch++;
       s.any += Math.max(...seen) / N1;
-      if (this.wind[i] < 5.5 && this.bio.wind * (1 + this.vary[i] * PATCHY) * this.lee0[i] >= 5.5) s.calm += 1 / N1; // only shelter you made, not what the cliffs gave you
+      if (this.wind[i] < lull && this.bio.wind * (1 + this.vary[i] * PATCHY) * this.lee0[i] >= lull) s.calm += 1 / N1; // only shelter you made, not what the cliffs gave you
       if (this.soil[i] > 14) s.rich += 1 / N1;
       if (this.hum[i] > 25) s.humid += 1 / N1;
       if (this.clay[i] > 35 && this.clay0[i] < 30 && this.pool[i] < POOL) s.baked += 1 / N1;
@@ -2590,6 +2634,7 @@ class World {
       rp: this.ripe.map((a) => pack(a, 120)),
       st: this.set.map((a) => pack(a, 120)),
       sk: this.soak.map((a) => pack(a, 200)),
+      lw: this.bio.cold ? this.low.map((a) => pack(a, 250)) : undefined,
       so: [...this.sown],
       sq: this.spent.map((a) => a.map((p) => p.map((v) => +v.toFixed(3)))),
       dm: [0, 1, 2].map((l) => [bytes(this.dorm[l]), bytes(this.left[l])]),
@@ -2671,6 +2716,7 @@ class World {
     w.pool.forEach((v, i) => (w.flood[i] = v * CM));
     w.brims();
     d.sk?.forEach((a, l) => unpack(a, w.soak[l], 200));
+    d.lw?.forEach((a, l) => unpack(a, w.low[l], 250));
     if (d.b) unpack(d.b, w.wall);
     // Planets saved before plants had their own places: everyone shuffles into one
     if (d.s)

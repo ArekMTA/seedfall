@@ -235,7 +235,7 @@ class Life {
       ty = clamp(toTY(eye.z) | 0, 0, H - 1),
       v = (this.wind = world.wind[ty * W + tx] + this.gale(world)),
       // Where it is near freezing it snows instead, and a few flakes are always coming down
-      chill = world.frosty ? 1 : world.bio.cold ? clamp((4 - world.today('temp', ty * W + tx)) / 3) : 0,
+      chill = world.frosty ? 1 : world.bio.cold ? clamp((1.5 - world.today('temp', ty * W + tx)) / 3) : 0,
       bl = Math.max(clamp((v - 3) / 7), m.dust * 1.5) * (1 - this.here) * (still ? 0 : 1);
     this.wet = this.here * (1 - chill);
     U.uDamp.value = clamp(U.uDamp.value + (this.wet > 0.15 ? dt * 0.16 * this.wet : -dt * 0.022));

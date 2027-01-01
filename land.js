@@ -68,7 +68,7 @@ alb=mix(sand,rocky,smoothstep(.12,.85,mx.r+(D.r-.5)*.35)*.8);alb=mix(alb,soil,sm
 alb=mix(alb,mix(vec3(.24,.185,.17),vec3(.33,.31,.2),D.r),smoothstep(.35,.8,cv.g+(D.g-.5)*.5)*.7);
 vec3 moss=mix(vec3(.085,.155,.045),vec3(.245,.355,.105),B.r*.55+D.r*.45);moss=mix(moss,vec3(.42,.40,.16),smoothstep(.5,.2,mx.a*2.2+B.g*.4)*.55);alb=mix(alb,moss,grass*.9);
 // Moss on the ground, in soft cushions where it is shaded and humid
-float gm=smoothstep(.92-.62*lv.g,1.04-.60*lv.g,D.g*.55+B.r*.45)*step(.02,lv.g)*(1.-trail)*(1.-det.r)*(1.-crag);alb=mix(alb,mix(vec3(.075,.135,.03),vec3(.27,.37,.09),D.r),gm*.8);
+float gm=smoothstep(.92-.62*lv.g,1.04-.60*lv.g,D.g*.55+B.r*.45)*step(.02,lv.g)*(1.-trail)*(1.-det.r)*(1.-crag);alb=mix(alb,mossy(mix(vec3(.075,.135,.03),vec3(.27,.37,.09),D.r),D.r,B.g),gm*.8);
 vec3 bump=vec3(0.);float sandy=(1.-smoothstep(.2,.7,mx.r))*(1.-org)*(1.-max(det.r,det.g))*(1.-steep)*(1.-grass)*(1.-smoothstep(.12,.35,mx.a));
 sandy*=1.-cl;
 if(cl*close>.02){vec2 cp=vW.xz*1.55+(D.rg-.5)*.7,ci=floor(cp),cf=fract(cp);float d1=9.,d2=9.;for(int b=-1;b<2;b++)for(int a=-1;a<2;a++){vec2 g=vec2(float(a),float(b)),h=ci+g,o=fract(sin(vec2(dot(h,vec2(127.1,311.7)),dot(h,vec2(269.5,183.3))))*43758.5)*.8+.1;float q=length(g+o-cf);if(q<d1){d2=d1;d1=q;}else d2=min(d2,q);}
@@ -96,10 +96,10 @@ if(crag>.01){vec2 aw=abs(N.xz);float k=smoothstep(.30,.70,aw.x/(aw.x+aw.y+.001))
  org*=1.-crag;grass*=1.-crag;moss=mix(vec3(.10,.15,.05),vec3(.26,.32,.11),f3.g);
  // Lichen in crusted blotches, then moss that starts on ledges and in cracks and hangs down from them
  float shelf=clamp(ledge+ld*4.+N.y*.6,0.,1.),lb=f3.g*.6+f2.b*.4,sf=min(.2,mp*1.5);float li=smoothstep(.80-.42*lv.r-sf,.86-.40*lv.r+sf,lb)*step(.02,lv.r)*(.55+.45*cl2);
- vec3 lc=mix(vec3(.36,.40,.27),vec3(.56,.55,.42),f4.r);lc=mix(lc,vec3(.62,.40,.09),smoothstep(.55,.66,f2.g)*.8);alb=mix(alb,lc,crag*li*.72);
+ vec3 lc=mix(vec3(.36,.40,.27),vec3(.56,.55,.42),f4.r);lc=mix(lc,uCold>.5?vec3(.36,.38,.33):vec3(.62,.40,.09),smoothstep(.55,.66,f2.g)*.8);alb=mix(alb,lc,crag*li*.72);
  float mz=f1.g*.30+f3.r*.26+shelf*.30+f2.r*.20+crack*.10,mo=smoothstep(.98-.80*lv.g-sf*.5,1.12-.78*lv.g+sf*.5,mz+.12*f4.r)*step(.02,lv.g);
  moss=mix(vec3(.105,.175,.045),vec3(.33,.45,.115),f4.g*.55+shelf*.45);moss=mix(moss,vec3(.48,.50,.15),smoothstep(.55,.8,f3.g)*.5);
- alb=mix(alb,moss*(.75+.5*f4.r),crag*mo*.94);ao*=1.-crag*mo*.18*(1.-f4.r);bump*=1.-crag*mo*.35;}
+ alb=mix(alb,mossy(moss,f4.g*.6+f3.r*.4,f3.g)*(.75+.5*f4.r),crag*mo*(uCold>.5?.55+.4*smoothstep(.38,.5,f4.r*.5+f3.g*.5):.94));ao*=1.-crag*mo*.18*(1.-f4.r);bump*=1.-crag*mo*.35;}
 else if(steep>.02){float st=nz(vec2(vW.y*.9+B.r*.35,(vW.x+vW.z)*.012)).r,s2=nz(vec2(vW.y*3.1,(vW.x-vW.z)*.03)).g;alb*=mix(1.,.62+.5*st+.25*s2,steep);bump.y+=(s2-.5)*.5*steep;}
 alb=mix(alb,mix(alb*.80,ash(vec3(.50,.34,.225)),.35),trail*.75);if(det.r>.02)alb*=1.-.16*det.r*(.5+D.g);alb*=(1.-det.g*.2);ao*=1.-det.b*.62;
 // Stones, half sunk, as many as there is rock
@@ -111,7 +111,7 @@ if(near_>0.&&mx.r>.05&&uScan<.5&&grass<.9){float top=0.,edge=.13,seen=1.;vec2 bo
   ao*=1.-.4*near_*vis*smoothstep(-.45,.0,e)*(1.-smoothstep(-.01-px2*.5,.01+px2*.5,e))*in_;}
  float m=smoothstep(0.,edge,top)*seen*near_*(1.-grass);tint=ash(tint)*(1.+.35*uAsh);alb=mix(alb,tint*(.75+.5*D.g),m);bump=mix(bump,vec3(bo.x,.0,bo.y)*.95,m);}
 // Fallen leaves and crumbs
-if(close>0.&&uScan<.5){vec4 L=nz(vW.xz*vec2(1.05,1.35)+.4);float lf=smoothstep(.70-mx.b*.42,.75-mx.b*.42,L.g)*smoothstep(.03,.25,mx.b)*close*(1.-grass*.6);alb=mix(alb,mix(vec3(.30,.155,.05),vec3(.55,.36,.13),L.r),lf*.8);float cr=smoothstep(.10,.05,nz(vW.xz*1.9).b)*org*near_*(1.-grass);alb*=1.-cr*.35;}
+if(close>0.&&uScan<.5){vec4 L=nz(vW.xz*vec2(1.05,1.35)+.4);float lf=smoothstep(.70-mx.b*.42,.75-mx.b*.42,L.g)*smoothstep(.03,.25,mx.b)*close*(1.-grass*.6)*(1.-crag)*(1.-steep);alb=mix(alb,mix(vec3(.30,.155,.05),vec3(.55,.36,.13),L.r),lf*.8);float cr=smoothstep(.10,.05,nz(vW.xz*1.9).b)*org*near_*(1.-grass);alb*=1.-cr*.35;}
 // Snow, going in patches as it melts: last out of the hollows, and never on a steep face
 float wh=0.;if(uCold>.5){float sn=snowAt(vW);if(sn>.03){float lie=A.r*.34+B.g*.34+D.r*.20+.12*clamp(bump.y*.5+.5,0.,1.);wh=smoothstep(.80-.74*sn,.86-.72*sn,lie)*smoothstep(.60,.80,N.y+(B.r-.5)*.16+crag*(D.g-.5)*.25)*(1.-det.r*.85)*(1.-trail*.5);
  // In deep winter, rime clings even to steep faces
@@ -1015,8 +1015,8 @@ vec4 e=nz(vec2(vW.x-vW.z,vW.y*1.3)*1.1);N=normalize(N+vec3(b.g-.5,e.r-.5,b.r-.5)
 vec4 cv=texture2D(uCov,vW.xz/uSize+.5);float m=smoothstep(.35,.75,N.y+(b.g-.5)*.7)*smoothstep(.15,.6,cv.r+(a.r-.5)*.4);alb=mix(alb,mix(vec3(.13,.18,.06),vec3(.33,.37,.12),e.g),m*.9);alb=mix(alb,vec3(.55,.52,.36),smoothstep(.09,.03,nz(vW.xz*.9+vW.y*.7).b)*.35);gloss=uDamp*.2;
 if(uCold>.5){float sn=snowAt(vW);alb=mix(alb,SNOW,smoothstep(.25,.55,N.y+(b.g-.5)*.5-.45*(1.-sn))*smoothstep(.1,.5,sn));}
 vec2 lv=texture2D(uLive,vW.xz/uSize+.5).rg;vec4 g1=nz(vec2(vW.x+vW.z*.6,vW.y+vW.z*.8)*.9),g2=nz(vec2(vW.x-vW.z*.7,vW.y*1.1-vW.x*.5)*2.3);float li=smoothstep(.78-.40*lv.r,.84-.38*lv.r,g1.g*.6+g2.r*.4)*step(.02,lv.r);
-alb=mix(alb,mix(mix(vec3(.38,.42,.29),vec3(.58,.57,.44),g2.g),vec3(.62,.40,.09),smoothstep(.55,.66,g1.r)*.8),li*.7);
-float mo=smoothstep(.98-.80*lv.g,1.12-.78*lv.g,g1.b*.35+g2.r*.25+(N.y*.5+.5)*.5)*step(.02,lv.g);alb=mix(alb,mix(vec3(.065,.12,.03),vec3(.25,.35,.085),g2.r),mo*.92);`;
+alb=mix(alb,mix(mix(vec3(.38,.42,.29),vec3(.58,.57,.44),g2.g),uCold>.5?vec3(.36,.38,.33):vec3(.62,.40,.09),smoothstep(.55,.66,g1.r)*.8),li*.7);
+float mo=smoothstep(.98-.80*lv.g,1.12-.78*lv.g,g1.b*.35+g2.r*.25+(N.y*.5+.5)*.5)*step(.02,lv.g);alb=mix(alb,mossy(mix(vec3(.065,.12,.03),vec3(.25,.35,.085),g2.r),g2.r,g1.g),mo*(uCold>.5?.55+.4*smoothstep(.4,.52,g2.g):.92));`;
 
 /* Dry-stone walls: rounded stones, laid in courses, joined to the walls next to them. */
 function wallArms(w, x, y) {

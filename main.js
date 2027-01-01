@@ -140,6 +140,9 @@
       LIE[0] = look.crag;
       for (const b of document.querySelectorAll('#layers .cold')) b.hidden = !world.bio.cold;
       for (const o of document.querySelectorAll('#sorts option[value=warm]')) o.hidden = !world.bio.cold;
+      Object.assign(MOSS, MOSSES[+!!world.bio.cold]);
+      const mossy = $('#layers [data-l=moss]');
+      if (mossy) mossy.textContent = MOSS.name; // the first time round the buttons aren't there yet, and get the right name by themselves
       const fresh = plants.bring(world.kinds, gl, !!world.bio.winter);
       if (studio) studio.invite(fresh);
       ground.use(world);
@@ -317,7 +320,8 @@
       };
     const bullets = (a) => `<ul>${a.map((c) => `<li>${c}</li>`).join('')}</ul>`,
       target = () => (aim ? aim.i : spot()),
-      amount = (n, v) => (n.id === 'wind' ? v.toFixed(1) : v.toFixed(0)) + n.factor.unit;
+      amount = (n, v) =>
+        (n.id === 'wind' ? v.toFixed(1) : v.toFixed(0)) + n.factor.unit + (n.id === 'temp' ? ' over the year' : '');
     const lackList = (list, line) =>
         list.length
           ? `<ul class="lacks">${list.map((n, j) => `<li class="${n.state || 'poor'}">${line(n, j)}</li>`).join('')}</ul>`
@@ -693,7 +697,8 @@
     function sizes(k, n) {
       const { size, layer } = SPECIES[k];
       let sum = 0;
-      for (const l of placesFor(k)) world.sp[l].forEach((v, i) => v === k + 1 && (sum += Plants.grown(layer, world.size[l][i])));
+      for (const l of placesFor(k))
+        world.sp[l].forEach((v, i) => v === k + 1 && (sum += Plants.grown(layer, world.size[l][i]) * world.stoop(l, i)));
       return `Average size: <b>${metres(size.tall)}</b> tall, <b>${metres(size.wide)}</b> wide.${n ? ` Yours average ${metres((size.tall * sum) / n)} tall now.` : ''}`;
     }
     // How many of a kind have all they need, and are making seeds
@@ -758,7 +763,7 @@
                   [low, high] = spanOf(f, world.bio),
                   p = (x) => clamp((x - low) / (high - low)) * 100,
                   band = (a, b, c) => `<u class="${c}" style="left:${p(a)}%;right:${100 - p(b)}%"></u>`;
-                return `<div class="need${v < r[1] || v > r[2] ? ' bad' : ''}"><span>${f.name}</span><div>${band(r[0], r[3], '')}${band(r[1], r[2], 'ok')}<s style="left:${p(v)}%"></s></div><span>${v.toFixed(id === 'wind' ? 1 : 0)}${f.unit}</span></div>`;
+                return `<div class="need${v < r[1] || v > r[2] ? ' bad' : ''}"><span>${id === 'temp' ? 'Average temperature' : f.name}</span><div>${band(r[0], r[3], '')}${band(r[1], r[2], 'ok')}<s style="left:${p(v)}%"></s></div><span>${v.toFixed(id === 'wind' ? 1 : 0)}${f.unit}</span></div>`;
               })
               .join(''),
         ) +
@@ -874,7 +879,7 @@
     function climate() {
       const F = [world.temp, world.hum, world.wind],
         mean = (f) => f.reduce((a, b) => a + b, 0) / N;
-      const gale = [-world.chill, 0, life.gale(world)];
+      const gale = [world.seasonal, 0, life.gale(world)];
       if (whole.week !== world.week || whole.world !== world)
         Object.assign(whole, { week: world.week, world, v: [mean(world.temp), mean(world.hum), world.breeze] });
       const i = spot(),
@@ -960,7 +965,9 @@
           'Vines are climbing a tree',
           'Moss has sat on it for a long time. The taller the tree, the longer they grow',
         ],
-        ['moss', () => s.walls > 0.03, 'Moss is climbing the cliffs', 'Ferns and hanging plants follow it'],
+        world.bio.cold
+          ? ['moss', () => s.walls > 0.03, 'Red lichen is climbing the cliffs', 'It needs damp air, and it doesn’t mind the cold']
+          : ['moss', () => s.walls > 0.03, 'Moss is climbing the cliffs', 'Ferns and hanging plants follow it'],
         ['blue', () => g > 0.4, 'The dust is clearing from the sky', ''],
         [
           'baked',
@@ -3556,7 +3563,7 @@ void main(){
         gold = Math.random();
       fx.puff({
         x,
-        y: ground.at(x, z) + Math.min(9, SPECIES[world.sp[2][i] - 1].tall * world.size[2][i] * 0.7),
+        y: ground.at(x, z) + Math.min(9, SPECIES[world.sp[2][i] - 1].tall * world.size[2][i] * world.stoop(2, i) * 0.7),
         z,
         vx: life.wind * 0.09 + rnd(0.3),
         vy: -0.45,
