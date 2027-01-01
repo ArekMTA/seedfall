@@ -1966,10 +1966,6 @@ body.free #acts [data-do='size'] {
 #decks canvas {
   height: 100%;
 }
-#decks [data-do='travel'] canvas {
-  width: 100%;
-  object-fit: cover;
-}
 #decks .no canvas {
   filter: grayscale(0.6) brightness(0.7);
 }
@@ -3109,14 +3105,6 @@ body.free #acts [data-do='size'] {
 }
 #meal.eaten #gained {
   animation: told 1.2s 4.2s both;
-}
-#decks [data-do='workshop'] svg {
-  width: 76px;
-  height: 76px;
-  color: var(--sun);
-}
-#decks .no svg {
-  color: var(--dim);
 }
 /* What to pour, above the tools */
 #parts {

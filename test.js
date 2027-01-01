@@ -11,6 +11,27 @@ const mould = (p, x, y, r, by) => {
   for (let n = 0; n < 40 && p.slide(1); n++);
   p.reform();
 };
+/* Shared by the three test players: looks after the kinds that have run out, as you would. Lost seeds are found again. If all that is
+   left are plants that lack something, one is taken out, and its seed goes where it has all it needs. */
+function rescue(w, t) {
+  if (t % 48) return;
+  for (const k of w.kinds) {
+    if (!w.awake[k] || w.seeds[k]) continue;
+    for (const e of w.lying(k).slice(-3)) w.retrieve(e);
+    if (w.seeds[k]) continue;
+    const grown = [];
+    w.sp.forEach((a, l) => a.forEach((v, i) => v === k + 1 && w.mature(l, i) && grown.push([l, i])));
+    const sad = grown.find(([l, i]) => w.sown.has(l * N + i));
+    if (!sad || grown.some(([l, i]) => w.thrives(l, i))) continue;
+    for (let n = 0, i = (w.rand() * N) | 0; n < N; n++, i = (i + 1009) % N)
+      if (w.fit(k, i) >= 0.97 && w.room(k, i)) {
+        w.clear(sad[1], sad[0]);
+        for (const e of w.lying(k).slice(-1)) w.retrieve(e);
+        w.plant(k, i);
+        break;
+      }
+  }
+}
 const LAP = 48; // steps: the tests count time in these, and call them years, from when a year was this short
 const assert = require('assert'),
   idx = (id) => SPECIES.findIndex((s) => s.id === id),
@@ -534,15 +555,50 @@ for (const seed of seeds('desert')) {
     assert(p.hush(lupine, i + 2) > 0.5 && !p.hush(idx('fern'), i + 2) && !p.hush(lupine, i + 6), 'figs hold back most seedlings');
     p.seeds[lupine] = 0;
     assert.equal(p.plant(lupine, i + 9), false, 'no seeds, no planting');
-    const e = new World(seed, true);
-    e.seeds.fill(0);
-    e.place(idx('saguaro'), i); // one small survivor is no help
-    e.fit = () => 0.4;
-    for (let t = 0; t < 3 * LAP; t++) (e.week++, e.grow(), e.growOn());
-    assert(
-      e.kinds.every((k) => e.seeds[k] > 0),
-      'you can never run out for good',
-    );
+  }
+
+  // No seed you sow is ever lost: it grows, sleeps, or lies where its plant died. The finder and the spade bring it back
+  {
+    const names = ['saltbush', 'wheat', 'saguaro', 'fig', 'lupine', 'crust'].map(idx),
+      p = new World(seed, true),
+      total = (w, k) =>
+        w.seeds[k] +
+        w.lying(k).length +
+        w.sp.reduce((a, l, n) => a + l.filter((v, i) => v === k + 1 && w.sown.has(n * N + i)).length, 0);
+    p.awake.fill(1);
+    names.forEach((k) => (p.seeds[k] = 8));
+    names.forEach((k, n) => {
+      for (let t = 0; t < 8; t++) p.plant(k, (12 + n * 8) * W + 14 + t * 8);
+    });
+    const went = names.filter((k) => p.seeds[k] < 8);
+    assert(went.length > 4, 'most could be sown');
+    for (let t = 0; t < 2 * LAP; t++) p.tick();
+    for (const k of names) assert(total(p, k) >= 8, `${SPECIES[k].name}: ${total(p, k)} of 8 accounted for`);
+    // Kept in a save, and every one can be dug up
+    const q = World.load(JSON.parse(JSON.stringify(p.save())));
+    for (const k of names) {
+      assert.equal(q.lying(k).length, p.lying(k).length);
+      const n = q.seeds[k],
+        all = q.lying(k);
+      assert(all.every((e) => q.retrieve(e)) || q.seeds[k] === q.most(k));
+      assert.equal(q.seeds[k], Math.min(q.most(k), n + all.length));
+    }
+    // A plant that is taken out leaves its seed, and the spade that goes over it turns it up
+    const k = idx('fig'),
+      s = new World(seed, true),
+      j = 20 * W + 60;
+    s.awake[k] = 1;
+    s.seeds[k] = 1;
+    s.place(k, j, 60.5, 20.5);
+    s.sown.add(s.put * N + j);
+    s.seeds[k] = 0;
+    s.age[s.put][j] = 50;
+    s.clear(j);
+    assert.deepEqual([s.seeds[k], s.lying(k).length], [0, 1]);
+    assert.equal(s.price(require('./tech.js').techOf('finder')), 0, 'free when a kind has run out');
+    s.dig(60.5, 20.5, 1, 0.02);
+    assert.deepEqual([s.seeds[k], s.lying(k).length, s.turned.length], [1, 0, 1]);
+    assert(s.invent('finder') === false || !s.kinds.every((k) => !s.awake[k] || s.seeds[k]), 'and not otherwise');
   }
 
   // Seeds only come from a plant that lacks nothing. Food comes from any grown one.
@@ -831,9 +887,6 @@ for (const seed of seeds('desert')) {
       by = (((b[0] / FW) | 0) + 0.5) / FINE;
     for (let n = 0; n < 60 && !b[3]; n++) p.dig(bx, by, 0.8, 0.1);
     assert(b[3], 'a find turns up');
-    const w0 = p.wet[40 * W + 20];
-    p.sprinkle(20.5, 40.5, 1, 20);
-    assert(p.wet[40 * W + 20] > w0 + 15);
     const h = new World(seed),
       c = h.cliff.findIndex((v) => v > 0.8);
     assert(c > 0 && !h.room(0, c));
@@ -1150,7 +1203,9 @@ for (const seed of seeds('desert')) {
   const woke = {},
     start = w.awake.reduce((a, b) => a + b, 0);
   const ever = new Set();
-  for (let t = 0; t < 60 * LAP; t++) {
+  // Longer where the trees are slow to spread and the air is still dry
+  for (let t = 0; t < 60 * LAP || (t < 80 * LAP && w.goal < 9); t++) {
+    rescue(w, t);
     // Gathers a dozen ripe plants nearby, then sows
     if (t % 6 === 0)
       for (let n = 0, got = 0; n < 160 && got < 12; n++) {
@@ -1313,7 +1368,9 @@ for (const seed of seeds('crater')) {
   assert(w.food[0] === 9 && w.made.bread === 3 && w.seeds[0] === 7, 'the pantry and the vault travel with you');
   w.food.fill(0);
   const ever = new Set();
-  for (let t = 0; t < 40 * LAP; t++) {
+  // A little longer where the last trees are slow to spread
+  for (let t = 0; t < 40 * LAP || (t < 50 * LAP && w.goal < w.bio.goals.length - 2); t++) {
+    rescue(w, t);
     const R = 7 + (t / LAP) * 0.55,
       spot = () => {
         const x = Math.round(48 + (w.rand() * 2 - 1) * R),
@@ -1391,6 +1448,7 @@ for (const seed of seeds('highland')) {
     ever = new Set();
   // Fifteen months: it thaws slowly. A few more where the tarn lies far from the patch being worked
   for (let t = 0; t < 15 * 400 || (t < 24 * 400 && w.goal < HIGH.goals.length - 2); t++) {
+    rescue(w, t);
     const R = 7 + (t / 400) * 0.55,
       spot = () => {
         const x = Math.round(48 + (w.rand() * 2 - 1) * R),

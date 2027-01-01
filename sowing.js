@@ -116,6 +116,10 @@ class Sower {
       }
     return o;
   }
+  // What floats over the ground with the seed finder in hand: every seed of one kind that lies there
+  lost(world, k) {
+    return world.lying(k).map((e) => ({ ...e, x: toX(e.x), z: toZ(e.y), seed: e, on: false }));
+  }
   // What the remove tool would take: the plant you point at, or everything within reach of the ring
   pickings(world, size, x, z, i) {
     this.only = -1;

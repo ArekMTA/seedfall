@@ -210,7 +210,7 @@ const LACKS = {
     low: [
       'water',
       'Too dry',
-      'Wind dries the ground, so shelter it. Water it by hand, plant in a hollow, or grow plants that help water soak in.',
+      'Wind dries the ground, so shelter it. Plant in a hollow, or grow plants that help water soak in.',
       'hold',
     ],
     high: ['drier ground', 'Too wet', 'Sow higher up the slope, or raise the ground.'],
@@ -386,7 +386,18 @@ const GATHER = {
     'What you gather is not spread, so leave some if you want a patch to grow',
     'Removing a plant saves whatever is ready on it',
   ],
-  care: 'If you run out and no plant of that kind is setting seed, the ship slowly grows you a few more.',
+  care: 'If you run out, your lost seeds are still out there: asleep in the soil, or where a plant died. The seed finder from the workshop shows you where.',
+};
+const FIND = {
+  name: 'Seed finder',
+  note: 'Shows every seed of one kind that lies in the ground. Tap or click one to dig it up and put it back in the vault.',
+  does: [
+    'Choose the kind in the seed vault. The card there says how many lie in the ground',
+    'Some are asleep, waiting for better conditions. Leave them and they may still come up by themselves',
+    'Others were left where a plant died. Those never sprout, so they are yours to take',
+    'The round map shows them as dots while you hold this',
+  ],
+  care: 'Digging with the shovel turns up any seeds under it too.',
 };
 if (typeof module !== 'undefined') module.exports = { spreading, suitedTo, effects, checkup, waiting, EFFECTS };
 
@@ -424,16 +435,6 @@ const TERRA = {
       'Good for terraces, flat floors, and dams across the riverbed',
     ],
     care: 'It can only fill with earth you are carrying. Plants come up where the ground is cut down.',
-  },
-  water: {
-    name: 'Water',
-    note: 'Hold to sprinkle. The can fills itself by your ship, or beside any pool.',
-    does: [
-      'Soaks the ground, and perks up tired plants',
-      'Damp sand holds a steep bank, so water before you carve',
-      'Gives seedlings a start on dry ground',
-    ],
-    care: 'Bare sand dries out within days. Organic matter, shade and calm air make water last. Too much stands on top as a puddle.',
   },
 };
 /* The mix of a tile as a bar and as words */

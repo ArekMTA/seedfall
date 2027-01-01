@@ -114,7 +114,6 @@
     // The field notes count a plant once for each place it grows in
     const noted = (s) => (!s.home || s.home === world.bio.id ? s.id : `${world.bio.id}/${s.id}`);
     let notes = openNotes(data?.notes),
-      can = data?.can ?? 1,
       touch = false,
       quality = QUALITY.high,
       dirty = true,
@@ -357,11 +356,16 @@
         about(s)
       );
     }
+    // Which way something lies, as on a compass. East is right on the map
+    const heading = (x, z) =>
+      ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][
+        (Math.round(Math.atan2(z, x) / (Math.PI / 4)) + 8) % 8
+      ];
     const prefsSave = () => Store.write(PREFS, prefs);
     function card(on, linger) {
       const e = $('#card'),
         S = SPECIES[seed],
-        X1 = tool === 'gather' ? GATHER : TERRA[tool];
+        X1 = { gather: GATHER, find: FIND }[tool] || TERRA[tool];
       clearTimeout(card.t);
       e.hidden = !on;
       $('#goal').style.display = on && innerHeight < 700 ? 'none' : '';
@@ -416,7 +420,7 @@
         inHand = seed;
       }
       press('.seed', 'k', seed);
-      setTool('plant', quietly);
+      setTool(tool === 'find' && !guide.on ? 'find' : 'plant', quietly); // the seed finder looks for whichever seed you choose
       if (layer === 'fit') dirty = true;
       const f = $('#tools [data-t=plant] .face');
       f.replaceChildren(photo(seed));
@@ -542,8 +546,8 @@
         here = [...new Set(found.map((l) => SPECIES[world.sp[l][i] - 1].name))],
         S = SPECIES[seed],
         most = innerWidth < 560 ? 2 : 3;
-      const short = (k) => {
-        const m = checkup(world, k, i).missing;
+      const short = (k, j = i) => {
+        const m = checkup(world, k, j).missing;
         m.slice(0, most).forEach((n) => chips.push([n.state, (n.state === 'bad' ? 'Needs ' : 'Better with ') + n.want]));
         if (m.length > most) chips.push(['', `${m.length - most} more`]);
       };
@@ -561,7 +565,7 @@
         } else if (world.mature(l, j)) chips.push(['ok', `Thriving, seeds in about ${lasting(g.seeds)}`]);
       };
       let t;
-      if (got && (tool === 'gather' || tool === 'clear') && performance.now() - got.at < 2600) {
+      if (got && (picking() || tool === 'clear') && performance.now() - got.at < 2600) {
         t = got.text || got.crop;
         if (got.text) chips.push(['ok', got.note]);
         if (got.crop) chips.push(['ok', got.text ? got.crop : 'Into the pantry']);
@@ -588,7 +592,11 @@
           }
         } else if (!world.seeds[seed]) {
           t = `No ${S.name} seeds left`;
-          chips.push(['poor', 'Only thriving plants set more']);
+          const n = world.lying(seed).length;
+          chips.push([
+            'poor',
+            n ? `${n} still in the ground${world.has('finder') ? '. Look with Find' : ''}` : 'Only thriving plants set more',
+          ]);
         } else {
           const { fatal, word } = checkup(world, seed, i);
           t = world.waits(seed, i)
@@ -612,6 +620,27 @@
           progress(k, l, j, g);
           chips.push(['', `${world.seeds[k]} in the vault`]);
         } else t = aim.ripe.length ? `${touch ? 'Tap' : 'Click'} a picture to gather it` : 'Nothing to gather right now';
+      } else if (tool === 'find') {
+        const e = aim.ripe.find((e) => e.on),
+          n = aim.ripe.length;
+        if (e) {
+          t = S.name;
+          chips.push(
+            e.l < 0 ? ['', 'Left where a plant died'] : ['', 'Asleep in the soil'],
+            world.seeds[seed] < world.most(seed)
+              ? ['ok', `${touch ? 'Tap' : 'Click'} to dig it up`]
+              : ['poor', 'That pouch is full'],
+          );
+          if (e.l >= 0) short(seed, e.i);
+        } else if (n) {
+          const far = (e) => Math.hypot(e.x - me.x, e.z - me.z),
+            o = aim.ripe.reduce((a, b) => (far(b) < far(a) ? b : a));
+          t = `${n} ${S.name} ${n > 1 ? 'seeds' : 'seed'} in the ground`;
+          chips.push(['', `Nearest ${Math.round(far(o))} m ${heading(o.x - me.x, o.z - me.z)}`]);
+        } else {
+          t = `No ${S.name} seeds in the ground`;
+          chips.push(['', touch ? 'Choose another in the vault' : 'Turn the wheel for another kind']);
+        }
       } else if (tool === 'clear') {
         t = here.length ? here.join(', ') : 'Nothing growing here';
         if (here.length) {
@@ -630,19 +659,11 @@
         const g = world.nature(i);
         t = `${g.what}, ${g.bank}`;
         bar = mixBar(world, i);
-        if (tool === 'water') {
-          const h = world.wet[i];
-          chips.push(
-            ['', `Ground ${h < 13 ? 'dry' : h < 24 ? 'damp' : h < 78 ? 'wet' : 'soaked'}`],
-            [can < 0.15 ? 'poor' : '', can <= 0 ? 'Can empty' : `Can ${Math.ceil(can * 100)}%`],
-          );
-        } else {
-          const none = world.load < 0.05;
-          chips.push(['', lay()]);
-          if (world.clay[i] > 28 && world.pool[i] < POOL) chips.push(['poor', `${Math.round(world.clay[i])}% clay`]);
-          if (tool in TERRA) chips.push([none && tool === 'raise' ? 'poor' : '', none ? 'Hopper empty' : carrying()]);
-          if (world.mulch[i] > 0.1) chips.push(['ok', `${Math.round(world.mulch[i] * 100)}% mulched`]);
-        }
+        const none = world.load < 0.05;
+        chips.push(['', lay()]);
+        if (world.clay[i] > 28 && world.pool[i] < POOL) chips.push(['poor', `${Math.round(world.clay[i])}% clay`]);
+        if (tool in TERRA) chips.push([none && tool === 'raise' ? 'poor' : '', none ? 'Hopper empty' : carrying()]);
+        if (world.mulch[i] > 0.1) chips.push(['ok', `${Math.round(world.mulch[i] * 100)}% mulched`]);
       }
       const asleep = tool === 'plant' || tool === 'gather' ? [0, 1, 2].filter((l) => world.dorm[l][i]) : [];
       if (asleep.length)
@@ -681,10 +702,14 @@
         if (world.awake[seed]) packets[seed].querySelector('em').textContent = 'Awake';
         label();
       }
+      const inGround = (k) => {
+        const n = world.lying(k).length;
+        return n ? ` ${n} ${n > 1 ? 'seeds lie' : 'seed lies'} in the ground.` : '';
+      };
       const n = living()[seed],
         planted = notes.planted[noted(s)] || 0,
         cell = (a, b) => `<div><b>${a}</b><span>${b}</span></div>`,
-        top = `<h2>${s.name}</h2><p class="fine">${world.bio.stages[s.stage]}${also(s)}</p><div class="facts">${cell(world.seeds[seed], 'seeds left')}${cell(share(seed).replace('under ', '&lt;'), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div><p class="how">${sizes(seed, n)}${n ? ` ${setting(seed) || 'None'} of them setting seed.` : ''}</p>`,
+        top = `<h2>${s.name}</h2><p class="fine">${world.bio.stages[s.stage]}${also(s)}</p><div class="facts">${cell(world.seeds[seed], 'seeds left')}${cell(share(seed).replace('under ', '&lt;'), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div><p class="how">${sizes(seed, n)}${n ? ` ${setting(seed) || 'None'} of them setting seed.` : ''}${inGround(seed)}</p>`,
         best = `<div class="chips">${effects(s)
           .slice()
           .sort((a, b) => b.level - a.level)
@@ -1395,7 +1420,7 @@
     function workshop(id) {
       const { spare } = world,
         open = (t) => !t.after?.some((a) => !world.has(a)),
-        can = (t) => !world.has(t.id) && open(t) && t.cost <= spare;
+        can = (t) => !world.has(t.id) && open(t) && world.price(t) <= spare;
       idea =
         id || (techOf(idea) && !world.has(idea) ? idea : (TECHS.find(can) || TECHS.find((t) => !world.has(t.id)) || TECHS[0]).id);
       $('#spare').replaceChildren(
@@ -1411,7 +1436,7 @@
               n = el('button', own ? 'own' : can(t) ? 'can' : open(t) ? 'open' : 'shut');
             n.dataset.tech = t.id;
             n.ariaPressed = t.id === idea;
-            n.innerHTML = `<i>${I(t.icon)}</i><span>${t.name}</span><small>${own ? 'Made' : t.cost}</small>`;
+            n.innerHTML = `<i>${I(t.icon)}</i><span>${t.name}</span><small>${own ? 'Made' : world.price(t) || 'Free'}</small>`;
             e.append(n);
           }
           return e;
@@ -1420,7 +1445,8 @@
       const t = techOf(idea),
         own = world.has(t.id),
         need = (t.after || []).filter((a) => !world.has(a)),
-        b = el('button', 'big', `Make it for ${t.cost}`);
+        price = world.price(t),
+        b = el('button', 'big', price ? `Make it for ${price}` : 'Make it');
       b.dataset.do = 'invent';
       b.disabled = !can(t);
       const face = el('i');
@@ -1433,9 +1459,11 @@
           ? el('p', 'fine', HOW[t.id]?.[+touch] || 'Made, and in use')
           : need.length
             ? el('p', 'fine', `The ${listed(need.map((a) => techOf(a).name.toLowerCase()))} has to come first`)
-            : spare < t.cost
-              ? el('p', 'fine', `${t.cost - spare} more inspiration needed. Eat something new`)
-              : '',
+            : !price
+              ? el('p', 'fine', 'You have run out of a seed, so this one costs nothing')
+              : spare < t.cost
+                ? el('p', 'fine', `${t.cost - spare} more inspiration needed. Eat something new`)
+                : '',
         own ? '' : b,
       );
     }
@@ -1641,7 +1669,6 @@
       begun = false;
       guide.leave();
       notes = openNotes(d?.notes);
-      can = d?.can ?? 1;
       enter(w, d, pics);
       save();
       show('menu');
@@ -1736,7 +1763,7 @@
       if (board.lastChild.textContent !== t) board.lastChild.textContent = t;
       hail.mid = close && Math.hypot(x - innerWidth / 2, y - innerHeight / 2) < 30;
     }
-    // Aboard: what the printer could make, and the planet outside the window
+    // Aboard: what the printer could make, and what else there is to do
     function onDeck() {
       notes.seen.ship = 1;
       const now = DISHES.filter((d) => world.known[d.id] && world.canMake(d)),
@@ -1753,27 +1780,19 @@
             ? 'See what goes with what'
             : 'Bring it fruit, seeds and leaves to work with';
       const { spare } = world,
-        next = TECHS.filter((t) => !world.has(t.id) && !t.after?.some((a) => !world.has(a))).sort((a, b) => a.cost - b.cost)[0];
-      shop.children[0].innerHTML = I((next || TECHS[0]).icon);
-      shop.classList.toggle('no', !spare && !Object.keys(world.tech).length);
+        free = TECHS.some((t) => !world.has(t.id) && !world.price(t)),
+        next = TECHS.some((t) => !world.has(t.id));
+      shop.children[0].replaceChildren(picture(DECK_ART.workshop, 300));
+      go.children[0].replaceChildren(picture(DECK_ART.travel, 300));
+      shop.classList.toggle('no', !spare && !free && !Object.keys(world.tech).length);
       shop.lastChild.textContent = !next
         ? 'Everything is made'
         : spare
           ? `${spare} inspiration to spend`
-          : 'Good food gives you ideas. Eat something new';
+          : free
+            ? 'Out of seeds? There is a way to find them'
+            : 'Good food gives you ideas. Eat something new';
       go.lastChild.textContent = canFly() ? 'Cells full. See the places on this planet' : 'Cells empty. No rain yet';
-      flight.space();
-      greened();
-      const c = go.querySelector('canvas');
-      onDeck.snap ||= Object.assign(new Snap(gl, c.width, c.height), {
-        eye: new THREE.PerspectiveCamera(30, c.width / c.height, 1, 3000),
-      });
-      if (onDeck.snap.fence) return;
-      const sun = U.uSunDir.value.clone();
-      [globe.yaw, globe.pitch] = [0, 0];
-      globe.pose(onDeck.snap.eye, 0.86, 0, 0);
-      onDeck.snap.take(flight.scene, onDeck.snap.eye);
-      U.uSunDir.value.copy(sun);
     }
     // How green each place looks from space
     function greened() {
@@ -2253,7 +2272,7 @@
           setSeed.at = performance.now();
           const d = Math.sign(e.deltaY);
           // With seeds in hand the wheel changes seed. With any other tool it changes that tool's size.
-          if (tool === 'plant') setSeed(order[(order.indexOf(seed) + d + order.length) % order.length]);
+          if (tool === 'plant' || tool === 'find') setSeed(order[(order.indexOf(seed) + d + order.length) % order.length]);
           else if (tool && size - d >= 0 && size - d < widths()) resizeTool(size - d);
         }
       },
@@ -2289,10 +2308,8 @@
     let ask0 = 0; // how long the question on the New planet button stands
     // How many sizes the tool in hand comes in. Most of them are made in the workshop
     const widths = () =>
-      tool === 'water'
-        ? world.has('sprinkler')
-          ? 3
-          : 1
+      tool === 'find'
+        ? 1
         : tool in TERRA
           ? world.has('blade')
             ? 3
@@ -2349,6 +2366,7 @@
         pause: () => setSpeed(speed ? 0 : pace),
         take: () => {
           if (!world.awake[seed]) return;
+          if (tool === 'find') tool = 'plant';
           setSeed(seed, true);
           show('play');
         },
@@ -2579,7 +2597,6 @@
     $('#s-sound').addEventListener('change', () => setTimeout(() => sound.note('plant'), 250)); // hear how loud that is
     const snapshot = () => ({
         w: world.save(),
-        can,
         me: { x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch },
         seed,
         kind: SPECIES[seed].id,
@@ -2685,6 +2702,7 @@ void main(){
     farMarks.renderOrder = marks.renderOrder = 7;
     marks.add(farMarks);
     marks.list = [];
+    const picking = () => tool === 'gather' || tool === 'find'; // the tools that float pictures over things
     // Is there land between you and a far marker?
     const behind = (e) => {
       const c = cam.position,
@@ -2716,11 +2734,11 @@ void main(){
     };
     // A tap or click right on a marker gathers that one
     marks.tap = (e, room) => {
-      if (tool !== 'gather' || !marks.visible) return false;
+      if (!picking() || !marks.visible) return false;
       const m = marks.at((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2, room);
       if (m) {
         work.asked = false;
-        reap(performance.now(), [m]);
+        tool === 'find' ? trowel(performance.now(), m) : reap(performance.now(), [m]);
       }
       return !!m;
     };
@@ -2728,9 +2746,10 @@ void main(){
     marks.load = () => {
       if (marks.week === world.week) return;
       marks.week = world.week;
-      const list = (marks.list = sower.ripe(world)),
+      const find = tool === 'find',
+        list = (marks.list = find ? sower.lost(world, seed) : sower.ripe(world)),
         at = (n, a, s) => marks.geometry.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), s));
-      for (const e of list) e.y = ground.at(e.x, e.z) + [0.55, 1.35, 2.3][PLACES[e.l]];
+      for (const e of list) e.y = ground.at(e.x, e.z) + (find ? 0.42 : [0.55, 1.35, 2.3][PLACES[e.l]]);
       marks.geometry.dispose();
       at(
         'position',
@@ -2739,7 +2758,10 @@ void main(){
       );
       at(
         'on',
-        list.flatMap((e) => [0, e.food ? SEED_FOOD + foodOf(SPECIES[world.sp[e.l][e.i] - 1])[0] : world.sp[e.l][e.i] - 1]),
+        list.flatMap((e) => [
+          0,
+          find ? seed : e.food ? SEED_FOOD + foodOf(SPECIES[world.sp[e.l][e.i] - 1])[0] : world.sp[e.l][e.i] - 1,
+        ]),
         2,
       );
     };
@@ -2808,7 +2830,7 @@ void main(){
         }
         p = d;
       }
-      aboard = near() && (hail.mid || toHull(dirV) < (hit ?? Infinity)) && !(tool === 'gather' && marks.at(0, 0, 0));
+      aboard = near() && (hail.mid || toHull(dirV) < (hit ?? Infinity)) && !(picking() && marks.at(0, 0, 0));
       if (aboard) {
         if (aim) unaim();
         marks.visible = tool === 'gather' && !quiet;
@@ -2816,7 +2838,7 @@ void main(){
       }
       let x = hit && C1.x + dirV.x * hit,
         z = hit && C1.z + dirV.z * hit;
-      if (!hit && tool === 'gather') {
+      if (!hit && picking()) {
         // Markers float, so there may be only sky behind the one you look at
         const f = 7 / (Math.hypot(dirV.x, dirV.z) || 1);
         hit = 7;
@@ -2829,9 +2851,9 @@ void main(){
         marks.visible = tool === 'gather' && !quiet;
         return;
       }
-      const key = `${i0},${tool},${seed},${size}` + (tool === 'gather' ? `,${me.yaw.toFixed(2)},${me.pitch.toFixed(2)}` : ''),
+      const key = `${i0},${tool},${seed},${size}` + (picking() ? `,${me.yaw.toFixed(2)},${me.pitch.toFixed(2)}` : ''),
         shaping = tool in TERRA;
-      const exact = tool === 'plant' || tool === 'clear' || tool === 'gather';
+      const exact = tool === 'plant' || tool === 'clear' || picking();
       if (!aim || aim.key !== key || aim.week !== world.week || (exact && Math.hypot(aim.x - x, aim.z - z) > 0.03)) {
         aim = { key, i: i0, week: world.week, tiles: [], spots: [], x, z };
         if (!shaping) ring.z = 0;
@@ -2855,7 +2877,7 @@ void main(){
             const c = at1.length ? [0, 1, 2].map((n) => at1.reduce((a, s) => a + s[3][n], 0) / at1.length) : RED;
             ground.uni.uRingCol.value.setRGB(...light(c));
           }
-        } else if (tool === 'gather') {
+        } else if (picking()) {
           marks.load();
           aim.ripe = marks.list;
           ground.uni.uRingCol.value.setRGB(1, 0.7, 0.25);
@@ -2896,7 +2918,7 @@ void main(){
           () => RED,
         );
       }
-      marks.visible = tool === 'gather';
+      marks.visible = picking();
       rings.visible = tool !== 'plant' || performance.now() - sownAt > 1600;
       const patch = (tool === 'plant' || tool === 'gather') && size > 0;
       // It dims for a moment after sowing, so you can see what you planted
@@ -2936,47 +2958,6 @@ void main(){
     function work(now, dt) {
       beam.visible = false;
       if (!using || !aim || !tool) return;
-      if (tool === 'water') {
-        const m = DIGS[size][0];
-        if (can <= 0) {
-          tell('The can is empty. It fills by your ship or beside any pool', now);
-          return;
-        }
-        world.sprinkle(toTX(aim.x), toTY(aim.z), m / T, dt * [26, 17, 9][size]);
-        can = Math.max(0, can - dt / (world.has('can') ? 60 : 24));
-        dugAt = now;
-        work.tone = 2400;
-        dirty = true;
-        hand.muzzle(tipV);
-        if (every('clod', 30, now)) {
-          for (let n = 0; n < 2; n++) {
-            const a = Math.random() * 6.283,
-              d = Math.sqrt(Math.random()) * m,
-              X1 = aim.x + Math.cos(a) * d,
-              Z1 = aim.z + Math.sin(a) * d,
-              t = 0.62,
-              L = 1.1 - U.uNight.value * 0.75;
-            fx.puff({
-              x: tipV.x,
-              y: tipV.y,
-              z: tipV.z,
-              vx: (X1 - tipV.x) / t,
-              vz: (Z1 - tipV.z) / t,
-              vy: (ground.at(X1, Z1) - tipV.y) / t + (7 * t) / 2,
-              g: 7,
-              drag: 0,
-              life: t,
-              z0: 0.035,
-              z1: 0.05,
-              r: 0.62 * L,
-              gg: 0.8 * L,
-              b: 0.92 * L,
-              a: 1.2,
-            });
-          }
-        }
-        return;
-      }
       if (tool in TERRA) {
         hand.muzzle(tipV);
         beam.visible = true;
@@ -3079,6 +3060,7 @@ void main(){
       }
       if (tool === 'plant') return sow();
       if (tool === 'gather') return reap(now);
+      if (tool === 'find') return trowel(now);
       if (aim.i === cleared) return;
       cleared = aim.i;
       let n = 0;
@@ -3145,6 +3127,34 @@ void main(){
           8000,
         );
     }
+    // The seed finder's trowel: one seed out of the ground, with a crumb of earth
+    function trowel(now, e = aim.ripe.find((e) => e.on)) {
+      if (e && world.retrieve(e.seed)) {
+        dugUp(e.k, e.x, e.z);
+        notes.seen.find = 1;
+      } else if (e) tell(`There is no more room for ${SPECIES[e.k].name}`, now);
+      else if (!work.asked) sound.note('no');
+      work.asked = true;
+    }
+    function dugUp(k, x, z) {
+      const y = ground.at(x, z);
+      fx.dust(x, y + 0.05, z, 3, EARTH.sand, 0.4, 0.3);
+      for (let q = 0; q < 2; q++)
+        fx.clods.push({
+          a: new THREE.Vector3(x + rnd(0.15), y, z + rnd(0.15)),
+          b: null,
+          t: -Math.random() * 0.15,
+          s: 0.5,
+          c: col('#c99a55'),
+        });
+      gained({ [k]: 1 }, world.food);
+      hand.kick = 0.3;
+      sound.pops(1);
+      stock();
+      dirty = true;
+      marks.week = -1;
+      if (aim) aim.week = -1;
+    }
     // Ripe seeds hop from the plants into your hand
     function reap(now, list = aim.ripe.filter((e) => e.on)) {
       const by = {},
@@ -3194,7 +3204,13 @@ void main(){
       if (sown && Math.hypot(aim.x - sown.x, aim.z - sown.z) < (size ? SPAN[size] * 0.8 : GAP[l])) return;
       if (!ks.some((k) => world.seeds[k])) {
         if (first) sound.note('no');
-        tell(`No ${SPECIES[seed].name} seeds left. A grown plant that has all it needs sets more`, performance.now());
+        const some = world.lying(seed).length;
+        tell(
+          !some
+            ? `No ${SPECIES[seed].name} seeds left. A grown plant that has all it needs sets more`
+            : `No ${SPECIES[seed].name} seeds left in the vault. ${world.has('finder') ? 'Find can show you the ones in the ground' : 'The workshop could make a seed finder for the ones in the ground'}`,
+          performance.now(),
+        );
         return;
       }
       sown = { x: aim.x, z: aim.z };
@@ -3235,7 +3251,8 @@ void main(){
         if (!world.seeds[seed])
           toast(
             `That was your last ${SPECIES[seed].name} seed`,
-            'Give one all it needs and it will set more. Point at it to see what is missing',
+            'Give one all it needs and it will set more. If it dies, its seed stays in the ground' +
+              (world.has('finder') ? '' : ', and the workshop can make a finder'),
           );
         sound.note('plant');
         sower.pattern = null;
@@ -3366,16 +3383,6 @@ void main(){
         }
         me.y += (g - me.y) * (me.y < g ? 1 : Math.min(1, dt * 14));
         me.vy = 0;
-      }
-      if (
-        can < 1 &&
-        !(using && tool === 'water') &&
-        (Math.hypot(me.x, me.z) < 6.5 || [0, 1, -1, W, -W].some((o) => world.pool[i + o] > 9))
-      ) {
-        const c0 = can;
-        can = Math.min(1, can + dt * 0.45);
-        if (can === 1) sound.note('pick', 5);
-        else if (((can * 9) | 0) !== ((c0 * 9) | 0)) sound.hit(700 + can * 900, 4, 0.12, 0.06);
       }
       const sp = Math.hypot(me.gx, me.gz),
         was = Math.floor(me.step / Math.PI);
@@ -3696,6 +3703,10 @@ void main(){
         replant();
       }
       if (world.dug.length) unearthed();
+      for (const [k, x, y] of world.turned.splice(0)) {
+        dugUp(k, toX(x), toZ(y));
+        toast(`The spade turned up a ${SPECIES[k].name} seed`, '', 2600);
+      }
       if (world.aloft.length) drift();
       showItems(dt);
       if (relief) {
@@ -3748,12 +3759,8 @@ void main(){
     // What the planter's glass shows: water, or the earth you carry
     function fillHopper() {
       const L = world.load;
-      hand.fill.visible = tool in TERRA && (tool === 'water' ? can > 0.02 : L > 0.01);
-      if (tool === 'water' && hand.fill.visible) {
-        hand.fill.scale.set(0.084, 0.072 * can, 0.1);
-        hand.fill.position.y = -0.02 * (1 - can);
-        hand.earth.setRGB(0.1, 0.34, 0.46);
-      } else if (hand.fill.visible) {
+      hand.fill.visible = tool in TERRA && L > 0.01;
+      if (hand.fill.visible) {
         const k = Math.min(1, 0.25 + (L / (L + 5)) * 0.85);
         hand.fill.scale.set(0.088 * Math.min(1, k * 1.25), 0.075 * k, 0.11 * k);
         hand.fill.position.y = -0.02 * (1 - k);
@@ -3984,7 +3991,6 @@ void main(){
         sky.update(dt, E, cover && fresh ? 17.7 : hour, g, life.here, quality.reach * 2, life.mood, life.flash);
         sky.uni.uBow.value = world.bio.cold ? 0 : life.bow * (1 - life.here);
       }
-      if (onDeck.snap?.fence) onDeck.snap.collect($('#decks [data-do=travel] canvas'));
       if (sound.x) {
         const i = spot(),
           v = life.wind;
@@ -4012,7 +4018,11 @@ void main(){
         if (every('nudge', 1200, now)) nudges();
         if (screen === 'play') {
           readout();
-          minimap.draw(me, yaw, tend.world === world ? tend.dots : []);
+          minimap.draw(
+            me,
+            yaw,
+            tool === 'find' ? marks.list.map((e) => [e.seed?.x, e.seed?.y]) : tend.world === world ? tend.dots : [],
+          );
         }
       } else if (screen === 'play' && (aboard ? 'ship' : aim?.key) !== readout.key) {
         readout.key = aboard ? 'ship' : aim?.key; // a new spot under the crosshair: say so at once
@@ -4105,12 +4115,6 @@ void main(){
       items,
       sleep,
       view,
-      get can() {
-        return can;
-      },
-      set can(v) {
-        can = v;
-      },
       get notes() {
         return notes;
       },

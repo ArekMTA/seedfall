@@ -16,7 +16,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 ## Terrain, soil and visitors
 
 - `terrain.js`: the landform (mesas, cliffs, wash, spires) as one formula, inside the plot and beyond. `World.base` holds it per fine cell; `fine`/`elev` are measured from it. `new World(seed, true)` is flat. Saves without `t` load flat, as they were.
-- Digging lifts plants inside the ring into the hopper as organic matter (`World.lift`). `sprinkle` waters, `walkOn` wears paths, `buried`/`unearth` are the finds.
+- Digging lifts plants inside the ring into the hopper as organic matter (`World.lift`). `walkOn` wears paths, `buried`/`unearth` are the finds.
 - `finds.js`: the buried finds.
 - Drawing: only plants in view (`plants.view`), grass mostly ahead of you, monthly erosion split over three weeks. Digs are drawn at once. Weathering sets `world.shifted`, and then only the eighths of the land whose drawing would change by more than a centimetre are made again (`Ground.differs`).
 
@@ -87,7 +87,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `SEEDING` in `species.js` says how each kind multiplies: seeds at the start, crop, how it travels, how long it sleeps in the soil and whether it holds others back.
 - In `sim.js`, `grow` ripens crops (see "Seeds and crops"), `scatter` and `settle` send seeds out, `sprout` wakes the ones in the soil and `gather` puts a crop in your vault.
 - `seeds.js` draws the seed icons, and has the pen (`PEN`) every picture is drawn with. `Sower.ripe` lists what floats over plants: ripe, and of a kind whose pouch has room.
-- `reserve` stops you running out for good.
+- Every seed you sow can be had back (see "Lost seeds").
 - Who planted a plant never matters for gathering. `World.clear` saves whatever is ready on a plant it removes. A seed you have only just sown comes back too.
 - `SPECIES[k].size` (average metres, full grown) is measured from the models in `Plants.takePictures`.
 
@@ -158,5 +158,6 @@ A slow first-person game about bringing a dead desert planet back to life with s
 
 - Two clocks per plant: `World.ripe` is its food (any grown plant, `EATEN` kinds only) and `World.set` its seeds, which only move while the plant `thrives` (every need graded `THRIVING` or better). 1 and over is ready, past `HANG` it drops. `bears` says what is ready, `offers` what you have room for.
 - `STRAY`: plants in fair conditions lose a few poor seeds to the wind. That is how land fills in by itself, so it sets the pace of the whole map.
-- `reserve` raises a few seeds of any kind that nothing is setting seed for, so nobody gets stuck.
+- Lost seeds: a seed you sow is always somewhere. `World.sown` remembers which plants and sleeping seeds are yours. When one of those dies, `drop` leaves its seed in `World.spent` (the last twelve of each kind, saved). `lying` lists those and the sleeping ones, `retrieve` takes one back, and a spade does it by itself (`glean`). Anything new that removes a plant or a sleeping seed has to keep that promise.
+- The seed finder (`find`) shows them with the same floating pictures as ripe seeds. It is free when a kind has run out and there is no inspiration (`World.price`), so nobody gets stuck.
 - Picking shows on the plant. In a plant's `make`, wrap what gets picked in `g.crop(x, y, z, f)`, where x, y, z is the point it hangs from (or `pick` for a share of the blossom). Those corners carry `aAt`, and each plant `aGone`: 1 is picked clean, 0 is ripe.

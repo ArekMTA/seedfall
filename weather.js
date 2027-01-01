@@ -38,7 +38,7 @@ const SPELLS = [
   {
     id: 'heat',
     name: 'Heatwave',
-    note: 'The ground dries fast. Shade and organic matter help, and so does watering',
+    note: 'The ground dries fast. Shade, shelter and organic matter help',
     weeks: [6, 9],
     warm: 7,
     dry: 1.35,

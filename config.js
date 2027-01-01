@@ -14,18 +14,13 @@ const el = (tag, cls = '', ...kids) => {
   return e;
 };
 const I = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
-// The first four are there from the start. The workshop makes the others (see TOOL_TECH)
+// The first three are there from the start. The workshop makes the others (see TOOL_TECH)
 const TOOLS = [
   ['plant', 'Plant', ''],
   [
     'gather',
     'Gather',
     '<path d="M4 12.500h16c0 4.500-3.500 7.500-8 7.500s-8-3-8-7.500zM12 10V7.500M8.500 9.500L7 7M15.500 9.500L17 7M12 4v.01M6 4.500v.01M18 4.500v.01"/>',
-  ],
-  [
-    'water',
-    'Water',
-    '<path d="M12 3.500c3.500 4.500 5.500 7.300 5.500 10a5.500 5.500 0 0 1-11 0c0-2.700 2-5.500 5.500-10zM9.300 14a2.800 2.800 0 0 0 2.500 2.700"/>',
   ],
   [
     'clear',
@@ -35,8 +30,13 @@ const TOOLS = [
   ['dig', 'Dig', '<path d="M14.5 3.5l6 6M17.5 6.500L10 14M7.500 11.500l5 5c-1.500 3-4.500 4-8 4 0-3.500 0-7 3-9z"/>'],
   ['raise', 'Pour', '<path d="M4 4h16l-5.500 7v3h-5v-3zM12 17v.01M9.500 20.500v.01M14.500 20.500v.01M12 21v.01"/>'],
   ['level', 'Level', '<path d="M3 18.500h18M12 4v9M8.500 9.800L12 13.300l3.500-3.500M4 15l2-1.500M20 15l-2-1.500"/>'],
+  [
+    'find',
+    'Find',
+    '<circle cx="10.500" cy="9.500" r="6.500"/><path d="M15.300 14.300l5.700 6.200M10.500 13c-2.500-2-2.500-4.500 0-7 2.500 2.500 2.500 5 0 7z"/>',
+  ],
 ];
-const TOOL_TECH = { dig: 'shovel', raise: 'shovel', level: 'rake' };
+const TOOL_TECH = { dig: 'shovel', raise: 'shovel', level: 'rake', find: 'finder' };
 // Which parts of the hopper you can pour by themselves, and what makes that possible
 const PORTIONS = [
   ['', 'Everything'],
@@ -49,8 +49,12 @@ const PORTIONS = [
 ];
 // How to use what the workshop has made: with a mouse, and by touch
 const HOW = {
-  shovel: ['Made. Dig is tool 5, and Pour is tool 6', 'Made. Dig and Pour are with your other tools'],
-  rake: ['Made. Level is tool 7', 'Made. Level is with your other tools'],
+  finder: [
+    'Made. Find is tool 7. Choose which seed to look for in the vault, or with the wheel',
+    'Made. Find is with your other tools. Choose which seed to look for in the vault',
+  ],
+  shovel: ['Made. Dig is tool 4, and Pour is tool 5', 'Made. Dig and Pour are with your other tools'],
+  rake: ['Made. Level is tool 6', 'Made. Level is with your other tools'],
   pick: ['Made. Dig at the foot of a cliff', 'Made. Dig at the foot of a cliff'],
   sieve: ['Made. Hold Pour, and press B to choose what comes out', 'Made. Hold Pour, and choose what comes out above the tools'],
   blade: ['Made. Press R with Dig, Pour or Level in hand', 'Made. Tap the size button with Dig, Pour or Level in hand'],
@@ -59,7 +63,6 @@ const HOW = {
     'Made. Open the seed vault and add two or three kinds to the mix',
     'Made. Open the seed vault and add two or three kinds to the mix',
   ],
-  sprinkler: ['Made. Press R with Water in hand', 'Made. Tap the size button with Water in hand'],
   mulch: ['Made. Hold Pour, and press B until it says Mulch', 'Made. Hold Pour, and choose Mulch above the tools'],
   clouds: ['Made. Press V where you want the rain', 'Made. Tap Shower where you want the rain'],
   basket: ['Made. Press R with Gather in hand', 'Made. Tap the size button with Gather in hand'],
@@ -201,8 +204,8 @@ const TONES = {
   raise: '#ffc27a',
   level: '#f6dcb4',
   clear: '#ff8f86',
-  water: '#7fd2f0',
   gather: '#ffd98a',
+  find: '#c4e58a',
 };
 const HELP = {
   touch: [
@@ -216,7 +219,7 @@ const HELP = {
   ],
   keys: [
     ['W A S D', 'Walk. Shift to run, Space to jump'],
-    ['Mouse', 'Look. Click to use. The wheel changes seed, or the size of other tools'],
+    ['Mouse', 'Look. Click to use. The wheel changes seed with Plant or Find, or the size of other tools'],
     ['1 to 7', 'Tools. The same key again puts the tool away'],
     ['Q', 'Seed vault. A dot means a seed has just woken'],
     ['G', 'Take the seed of the plant you point at'],

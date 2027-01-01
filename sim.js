@@ -314,7 +314,9 @@ class World {
     this.vents = []; // steam vents, [x, y] in tiles, and the tiles they take up, where nothing can root
     this.hot = new Uint8Array(N);
     this.aloft = []; // plants that have just let seeds go on the wind, for the picture: [place, tile]
-    this.sown = new Set(); // plants you put in yourself, by place * N + tile
+    this.sown = new Set(); // what you put in yourself, by place * N + tile. Seeds asleep in the soil come after all the places
+    this.spent = SPECIES.map(() => []); // where plants of each kind died and left a seed behind, for the seed finder: [x, y] in tiles
+    this.turned = []; // seeds just dug up, as [kind, x, y], for the screen to show
     this.lost = []; // plants that just came out of the ground with the earth
     for (let i = 0; i < N; i++) {
       this.temp[i] = this.bio.temp + this.vary[i] * 5;
@@ -1439,7 +1441,10 @@ class World {
       const m = by * k * this.ease(t);
       v += this.bed[c] && this.fine[c] < 0.001 ? (hard ? this.chip(c, t, m) : 0) : this.take(c, t, m);
     });
-    if (v > 0) this.lift(x, y, r);
+    if (v > 0) {
+      this.glean(x, y, r);
+      this.lift(x, y, r);
+    }
     this.unearth(x, y, r);
     return v;
   }
@@ -1501,24 +1506,6 @@ class World {
         this.dug.push(b);
       }
     }
-  }
-  /* The watering can. Water sinks into the ground, and what it can't hold stands on top. Thirsty plants pick up at once. */
-  sprinkle(x, y, r, by) {
-    let v = 0;
-    nearby(x, y, Math.ceil(r), (i, a, b) => {
-      const m = by * (1 - smooth(0.5, 1.05, Math.hypot(a + 0.5 - x, b + 0.5 - y) / (r + 0.5)));
-      if (m <= 0 || this.wall[i]) return;
-      v += m;
-      this.wet[i] += m;
-      if (this.wet[i] > 88) {
-        this.pool[i] += this.wet[i] - 88;
-        this.wet[i] = 88;
-      }
-      this.water[i] += Math.max(0, Math.min(m * 0.5, this.wet[i] - this.water[i]));
-      this.active[i] = Math.max(this.active[i], 2);
-      for (let l = 0; l < PLACES.length; l++) if (this.sp[l][i]) this.hp[l][i] = Math.min(1, this.hp[l][i] + m * 0.004);
-    });
-    return v;
   }
   // Feet press a path into bare ground. Where you stop walking it slowly fades.
   walkOn(x, y) {
@@ -1867,7 +1854,9 @@ class World {
           // old age: its seeds are already in the soil, or maybe it leaves a seedling in place
           this.shed(l, i);
           if (!SPECIES[k].seed.keep && q > 0.4 && r() < 0.8) {
+            const mine = this.sown.delete(l * N + i);
             this.place(k, i, undefined, undefined, l);
+            if (mine) this.sown.add(l * N + i);
             hp[i] = 0.6;
           } else {
             this.leave(k, l, i);
@@ -1934,10 +1923,14 @@ class World {
       this.place(k, j);
   }
   // Into the soil to wait. Later-stage seeds take the place of earlier ones.
-  bury(k, i) {
+  bury(k, i, mine = false) {
     const l = SPECIES[k].layer,
-      o = this.dorm[l][i];
+      o = this.dorm[l][i],
+      key = (PLACES.length + l) * N + i;
     if (this.wall[i] || this.hot[i] || this.cliff[i] > 0.5 || (o && SPECIES[o - 1].stage > SPECIES[k].stage)) return false;
+    // A seed of yours that has to make way is not gone, only spent
+    if (o && (mine || o - 1 !== k) && this.sown.delete(key)) this.drop(o - 1, ...this.lies(l, i));
+    if (mine) this.sown.add(key);
     this.dorm[l][i] = k + 1;
     this.left[l][i] = SPECIES[k].seed.keep / 8;
     this.asleep[i] = Math.max(this.asleep[i], this.left[l][i] * WAIT);
@@ -1945,7 +1938,64 @@ class World {
   }
   // What a grown plant leaves in the ground when it dies
   leave(k, l, i) {
-    if (SPECIES[k].seed.keep && this.mature(l, i)) this.bury(k, i);
+    if (!this.mature(l, i)) return;
+    if (SPECIES[k].seed.keep) this.bury(k, i);
+    else if (!this.sown.has(l * N + i)) this.drop(k, this.px(l, i), this.py(l, i));
+  }
+  /* Seeds in the ground that you can get back. Every seed you sow stays somewhere: in a plant, asleep, or spent where its plant died.
+     Each kind keeps its last twelve spent ones, so there is always a way back from losing them all. */
+  drop(k, x, y) {
+    const a = this.spent[k];
+    a.push([x, y]);
+    if (a.length > 12) a.shift();
+  }
+  // Where in its tile a sleeping seed lies
+  lies(l, i) {
+    return [
+      (i % W) + 0.15 + (((i * 7919 + l * 331) % 97) / 97) * 0.7,
+      ((i / W) | 0) + 0.15 + (((i * 4231 + l * 613) % 89) / 89) * 0.7,
+    ];
+  }
+  // Every seed of a kind that lies in the ground: { k, x, y, i, l } with l the layer it sleeps in, or -1 if it is spent
+  lying(k) {
+    const o = this.spent[k].map(([x, y]) => ({ k, x, y, i: (y | 0) * W + (x | 0), l: -1 })),
+      l = SPECIES[k].layer;
+    this.dorm[l].forEach((v, i) => {
+      if (v !== k + 1) return;
+      const [x, y] = this.lies(l, i);
+      o.push({ k, x, y, i, l });
+    });
+    return o;
+  }
+  // Takes one of those out of the ground and into the vault
+  retrieve({ k, x, y, i, l }) {
+    if (this.seeds[k] >= this.most(k)) return false;
+    if (l < 0) {
+      const n = this.spent[k].findIndex((s) => s[0] === x && s[1] === y);
+      if (n < 0) return false;
+      this.spent[k].splice(n, 1);
+    } else {
+      if (this.dorm[l][i] !== k + 1) return false;
+      this.dorm[l][i] = this.left[l][i] = 0;
+      this.sown.delete((PLACES.length + l) * N + i);
+    }
+    this.seeds[k]++;
+    return true;
+  }
+  // A spade turns up whatever seeds lie under it
+  glean(x, y, r) {
+    const take = (e) => Math.hypot(e.x - x, e.y - y) < r && this.retrieve(e) && this.turned.push([e.k, e.x, e.y]);
+    this.spent.forEach((list, k) => {
+      for (const [x, y] of list.slice()) take({ k, x, y, l: -1 });
+    });
+    nearby(x, y, Math.ceil(r) + 1, (i) => {
+      for (let l = 0; l < 3; l++) {
+        const k = this.dorm[l][i] - 1;
+        if (k < 0) continue;
+        const [a, b] = this.lies(l, i);
+        take({ k, x: a, y: b, i, l });
+      }
+    });
   }
   // How much the plants around hold back a seedling here, 0..1
   hush(k, i) {
@@ -1962,30 +2012,22 @@ class World {
         left = this.left[l];
       for (let i = this.week % 8; i < N; i += 8) {
         if (!dorm[i]) continue;
-        const k = dorm[i] - 1;
+        const k = dorm[i] - 1,
+          key = (PLACES.length + l) * N + i;
         if (
           this.placeIn(k, i, true) >= 0 &&
           this.fit(k, i) > 0.5 &&
           this.rand() < Math.min(1, SPECIES[k].seed.luck * 8) * (1 - this.hush(k, i)) * (1 - this.seal(i))
         ) {
           this.place(k, i);
+          if (this.sown.delete(key)) this.sown.add(this.put * N + i);
           dorm[i] = left[i] = 0;
-        } else if (!--left[i]) dorm[i] = 0;
+        } else if (!--left[i]) {
+          dorm[i] = 0;
+          if (this.sown.delete(key)) this.drop(k, ...this.lies(l, i));
+        }
       }
     }
-    if (this.week % 120 === 0) this.reserve();
-  }
-  // The ship keeps a last few of everything. While none of a kind is setting seed, it slowly grows you one more, up to a handful.
-  reserve() {
-    const sure = new Uint8Array(SPECIES.length);
-    this.sp.forEach((a, l) =>
-      a.forEach((k, i) => {
-        if (k && !sure[k - 1] && this.mature(l, i) && (this.set[l][i] >= 1 || this.thrives(l, i))) sure[k - 1] = 1;
-      }),
-    );
-    this.kinds.forEach((k) => {
-      if (!sure[k] && this.seeds[k] < Math.min(4, SPECIES[k].seed.start)) this.seeds[k]++;
-    });
   }
   // What is ready on a plant: 1 for seeds, 2 for food, 3 for both
   bears(l, i) {
@@ -2025,9 +2067,13 @@ class World {
   }
   invent(id) {
     const t = techOf(id);
-    if (this.has(id) || this.spare < t.cost || t.after?.some((a) => !this.has(a))) return false;
-    this.tech[id] = t.cost;
+    if (this.has(id) || this.spare < this.price(t) || t.after?.some((a) => !this.has(a))) return false;
+    this.tech[id] = this.price(t);
     return true;
+  }
+  // The seed finder costs nothing once you have run out of a kind before you had any ideas, so nobody gets stuck
+  price(t) {
+    return t.id === 'finder' && this.spare < t.cost && this.kinds.some((k) => this.awake[k] && !this.seeds[k]) ? 0 : t.cost;
   }
   // Room for seeds of one kind, for each food, and for earth
   most(k) {
@@ -2158,7 +2204,7 @@ class World {
   }
   kill(l, i) {
     this.deaths += this.sp[l][i] > 0;
-    this.sown.delete(l * N + i);
+    if (this.sown.delete(l * N + i)) this.drop(this.sp[l][i] - 1, this.px(l, i), this.py(l, i));
     if (l === 2) this.vine[i] = 0;
     this.sp[l][i] = 0;
     this.size[l][i] = this.hp[l][i] = this.age[l][i] = this.ripe[l][i] = this.set[l][i] = 0;
@@ -2189,7 +2235,7 @@ class World {
     this.put = l;
     if (l === 2) this.vine[i] = 0;
     this.deaths += this.sp[l][i] > 0; // crowded out
-    this.sown.delete(l * N + i);
+    if (this.sown.delete(l * N + i) && this.sp[l][i]) this.drop(this.sp[l][i] - 1, this.px(l, i), this.py(l, i));
     this.births++;
     this.sp[l][i] = k + 1;
     this.size[l][i] = 0.05;
@@ -2204,7 +2250,7 @@ class World {
     if (!this.awake[k] || !this.seeds[k] || !this.room(k, i)) return false;
     // Hard seeds sown where nothing could live yet wait in the soil instead of dying
     if (this.waits(k, i)) {
-      if (!this.bury(k, i)) return false;
+      if (!this.bury(k, i, true)) return false;
       this.put = -1; // in the soil, not standing
     } else {
       this.place(k, i, x, y);
@@ -2257,7 +2303,7 @@ class World {
     let any = false;
     for (let l = 0; l < PLACES.length; l++)
       if (this.sp[l][i] && (only < 0 || l === only)) {
-        if (this.age[l][i] < 8 && this.sown.has(l * N + i))
+        if (this.age[l][i] < 8 && this.sown.delete(l * N + i))
           this.seeds[this.sp[l][i] - 1]++; // you have only just sown it: take the seed back
         else {
           this.gather(l, i); // whatever is ready comes along, whoever planted it
@@ -2421,6 +2467,8 @@ class World {
       cal: 1, // soil that settles, and long years
       rp: this.ripe.map((a) => pack(a, 120)),
       st: this.set.map((a) => pack(a, 120)),
+      so: [...this.sown],
+      sq: this.spent.map((a) => a.map((p) => p.map((v) => +v.toFixed(3)))),
       dm: [0, 1, 2].map((l) => [bytes(this.dorm[l]), bytes(this.left[l])]),
       f: World.F.map(([k, m]) => pack(k === 'temp' && this.bio.cold ? this.temp.map((v) => v + FROST) : this[k], m)),
       p: PLACES.map((_, l) => [bytes(this.sp[l]), pack(this.size[l], 255), pack(this.hp[l], 255), pack(this.age[l], 1 / 32)]),
@@ -2467,6 +2515,12 @@ class World {
       w.ripe.forEach((a, l) =>
         a.forEach((v, i) => w.sp[l][i] && w.mature(l, i) && (a[i] = w.set[l][i] = ((i * 7919 + l * 331) % 120) / 100)),
       ); // older planets: seeds at every stage
+    if (d.sq) {
+      d.so.forEach((n) => w.sown.add(n));
+      d.sq.forEach((a, j) => (w.spent[names[j] - 1] = a));
+    } else if (d.sd)
+      // Nobody kept track of lost seeds before the seed finder, so the ship tops you up once, as it used to
+      w.kinds.forEach((k) => (w.seeds[k] = Math.max(w.seeds[k], Math.min(4, SPECIES[k].seed.start))));
     w.rand = rng(d.seed + d.week);
     if (d.v >= 3) {
       // Digging up crust used to spoil the hopper, and whatever was poured from it: such ground goes back to how it was

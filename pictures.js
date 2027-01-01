@@ -1,6 +1,6 @@
 /* A small picture of every food and every dish, drawn with the same pen as the seeds: flat, with a dark outline inside a pale rim.
    To add one, give it an entry here under its id in FOODS, DISHES or FLOPS. */
-const { FOOD_ART, DISH_ART, flopArt } = (() => {
+const { FOOD_ART, DISH_ART, DECK_ART, flopArt } = (() => {
   const { P, PALE, INK, fill, line, dot, shine, oval, puff } = PEN;
   const path = (d) => (typeof d === 'string' ? P(d) : d);
   // A shape moved to x, y, turned by a and made s times as big
@@ -2899,12 +2899,150 @@ const { FOOD_ART, DISH_ART, flopArt } = (() => {
       bits(c, list, [[42, 30, 0.4, 0.34]]);
     },
   };
+  // The doors on the ship's deck that don't lead to food
+  const gem = (s) => `M0 ${-s}L${s * 0.8} 0L0 ${s}L${-s * 0.8} 0Z`;
+  const decks = {
+    // A toolbox with a shovel, a pickaxe and a seedling in it
+    workshop: (c) => {
+      dot(c, 0, 55, 54, 'rgba(20,8,0,.28)', 7);
+      const wood = (c) => {
+        for (const y of [13, 31]) line(c, `M-60 ${y}Q-20 ${y - 4} 10 ${y + 1}T62 ${y - 1}`, 'rgba(96,48,18,.4)', 3);
+      };
+      paint(
+        c,
+        // Shovel, handle up
+        cord('M-25 14L-38-38', 6, '#d9a566'),
+        part(put('M-11-7Q0-13 11-7L9 2Q0-3-9 2Z', -39, -45, -0.24, 1), '#f0b878', '#b8713a'),
+        // Pickaxe
+        cord('M20 14L31-44', 6.5, '#c98d4f'),
+        part(
+          put('M-33 9Q-20-12 0-12T33 9Q16-1 0-1T-33 9Z', 32, -46, 0.19, 0.86),
+          '#dfeaec',
+          '#7f989f',
+          (c) => line(c, 'M12-52Q32-58 54-46', 'rgba(255,255,255,.7)', 3),
+          24,
+          -56,
+          52,
+        ),
+        // A seedling that came along
+        cord('M-3 10Q-5-8-2-20', 4.5, '#6f9a3c'),
+        part(
+          'M-2-16C-4-32-18-36-27-33C-26-20-16-12-2-16Z',
+          '#b6dc6c',
+          '#5f9440',
+          (c) => line(c, 'M-4-17L-21-29', 'rgba(50,90,30,.5)', 2.4),
+          -18,
+          -28,
+          30,
+        ),
+        part(
+          'M-2-18C-3-33 8-41 18-39C19-26 11-17-2-18Z',
+          '#c8e87c',
+          '#6ba046',
+          (c) => line(c, 'M0-20L13-34', 'rgba(50,90,30,.5)', 2.4),
+          6,
+          -34,
+          30,
+        ),
+        // The box
+        part('M-58 2H58L53 46Q52 52 46 52H-46Q-52 52-53 46Z', '#e9a063', '#a4562c', wood, -22, 6, 88),
+        part(
+          'M-63-5Q-63-9-59-9H59Q63-9 63-5V6Q63 10 59 10H-59Q-63 10-63 6Z',
+          '#f4bd80',
+          '#c27740',
+          (c) => line(c, 'M-57-3H40', 'rgba(255,240,210,.6)', 3),
+          -30,
+          -4,
+          90,
+        ),
+        // Brass clasp
+        part('M-12 4H12V20Q12 29 0 29T-12 20Z', '#ffe08a', '#d1922e', (c) => shine(c, -6, 12, 2.4, 6, 0.1), -4, 8, 30),
+        part(oval(3.4, 3.4, 0, 17), '#7a4a1c', INK),
+      );
+      for (const x of [-44, 44]) dot(c, x, 1, 2.6, 'rgba(70,32,10,.55)');
+      shine(c, -43, 24, 3, 10, 0.1);
+    },
+    // The planet, with its three places, and the ship on its way round
+    travel: (c) => {
+      c.scale(0.95, 0.95);
+      c.fillStyle = 'rgba(255,241,205,.9)';
+      for (const [x, y, s] of [
+        [-54, -45, 7],
+        [58, 30, 6],
+        [-60, 38, 4.5],
+        [14, -62, 4],
+      ])
+        c.fill(put(gem(s), x, y));
+      paint(
+        c,
+        part(
+          oval(45, 45, -4, 8),
+          '#ffd596',
+          '#c9713f',
+          (c) => {
+            line(c, 'M-60-10Q-20-22 10-14T60-20', 'rgba(255,238,200,.55)', 6);
+            line(c, 'M-60 40Q-20 52 10 42T60 44', 'rgba(140,62,30,.3)', 7);
+            // Snow on the highland
+            fill(
+              c,
+              P('M-34-34Q-14-44 10-40Q26-36 22-26Q10-28 2-21Q-8-26-16-20Q-30-20-34-34Z'),
+              '#ffffff',
+              '#c4dbe6',
+              -6,
+              -36,
+              36,
+            );
+            // Green where things have been planted
+            fill(c, P('M-50 10C-42-4-24-8-15 2C-7 8-12 18-22 20C-24 32-42 34-50 26Z'), '#b9dc74', '#5c9446', -32, 4, 34);
+            // The crater
+            fill(c, oval(14, 10, 17, 15, -0.15), '#8d6a62', '#51393c', 12, 18, 18);
+            fill(c, oval(9, 5.5, 17, 17, -0.15), '#7cc4ae', '#3d8a84', 12, 24, 12);
+            // Night side
+            c.fillStyle = 'rgba(70,24,40,.24)';
+            c.fill(P('M52-40V70H-30Q34 52 34 8Q34-24 16-40Z'));
+          },
+          -20,
+          -12,
+          78,
+        ),
+      );
+      shine(c, -33, -15, 5, 11, 0.75);
+      // The way round
+      c.setLineDash([1, 11]);
+      line(c, 'M-62 22C-40 62 52 40 48-22', INK, 8.5);
+      line(c, 'M-62 22C-40 62 52 40 48-22', '#fff3d8', 4.6);
+      c.setLineDash([]);
+      c.save();
+      c.translate(44, -40);
+      c.rotate(0.35);
+      c.scale(0.82, 0.82);
+      paint(
+        c,
+        part('M-8 20Q0 44 8 20Z', '#fff2a8', '#f59a3a', null, 0, 20, 18),
+        cord('M-13 14L-21 27M13 14L21 27', 4, '#dfe3dc'),
+        part(
+          'M0-32C17-24 24-8 20 8Q17 20 0 20T-20 8C-24-8-17-24 0-32Z',
+          '#fffaf0',
+          '#cdbb9f',
+          (c) => {
+            line(c, 'M-26 9Q0 17 26 9', '#e8765a', 8);
+            shine(c, -12, -8, 2.6, 8, 0.25);
+          },
+          -8,
+          -14,
+          44,
+        ),
+        part(oval(7.5, 7.5, 2, -8), '#a8e4e0', '#3a8a90', (c) => shine(c, -1, -11, 2, 3, 0.5), 0, -11, 12),
+      );
+      c.restore();
+    },
+  };
   // A flop from flopOf, and the foods it was made of, as places in FOODS
   const flopped = (f, ks) => (c) => {
     const ids = ks.map((k) => FOODS[k].id);
     flops[f.id](c, ids, tints[f.blame || ids[0]]);
   };
-  return { FOOD_ART: foods, DISH_ART: dishes, flopArt: flopped };
+  return { FOOD_ART: foods, DISH_ART: dishes, DECK_ART: decks, flopArt: flopped };
 })();
 // One of them on a canvas of its own
 function picture(draw, size = 224) {

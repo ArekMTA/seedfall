@@ -2,6 +2,26 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 5,
+    date: '1 January 2027',
+    title: 'Lost and found',
+    parts: {
+      New: [
+        'A seed finder in the workshop, for 1 inspiration. Choose a seed, and it shows where others like it lie in the ground: asleep, or left where a plant died. Dig them up to use them again.',
+        'If you run out of a seed before you have any inspiration, the seed finder is free.',
+        'Digging with the shovel turns up seeds too.',
+        'The seed vault shows how many seeds of each plant lie in the ground.',
+      ],
+      Better: [
+        'The ship no longer grows seeds for you when you run low. Every seed you plant can be found again instead.',
+        'New pictures for the workshop and for travelling, to match the food.',
+      ],
+      Gone: [
+        'The watering tool, with the bigger can and the sprinkler head. Shelter, hollows, mulch and plants keep the ground damp. If you had made either, its inspiration is back.',
+      ],
+    },
+  },
+  {
     id: 4,
     date: '1 January 2027',
     title: 'Every seed counts',
