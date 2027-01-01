@@ -801,9 +801,17 @@ for (const seed of seeds('desert')) {
       assert.deepEqual(Object.keys(c.known), [FIRST]);
       assert(!c.make(DISHES.find((d) => d.id === 'tart')), 'you cannot make what you do not know');
       const [first, second] = [c.mix(F('fig', 'grain')), c.mix(F('fig', 'syrup'))];
-      assert(/sweet and sticky/.test(first.say) && first.near === 'tart' && c.food[F('fig')[0]] === 7, first.say);
-      assert(/wheat grain/.test(second.say), 'the second hint names it: ' + second.say);
-      assert(/figs/.test(c.mix(F('fig', 'grain', 'salt')).say), 'and it says what to leave out');
+      assert(
+        /run down the sides/.test(first.say) && !first.near && c.food[F('fig')[0]] === 7,
+        'first a tasting note: ' + first.say,
+      );
+      assert(/So close/.test(second.say) && !c.hunch.tart, second.say);
+      const third = c.mix(F('fig', 'grain'));
+      assert(/sweet and sticky/.test(third.say) && third.near === 'tart', 'then what it is like: ' + third.say);
+      const named = new RegExp(FOODS.map((f) => f.name.toLowerCase()).join('|'));
+      for (const q of [first, second, third]) assert(!named.test(q.say), 'no names yet: ' + q.say);
+      c.mix(F('fig', 'grain'));
+      assert(named.test(c.mix(F('fig', 'grain')).say), 'and after a few more tries, the food itself');
       assert.equal(c.mix(F('fig', 'grain', 'syrup')).fresh, true);
       assert(c.known.tart && !c.hunch.tart && !c.mix(F('fig', 'grain', 'syrup')).fresh);
       c.mix(F('pod', 'salt'));
@@ -813,7 +821,7 @@ for (const seed of seeds('desert')) {
       const b = new World(9);
       let tries = 0;
       const deep = () => REAL.filter((d) => !b.known[d.id]).length;
-      while (deep() && tries < 900) {
+      while (deep() && tries < 2500) {
         b.food.fill(9);
         const own = FOODS.map((f, k) => k).sort(() => b.rand() - 0.5);
         const on = Object.keys(b.hunch)[0],
@@ -1458,6 +1466,7 @@ for (const seed of seeds('crater')) {
   assert.deepEqual([...z.sp[1]], [...w.sp[1]]);
   for (const a of [w.temp, w.hum, w.water, w.soil, w.nitro, w.elev]) assert(a.every(Number.isFinite));
 }
+const { monthOf } = require('./calendar.js');
 // The cold highland: snow keeps nearly everything asleep until plants trap enough warmth to push it back
 for (const seed of seeds('highland')) {
   const HIGH = BIOMES.highland;
@@ -1484,11 +1493,51 @@ for (const seed of seeds('highland')) {
       const q = b === 'highland' ? w : new World(seed, false, b);
       assert.equal(SPELLS.find((s) => s.id === id).odds(q) > 0, b === 'highland', id + ' in ' + b);
     }
+  // Winter comes every year, whitens everything, and takes nothing away
+  {
+    const q = new World(seed, false, 'highland'),
+      grown = [];
+    for (let i = 0; i < N; i++) {
+      if (q.cliff[i] > 0.3 || q.pool[i] > 1 || i % 3) continue;
+      q.soil[i] = 30;
+      q.place(idx('juniper'), i);
+      q.size[q.put][i] = 0.5;
+      grown.push([q.put, i]);
+    }
+    const white = () => q.rime.filter((v) => v > 50).length / N;
+    assert(q.winter === 0 && monthOf(q.week) === 'April', 'you land in spring');
+    while (monthOf(q.week) !== 'September') q.tick();
+    assert(white() === 0);
+    const mild = avg(q.temp),
+      firn = avg(q.snow);
+    let slow = 0;
+    for (let was = 0; monthOf(q.week) !== 'January'; was = avg(q.rime)) {
+      q.tick();
+      slow = Math.max(slow, avg(q.rime) - was);
+    }
+    assert(q.winter === 1 && avg(q.temp) - q.chill < -4, 'it freezes');
+    assert(white() > 0.9, `snow over everything, not ${white()}`);
+    assert(slow < 8, `it comes slowly, not ${slow}% at a time`);
+    const at = grown.filter(([l, i]) => q.sp[l][i] === idx('juniper') + 1),
+      size = at.map(([l, i]) => q.size[l][i]),
+      hp = at.map(([l, i]) => q.hp[l][i]),
+      z = World.load(JSON.parse(JSON.stringify(q.save())));
+    assert(Math.abs(avg(z.rime) - avg(q.rime)) < 0.5, 'the snow is saved');
+    for (let t = 0; t < 300; t++) q.tick();
+    assert(
+      at.every(([l, i], n) => q.size[l][i] - size[n] < 0.05),
+      'plants rest',
+    );
+    assert(avg(at.map(([l, i]) => q.hp[l][i])) > avg(hp) - 0.05, 'and the cold does not hurt them');
+    while (monthOf(q.week) !== 'May') q.tick();
+    assert(white() === 0 && avg(q.temp) > mild - 1 && avg(q.snow) < firn + 5, 'spring gives it all back');
+    assert(new World(seed, true).winter === 0, 'no winter in the desert');
+  }
   w = new World(seed, false, 'highland');
   const before = avg(w.temp),
     ever = new Set();
-  // Fifteen months: it thaws slowly. A few more where the tarn lies far from the patch being worked
-  for (let t = 0; t < 15 * 400 || (t < 24 * 400 && w.goal < HIGH.goals.length - 2); t++) {
+  // Twenty months, five of them winter: it thaws slowly. A few more where the tarn lies far from the patch being worked
+  for (let t = 0; t < 20 * 400 || (t < 28 * 400 && w.goal < HIGH.goals.length - 2); t++) {
     rescue(w, t);
     const R = 7 + (t / 400) * 0.55,
       spot = () => {

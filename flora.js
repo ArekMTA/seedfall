@@ -950,7 +950,7 @@ const ring = (n, f) => {
   for (let i = 0; i < n; i++) f(i * 2.39996, Math.sqrt((i + 0.5) / n), i);
 };
 
-/* bend: how far it leans in the wind. fall: how much it colours in autumn. */
+/* bend: how far it leans in the wind. fall: how much it colours in autumn. drop: how many of its leaves it loses where there is a winter. */
 const FLORA = {
   crust: {
     bend: 0,
@@ -1794,8 +1794,10 @@ const FLORA = {
 const WINDY = `float gust(vec2 p){return texture2D(uWind,p/uSize+.5).r*(.30+1.15*nz(p*.0065-vec2(uTime*.009,uTime*.002)).r);}\n`;
 /* Fruit, pods and flowers that you pick. aAt: the way from a corner to where its fruit hangs. aGone: how much of the crop is missing from this
    plant, 1 just after you picked it. Plants without a crop have neither, which reads as 0. */
-const PICKED = '\nattribute vec3 aAt;attribute float aGone;\n#define PLACE (position+aAt*aGone)\n';
-const SWAY = `vK=aK;vC=color;
+const PICKED = `
+attribute vec3 aAt;attribute float aGone;uniform float uDrop;${LAID}#define PLACE (position+aAt*aGone+aSnow.xyz*(1.-laid(M[3].xyz,aSnow.w)))
+`;
+const SWAY = `vK=aK;vC=color;${LEAFLESS('w.xyz=M[3].xyz')}
 if(aGone>.01&&dot(aAt,aAt)>0.)vC=mix(vC,vec3(.20,.31,.07),smoothstep(.0,.45,aGone)*.8); // still green
 #ifdef USE_INSTANCING_COLOR
 vC*=instanceColor;
@@ -1814,13 +1816,18 @@ function farPlantMaterial(F, tree) {
     vertexColors: true,
     side: THREE.DoubleSide,
     alphaToCoverage: true,
-    uniforms: { uAtlas: { value: atlas }, uBend: { value: F.bend }, uFall: { value: F.fall || 0 } },
+    uniforms: {
+      uAtlas: { value: atlas },
+      uBend: { value: F.bend },
+      uFall: { value: F.fall || 0 },
+      uDrop: { value: F.drop || 0 },
+    },
     head: `attribute vec3 aK;varying vec3 vK;uniform float uBend,uFall;\n${WINDY}${PICKED}`,
     vert:
       SWAY +
-      `ao=aK.z;bool cardy=aK.x<.5||(aK.x>2.5&&aK.x<3.5);through=cardy?.62:aK.x>3.5&&aK.x<4.5?.85:0.;soft=cardy||aK.x>3.5?.55:.1;if(aK.x>.5&&aK.x<1.5){vC*=.9;${tree ? 'float mo=texture2D(uLive,w.xz/uSize+.5).g*step(w.y,300.);vC=mix(vC,vec3(.13,.20,.05),smoothstep(.3,.8,mo)*.75);' : ''}}if(aK.x>6.5)vC*=.8;
+      `ao=aK.z;bool cardy=aK.x<.5||(aK.x>2.5&&aK.x<3.5);through=cardy?.62:aK.x>3.5&&aK.x<4.5?.85:0.;soft=cardy||aK.x>3.5?.55:.1;if(aK.x>.5&&aK.x<1.5){vC*=.9;${tree ? 'float mo=texture2D(uLive,w.xz/uSize+.5).g*step(w.y,300.);vC=mix(vC,vec3(.13,.20,.05),smoothstep(.3,.8,mo)*.75);' : ''}}if(aK.x>6.5&&aK.x<7.5)vC*=.8;
 if(uFall>0.&&aK.x<.5){float q=nz(w.xz*.013+w.y*.02).r;float f=smoothstep(q*.7,q*.7+.35,uAutumn*uFall);float l=dot(vC,vec3(.3,.6,.1));vC=mix(vC,l*mix(vec3(2.5,1.4,.3),vec3(2.6,.9,.28),nz(w.xz*.05).g),f*.9);}
-if(uCold>.5)vC=mix(vC,SNOW,smoothstep(.1,.7,wn.y+.2*position.y)*smoothstep(.25,.9,snowAt(w.xyz))*.75);
+if(uCold>.5&&(aK.x<5.||aK.x>6.)&&aK.x<7.5)vC=mix(vC,SNOW,smoothstep(.1,.7,wn.y+.2*position.y)*smoothstep(.25,.9,snowAt(w.xyz))*.75);
 if(uScan>.5)vC=mix(vC,vec3(dot(vC,vec3(.33)))*vec3(1.05,1.,.95),.55);`,
     fhead: 'varying vec3 vK;uniform sampler2D uAtlas;uniform float uScan,uFlat;',
     frag:
@@ -1834,8 +1841,8 @@ function cardMaterial(F, l) {
   return farMaterial({
     side: THREE.DoubleSide,
     alphaToCoverage: true,
-    uniforms: { uPic: { value: null }, uFall: { value: F.fall || 0 } },
-    head: 'varying float vFall,vMoss,vSnow;varying vec2 vCell;uniform float uFall;\n',
+    uniforms: { uPic: { value: null }, uFall: { value: F.fall || 0 }, uDrop: { value: F.drop || 0 }, uRows: { value: 2 } }, // rows: two more where there is a winter
+    head: 'varying float vFall,vMoss,vSnow;varying vec2 vCell;uniform float uFall,uDrop;\n',
     vert: `vC=vec3(1.);
 #ifdef USE_INSTANCING_COLOR
 vC=instanceColor;
@@ -1846,11 +1853,13 @@ float flip=fract(root.x*7.31+root.z*3.17)<.5?-1.:1.;
 vCell=vec2(mod(M[0].w,3.),floor(M[0].w/3.+.01));
 w=vec4(root+rt*position.x*wide*flip+vec3(0.,position.y*tall,0.)+vec3(d.x,0.,d.y)*normal.x*wide*.6,1.);
 wn=normalize(rt*(uv.x-.5)*1.5*flip+vec3(d.x,0.,d.y)*.55+vec3(0.,.25+uv.y*.6,0.));}
-ao=.55+.35*uv.y;through=${['.5', '.5', '.55'][l]};soft=.5;vSnow=smoothstep(.25,.9,snowAt(w.xyz));vFall=0.;vMoss=${l === 2 ? 'smoothstep(.3,.8,texture2D(uLive,M[3].xz/uSize+.5).g)*.75' : '0.'};
+ao=.55+.35*uv.y;through=${['.5', '.5', '.55'][l]};soft=.5;vSnow=max(smoothstep(.14,.85,snowAt(M[3].xyz)),uBare*step(.9,uDrop));vFall=0.;vMoss=${l === 2 ? 'smoothstep(.3,.8,texture2D(uLive,M[3].xz/uSize+.5).g)*.75' : '0.'};
 if(uFall>0.){float q=nz(w.xz*.013).r;vFall=smoothstep(q*.7,q*.7+.35,uAutumn*uFall)*.9;}`,
-    fhead: 'varying float vFall,vMoss,vSnow;varying vec2 vCell;uniform sampler2D uPic;uniform float uScan,uFlat;',
-    frag: `${SHEER}vec4 t=texture2D(uPic,(floor(vCell+.5)+clamp(vUv,.006,.994))/vec2(3.,2.));float px=length(fwidth(vUv))*${CARD}.;alpha=clamp((t.a*(1.+clamp(px-1.,0.,6.)*.03)-.5)/max(fwidth(t.a),.25)+.5,0.,1.);if(alpha<.1)discard;
-vec3 p=t.rgb/max(t.a,.02);p*=p;float l=dot(p,vec3(.3,.6,.1));p=mix(p,l*mix(vec3(2.5,1.4,.3),vec3(2.6,.9,.28),fract(vC.r*37.)),vFall*smoothstep(.0,.03,p.g-p.r*.9));p=mix(p,vec3(.10,.155,.04),vMoss*(1.-smoothstep(-.02,.01,p.g-p.r*.9)));p=mix(p,vec3(.72,.78,.87),vSnow*smoothstep(.02,.16,l+vUv.y*.06)*(.35+.5*vUv.y));alb*=p;
+    fhead: 'varying float vFall,vMoss,vSnow;varying vec2 vCell;uniform sampler2D uPic,uNoise;uniform float uScan,uFlat,uRows;',
+    frag: `${SHEER}vec2 cl=floor(vCell+.5),pu=clamp(vUv,.006,.994);vec4 t=texture2D(uPic,(cl+pu)/vec2(3.,uRows));
+// The picture of it under snow comes through patch by patch
+float white=0.;if(vSnow>.01&&uRows>3.){white=smoothstep(0.,.3,vSnow*1.3-texture2D(uNoise,vUv*.09+cl*.17).r);t=mix(t,texture2D(uPic,(cl+vec2(0.,2.)+pu)/vec2(3.,uRows)),white);}float px=length(fwidth(vUv))*${CARD}.;alpha=clamp((t.a*(1.+clamp(px-1.,0.,6.)*.03)-.5)/max(fwidth(t.a),.25)+.5,0.,1.);if(alpha<.1)discard;
+vec3 p=t.rgb/max(t.a,.02);p*=p;float l=dot(p,vec3(.3,.6,.1));p=mix(p,l*mix(vec3(2.5,1.4,.3),vec3(2.6,.9,.28),fract(vC.r*37.)),vFall*(1.-white)*smoothstep(.0,.03,p.g-p.r*.9));p=mix(p,vec3(.10,.155,.04),vMoss*(1.-smoothstep(-.02,.01,p.g-p.r*.9)));alb=mix(alb,vec3(1.),white)*p;
 if(uScan>.5){alb=mix(alb,vec3(dot(alb,vec3(.33)))*vec3(1.05,1.,.95),.55);alpha*=mix(.45,1.,uFlat);}`,
   });
 }
@@ -1859,7 +1868,12 @@ function plantMaterial(F, tree) {
     vertexColors: true,
     side: THREE.DoubleSide,
     alphaToCoverage: true,
-    uniforms: { uAtlas: { value: atlas }, uBend: { value: F.bend }, uFall: { value: F.fall || 0 } },
+    uniforms: {
+      uAtlas: { value: atlas },
+      uBend: { value: F.bend },
+      uFall: { value: F.fall || 0 },
+      uDrop: { value: F.drop || 0 },
+    },
     head: `attribute vec3 aK;varying vec3 vK,vC;varying float vFade;uniform float uBend;\n${WINDY}${PICKED}`,
     vert:
       SWAY +
@@ -1883,28 +1897,38 @@ ${
 alb=mix(alb,mix(vec3(.06,.115,.028),vec3(.25,.36,.085),q2.r*.7+q.r*.3),mo*.94);ao=mix(ao,.75+.25*q2.g,mo);N=normalize(N+vec3(q2.g-.5,q2.b-.5,q2.r-.5)*.5*mo);soft=.4*mo+.1;}}`
     : ''
 }}
+else if(kind>7.5){vec4 q=nz(vW.xz*.9+vW.y*.6),q2=nz(vW.xz*3.1+vW.y*2.);alb=SNOW*(.95+.1*q.r);N=normalize(N+vec3(q.r-q.g,0.,q.b-.5)*.45+vec3(q2.r-.5,0.,q2.g-.5)*.2);soft=.6;through=.12;}
 else if(kind>6.5){alb*=.8+.4*nz(vL.xz*.9+vL.y).r;soft=.6;}
 else if(kind<2.5){vec4 b=nz(vL.xy*.7+vL.z*.6),b2=nz(vec2(vL.x*3.+vL.z*3.,vL.y*3.));alb*=.84+.32*b.r;alb+=vec3(.30,.28,.2)*smoothstep(.13,.03,b2.b)*.45*smoothstep(9.,2.,length(cameraPosition-vW));gloss=.16;soft=.25;through=.06;}
 else{through=.85;soft=.6;alb*=.92+.16*nz(vW.xz*.4).r;}
-if(uCold>.5&&kind<4.5){float sn=snowAt(vW);if(sn>.15){vec4 q=nz(vW.xz*.8+vW.y*.37);float s=smoothstep(.15,.62,N.y*.62+(q.r-.5)*.9+.42*(sn-.5))*smoothstep(.15,.5,sn);alb=mix(alb,SNOW,s*.9);through*=1.-s*.8;gloss*=1.-s;ao=mix(ao,1.,s*.4);}}
+if(uCold>.5&&(kind<5.5||kind>6.5)){float sn=snowAt(vW);if(sn>.15){vec4 q=nz(vW.xz*.8+vW.y*.37);float s=smoothstep(.15,.62,N.y*.62+(q.r-.5)*.9+.42*(sn-.5))*smoothstep(.15,.5,sn);alb=mix(alb,SNOW,kind>6.5?max(s*.9,.6*sn):s*.9);through*=1.-s*.8;gloss*=1.-s;ao=mix(ao,1.,s*.4);}}
 if(uScan>.5){alb=mix(alb,vec3(dot(alb,vec3(.33)))*vec3(1.05,1.,.95),.55);if(uFlat<.5){if(cardy)alpha*=.4;else alpha=.5;}}`,
   });
 }
-const plantDepth = new THREE.MeshDepthMaterial({
-  depthPacking: THREE.RGBADepthPacking,
-  map: atlas,
-  alphaTest: 0.55,
-  side: THREE.DoubleSide,
-});
-// The dark heart of a crown casts no shadow, so light comes down through the leaves in patches
-plantDepth.onBeforeCompile = (sh) => {
-  sh.vertexShader =
-    'attribute vec3 aK,aAt;attribute float aGone;varying float vHeart;\n' +
-    sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed+=aAt*aGone;vHeart=aK.x;');
-  sh.fragmentShader =
-    'varying float vHeart;\n' +
-    sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif(vHeart>6.5)discard;');
+const depthFor = (drop) => {
+  const m = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking,
+    map: atlas,
+    alphaTest: 0.55,
+    side: THREE.DoubleSide,
+  });
+  // The dark heart of a crown casts no shadow, so light comes down through the leaves in patches. Nor does snow: what it lies on does
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uBare = U.uBare;
+    sh.uniforms.uDrop = { value: drop };
+    sh.vertexShader =
+      'attribute vec3 aK,aAt,color;attribute float aGone;varying float vHeart;uniform float uBare,uDrop;\n' +
+      sh.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\ntransformed+=aAt*aGone;vHeart=aK.x;${LEAFLESS('transformed=vec3(0.)')}`,
+      );
+    sh.fragmentShader =
+      'varying float vHeart;\n' +
+      sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif(vHeart>6.5)discard;');
+  };
+  return m;
 };
+const plantDepth = depthFor(0);
 
 /* Draws every plant with instancing. Each species comes in six forms, and each plant has its own spot, size, lean and tint.
    A few species are refreshed per frame, and sizes ease in, so growth looks alive. */
@@ -1922,7 +1946,8 @@ class Plants {
     this.here = [];
   }
   // Makes ready the kinds that grow in this place, and puts away the rest. Returns those that are new.
-  bring(kinds, gl) {
+  // Where there is a winter, each also gets its snowy pictures
+  bring(kinds, gl, winter) {
     const { scene } = this,
       fresh = kinds.filter((k) => !this.kinds[k].lod.length);
     for (const k of this.here) if (!kinds.includes(k)) this.kinds[k].lod.forEach((m) => showCrowd(m, 0));
@@ -1932,6 +1957,7 @@ class Plants {
         F = FLORA[s.id],
         mat = plantMaterial(F, s.layer === 2),
         thin = farPlantMaterial(F, s.layer === 2),
+        depth = F.drop ? depthFor(F.drop) : plantDepth,
         l = s.layer;
       const model = (q, far, v) => {
         const g = new PlantGeo(rng(k * 97 + 5 + v * 1009), q, rng(k * 131 + v * 7 + 3), v);
@@ -1941,7 +1967,7 @@ class Plants {
           shape = g.done();
         if (g.off) shape.setAttribute('aGone', new THREE.InstancedBufferAttribute(new Float32Array(most), 1));
         return crowd(scene, shape, far ? thin : mat, most, true, {
-          customDepthMaterial: plantDepth,
+          customDepthMaterial: depth,
           visible: false,
           receiveShadow: true,
           castShadow: l > 0 && far < 2,
@@ -1952,19 +1978,38 @@ class Plants {
       for (let v = 0; v < SHAPES; v++) lod.push(model(1, 0, v), model(0.3, 1, v), model(0.1, 2, v));
       // And last, the picture. Its size and texture come from takePictures.
       lod.push(crowd(scene, new THREE.BufferGeometry(), cardMaterial(F, l), N, true, { visible: false }));
-      this.kinds[k].lod = lod;
+      Object.assign(this.kinds[k], { lod, plain: lod.map((m) => m.geometry), coat: [] });
     }
-    if (fresh.length) this.takePictures(gl, fresh);
+    const due = kinds.filter((k) => fresh.includes(k) || (winter && !this.kinds[k].coat.length));
+    if (due.length) this.takePictures(gl, due, winter);
     return fresh;
   }
+  // The model of a kind under snow, made when it is first wanted
+  coat(k, o) {
+    const { s, plain, coat } = this.kinds[k];
+    return (coat[o] ||= winterCoat(plain[o], {
+      l: s.layer,
+      q: [1, 0.3, 0.1][o % 3],
+      drop: FLORA[s.id].drop,
+      seed: k * 31 + ((o / 3) | 0) * 7 + 1, // the same dice at every distance
+    }));
+  }
   // One picture of each species, from the side and a little above, holding its plain colours without any light
-  takePictures(gl, kinds) {
+  takePictures(gl, kinds, winter) {
     const mat = new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
         vertexColors: true,
-        uniforms: { uAtlas: { value: atlas }, uTree: { value: 0 }, uTop: { value: 1 } }, // a tree's crown shades its own trunk
+        uniforms: {
+          uAtlas: { value: atlas },
+          uTree: { value: 0 },
+          uTop: { value: 1 },
+          uWhite: { value: 0 },
+          uDrop: { value: 0 },
+        }, // a tree's crown shades its own trunk
         vertexShader:
-          'attribute vec3 aK;varying vec3 vK,vC;varying vec2 vUv;uniform float uTree,uTop;void main(){vK=aK;vC=color;if(aK.x>.5&&aK.x<1.5)vC*=mix(.9,.55,uTree);if(aK.x>6.5)vC*=.8;vC*=mix(1.,.62+.38*smoothstep(uTop*.35,uTop*.85,position.y),uTree);vC*=.52+.56*(dot(normalize(normal),vec3(.30,.84,.45))*.5+.5);vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+          'attribute vec3 aK,aAt;varying vec3 vK,vC;varying vec2 vUv;uniform float uTree,uTop,uWhite,uDrop;void main(){vK=aK;vC=color;if(aK.x<7.5&&(aK.x<5.||aK.x>6.)&&uWhite>.5)vC=mix(vC,vec3(.72,.78,.87),smoothstep(.15,.85,normal.y)*.6);if(aK.x>.5&&aK.x<1.5)vC*=mix(.9,.55,uTree);if(aK.x>6.5&&aK.x<7.5)vC*=.8;if(aK.x<7.5)vC*=mix(1.,.62+.38*smoothstep(uTop*.35,uTop*.85,position.y),uTree);vC*=.52+.56*(dot(normalize(normal),vec3(.30,.84,.45))*.5+.5);vUv=uv;vec3 w=position+aAt*uWhite;float uBare=uWhite;' +
+          LEAFLESS('w=vec3(0.)') +
+          'gl_Position=projectionMatrix*modelViewMatrix*vec4(w,1.);}',
         fragmentShader:
           'varying vec3 vK,vC;varying vec2 vUv;uniform sampler2D uAtlas;void main(){vec3 c=vC;if(vK.x<.5||(vK.x>2.5&&vK.x<3.5)){vec4 t=texture2D(uAtlas,vUv);float px=length(fwidth(vUv))*512.;if(t.a*(1.+clamp(px-1.,0.,4.)*.22)<.45)discard;c*=t.rgb*t.rgb*1.18;}gl_FragColor=vec4(sqrt(c*(.7+.3*vK.z)),1.);}',
       }),
@@ -1976,14 +2021,15 @@ class Plants {
     model.frustumCulled = false;
     stage.add(model);
     gl.setClearColor(0, 0);
-    for (const { s, lod } of kinds.map((k) => this.kinds[k])) {
+    for (const k of kinds) {
+      const { s, lod, plain } = this.kinds[k];
       // All forms are photographed at one scale, side by side in one picture
       const b = new THREE.Box3(),
         mean = Plants.MEAN[s.layer] / SHAPES;
       s.size = { tall: 0, wide: 0 }; // metres, on average, for a full-grown one
       for (let v = 0; v < SHAPES; v++) {
-        lod[v * 3].geometry.computeBoundingBox();
-        const f = lod[v * 3].geometry.boundingBox;
+        plain[v * 3].computeBoundingBox();
+        const f = plain[v * 3].boundingBox;
         b.union(f);
         s.size.tall += f.max.y * mean;
         s.size.wide += ((f.max.x - f.min.x + f.max.z - f.min.z) / 2) * mean;
@@ -1992,7 +2038,7 @@ class Plants {
         lo = Math.max(b.min.y, -0.1) * Math.cos(up) - R * Math.sin(up),
         hi = b.max.y * Math.cos(up) + R * Math.sin(up),
         cam = new THREE.OrthographicCamera(-R, R, hi, lo, 0.1, 200),
-        pic = new THREE.WebGLRenderTarget(CARD * 3, CARD * 2, {
+        pic = new THREE.WebGLRenderTarget(CARD * 3, CARD * (winter ? 4 : 2), {
           generateMipmaps: true,
           minFilter: THREE.LinearMipmapLinearFilter,
         });
@@ -2000,9 +2046,13 @@ class Plants {
       cam.lookAt(0, 0, 0);
       mat.uniforms.uTree.value = +(s.layer === 2 && s.id !== 'saguaro');
       pic.scissorTest = true;
-      for (let v = 0; v < SHAPES; v++) {
-        model.geometry = lod[v * 3].geometry;
-        mat.uniforms.uTop.value = model.geometry.boundingBox.max.y;
+      mat.uniforms.uDrop.value = FLORA[s.id].drop || 0;
+      for (let v = 0; v < SHAPES * (winter ? 2 : 1); v++) {
+        const o = (v % SHAPES) * 3;
+        mat.uniforms.uWhite.value = +(v >= SHAPES);
+        model.geometry = v < SHAPES ? plain[o] : this.coat(k, o);
+        if (model.geometry.leaves) model.geometry.setDrawRange(0, Infinity);
+        mat.uniforms.uTop.value = plain[o].boundingBox.max.y;
         for (const box of [pic.viewport, pic.scissor]) box.set((v % 3) * CARD, ((v / 3) | 0) * CARD, CARD, CARD);
         gl.setRenderTarget(pic);
         gl.clear();
@@ -2015,7 +2065,10 @@ class Plants {
       put('normal', [R, 0, 0, R, 0, 0, R, 0, 0, R, 0, 0], 3); // the plant's reach, so the card can stand at its near side
       put('uv', [0, 0, 1, 0, 1, 1, 0, 1], 2);
       g.setIndex([0, 1, 2, 0, 2, 3]);
+      this.kinds[k].pic?.dispose();
+      this.kinds[k].pic = pic;
       card.material.uniforms.uPic.value = pic.texture;
+      card.material.uniforms.uRows.value = winter ? 4 : 2;
     }
     gl.setRenderTarget(null);
     gl.setClearColor(was, wasA);
@@ -2028,8 +2081,11 @@ class Plants {
   }
   // Each form has three shapes by distance, listed nearest first so what they hide is never painted. Then pictures for all the rest.
   refresh(k, world, ground, eye, q) {
-    const { s, lod } = this.kinds[k],
+    const { s, lod, plain, coat } = this.kinds[k],
       l = s.layer,
+      cold = !!world.bio.cold,
+      bare = world.winter > 0.02 && FLORA[s.id].drop > 0,
+      white = lod.map(() => bare), // which of these crowds have snow on any of them
       places = placesFor(k),
       ALL = N * PLACES.length,
       cx = toTX(eye.x),
@@ -2110,6 +2166,7 @@ class Plants {
           if (t >= 1) this.born.delete(at);
         }
       }
+      if (cold && !white[o]) white[o] = world.snowed(i) > 8;
       const j = n[o]++,
         a = hash(id, 2) * 6.2832,
         // Trees differ most: many middling ones, a few real giants. Saplings are slender and fill out with age.
@@ -2148,6 +2205,13 @@ class Plants {
       K[o][j * 3 + 2] = b * (1 - w - sick * 0.5);
       if (G[o]) G[o][j] = this.bare[g][i];
     }
+    let fresh = 0;
+    for (let o = 0; cold && o < CARDS; o++) {
+      if (!n[o]) continue;
+      if (white[o] && !coat[o] && !this.haste && ++fresh > 2) continue; // a few at a time, so making them is never felt
+      const g = (lod[o].geometry = white[o] ? this.coat(k, o) : plain[o]);
+      if (g.leaves) g.setDrawRange(U.uBare.value > 0.999 ? g.leaves : 0, Infinity);
+    }
     lod.forEach((m, o) => showCrowd(m, n[o]));
   }
   step(world, ground, eye, q, n = 2) {
@@ -2166,7 +2230,9 @@ class Plants {
     }
   }
   all(world, ground, eye, q) {
+    this.haste = true;
     for (const k of this.here) this.refresh(k, world, ground, eye, q);
+    this.haste = false;
   }
   settle(world) {
     this.born.clear();
@@ -2178,7 +2244,11 @@ class Plants {
   }
 }
 // How much of its crop a plant is missing: food if it bears any, or else seeds
-Plants.missing = (world, k, l, i) => 1 - smooth(0.25, 1, (foodOf(SPECIES[k]) ? world.ripe : world.set)[l][i]);
+// What still hangs on it when winter comes drops, one plant after another
+Plants.missing = (world, k, l, i) =>
+  world.winter > 0.15 + 0.3 * Math.abs(world.vary[i] % 1)
+    ? 1
+    : 1 - smooth(0.25, 1, (foodOf(SPECIES[k]) ? world.ripe : world.set)[l][i]);
 // How much of its full size a plant shows, from how far it has grown (0 to 1)
 Plants.grown = (l, k) => (l === 2 ? 0.03 + 0.97 * k ** 0.85 : 0.08 + 0.92 * k ** 0.72);
 Plants.MEAN = [1, 1, 0.64 + 0.8 / 2.7]; // the average of the size differences drawn in `refresh`, by layer

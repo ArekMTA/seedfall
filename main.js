@@ -135,7 +135,7 @@
       LIE[0] = look.crag;
       for (const b of document.querySelectorAll('#layers .cold')) b.hidden = !world.bio.cold;
       for (const o of document.querySelectorAll('#sorts option[value=warm]')) o.hidden = !world.bio.cold;
-      const fresh = plants.bring(world.kinds, gl);
+      const fresh = plants.bring(world.kinds, gl, !!world.bio.winter);
       if (studio) studio.invite(fresh);
       ground.use(world);
       stones.build(world, ground);
@@ -556,6 +556,7 @@
         const f = EATEN[k] && FOODS[foodOf(SPECIES[k])[0]].name;
         const left = world.drowns(l, j);
         if (left >= 0) chips.push(left ? ['poor', `Roots under water. Drowns in about ${lasting(left)}`] : ['bad', 'Drowning']);
+        if (world.winter > 0.35) chips.push(['', 'Resting until spring']);
         if (!world.mature(l, j)) chips.push(['', g.word], g.held ? ['poor', g.held] : ['', 'Too small for seeds']);
         if (f && g.bears & 2) chips.push(['ok', `${f}, ready`]);
         else if (f && world.mature(l, j)) chips.push(['', `${f} in about ${lasting(g.food)}`]);
@@ -677,7 +678,7 @@
       if (layer === 'mix' || layer === 'texture') bar = mixBar(world, i);
       else if (layer !== 'land' && layer !== 'fit') {
         const L = LAYERS.find((l) => l.id === layer);
-        chips.unshift(['', `${L.name} ${world[layer][i].toFixed(layer === 'wind' || layer === 'high' ? 1 : 0)}${L.unit}`]);
+        chips.unshift(['', `${L.name} ${world.today(layer, i).toFixed(layer === 'wind' || layer === 'high' ? 1 : 0)}${L.unit}`]);
       }
       const html = `<b>${t}</b>${bar}${chips.length ? `<span class="row">${chips.map(([c, w]) => `<i class="${c}">${w}</i>`).join('')}</span>` : ''}`;
       if (html !== readout.was) e.innerHTML = readout.was = html;
@@ -739,6 +740,7 @@
         `<p class="note">${s.note}</p>${gives?.length ? `<p class="verdict ok">Gives ${listed(gives.map((w) => FOODS[w.k].name.toLowerCase()))} for the dish you pinned</p>` : ''}${best}` +
         (world.seeds[seed] ? '' : `<p class="verdict poor">None left</p><p>A grown plant sets seed once it lacks nothing.</p>`) +
         `<p class="verdict ${c.state}">${world.wall[i] ? 'A wall stands here' : world.waits(seed, i) ? 'Would wait in the soil here' : c.word}</p>` +
+        (world.winter > 0.35 ? '<p class="fine">It is winter. This is how it would do here once spring comes.</p>' : '') +
         lackList(c.missing.slice(0, 2), advice) +
         more(
           (c.missing.length ? `<h4>What is wrong here</h4>${lackList(c.missing, measured)}` : '') +
@@ -867,7 +869,7 @@
     function climate() {
       const F = [world.temp, world.hum, world.wind],
         mean = (f) => f.reduce((a, b) => a + b, 0) / N;
-      const gale = [0, 0, life.gale(world)];
+      const gale = [-world.chill, 0, life.gale(world)];
       if (whole.week !== world.week || whole.world !== world)
         Object.assign(whole, { week: world.week, world, v: [mean(world.temp), mean(world.hum), world.breeze] });
       const i = spot(),
@@ -966,6 +968,21 @@
           toast(t, sub);
           sound.note('found');
         }
+      // The turn of the year, where there is one
+      const deep = world.winter,
+        turn = deep > 0.03 && world.week % YEAR > YEAR / 2 ? 'winter' : deep < 0.12 ? 'summer' : status.turn;
+      if (status.turn && status.ready && status.on === world && turn !== status.turn)
+        toast(
+          ...(turn === 'winter'
+            ? [
+                'Winter is coming down the valley',
+                'Gather what is ripe soon: plants drop it when the snow settles. Then they rest until spring',
+              ]
+            : ['The snow is going', 'Everything that rested under it is waking up, and the meltwater soaks in']),
+          7000,
+        );
+      status.turn = turn;
+      status.on = world;
       status.ready = true;
       if (screen === 'map')
         $('#stages').innerHTML = world.bio.stages.map((t, n) => `<span>${t} ${Math.round(s.cover[n] * 100)}%</span>`).join('');
@@ -1087,17 +1104,17 @@
     let illPick = -1;
     function trouble() {
       const e = $('#trouble'),
-        shown = ills.slice(0, innerHeight <= 480 || innerWidth <= 480 ? 2 : 5);
+        shown = ills.slice(0, innerHeight <= 480 || innerWidth <= 480 ? 2 : 4);
       if (!ills.some((o) => o.k === illPick)) illPick = -1;
       const pick = ills.find((o) => o.k === illPick);
       if (pick && !shown.includes(pick)) shown.push(pick);
       const html = !ills.length
         ? '<p>No plants are struggling.</p>'
         : `<h2>Struggling</h2><button class="turn" data-do="ills">${illShown ? 'Hide' : 'Show'}</button>` +
-          shown
+          (illShown ? shown : []) // put away, it is only its title
             .map(
               (o) =>
-                `<button class="ill" data-ill="${o.k}" aria-pressed="${o.k === illPick}"><b>${SPECIES[o.k].name}</b> ${o.at.length} of ${o.all}<small>${wrongs(o)[1] || ''}</small></button>${o.k === illPick ? `<p>${wrongs(o)[2] || ''}</p>` : ''}`,
+                `<button class="ill" data-ill="${o.k}" aria-pressed="${o.k === illPick}"><b>${SPECIES[o.k].name}</b><i>${o.at.length}</i></button>${o.k === illPick ? `<p><b>${wrongs(o)[1] || ''}</b> ${wrongs(o)[2] || ''}</p>` : ''}`,
             )
             .join('');
       if (html !== trouble.was) e.innerHTML = trouble.was = html;
@@ -2011,10 +2028,11 @@
               ? 'One new plant came up.'
               : `${up} new plants came up${grew[best] > 1 ? `, most of them ${SPECIES[best].name}` : ''}.`,
           );
-        const wet = world.showers - showers;
+        const wet = world.showers - showers,
+          fell = world.frosty ? 'snowed' : 'rained';
         rainSeen = world.showers > 0;
         if (wet && !showers) lines.push('In the night it rained, for the first time ever.');
-        else if (wet) lines.push(wet < 3 ? `It rained ${wet > 1 ? 'twice' : 'once'}.` : `It rained ${wet} times.`);
+        else if (wet) lines.push(wet < 3 ? `It ${fell} ${wet > 1 ? 'twice' : 'once'}.` : `It ${fell} ${wet} times.`);
         const da = Math.round((world.stats.any - any) * 1000) / 10;
         if (da >= 0.1) lines.push(`${da}% more of the land is green.`);
         else if (da <= -0.5) lines.push(`Some plants didn't make it. ${-da}% less of the land is green.`);
@@ -3286,11 +3304,11 @@ void main(){
     }
     const spot = () => clamp(toTY(me.z) | 0, 0, H - 1) * W + clamp(toTX(me.x) | 0, 0, W - 1),
       // Ice thick enough to walk on
-      frozen = (i) => world.pool[i] > 7 && world.snow[i] > 18,
+      frozen = (i) => world.pool[i] > 7 && world.snowed(i) > 18,
       surface = (i) =>
         frozen(i)
           ? 'stone'
-          : world.snow[i] > 30
+          : world.snowed(i) > 30
             ? 'snow'
             : world.pool[i] > 7
               ? 'water'
@@ -3886,6 +3904,7 @@ void main(){
       sky.brew += ((world.rained ? 1 : clamp(world.stats.cloud / RAIN.share) * 0.7) - sky.brew) * Math.min(1, dt * 0.3);
       if (prefs.nights === 'off' && (hour > 18.6 || hour < 6.6)) hour = 6.6;
       const when = (world.week % YEAR) / YEAR;
+      U.uBare.value = smooth(0.04, 0.8, world.winter);
       U.uAutumn.value = smooth(0.66, 0.78, when) * (1 - smooth(0.95, 1, when));
       if (screen === 'play' || screen === 'rest') {
         walk(dt);
@@ -3949,7 +3968,7 @@ void main(){
         const gust = life.gale(world);
         for (let i = 0; i < N; i++) {
           windPx[i * 2] = clamp((world.wind[i] + gust) / 11) * 255;
-          windPx[i * 2 + 1] = world.snow[i] * 2.55;
+          windPx[i * 2 + 1] = world.snowed(i) * 2.55;
         }
         windTex.needsUpdate = true;
         if (screen === 'map' && every('mapPlants', 900, now)) plants.all(world, ground, { x: 0, z: 0 }, FROM_ABOVE);

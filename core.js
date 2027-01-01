@@ -146,10 +146,11 @@ const U = {
   uAsh: { value: 0 }, // 1 where the land isn't sandstone, and uDye is the colour it is instead
   uDye: { value: new THREE.Vector3(0.17, 0.18, 0.2) },
   uCold: { value: 0 }, // 1 where there can be snow
+  uBare: { value: 0 }, // how many of the leaves that drop in winter have dropped
   uSoft: { value: 1 },
 };
 const GLSL = `
-uniform float uTime,uFogK,uNight,uCloudy,uLife,uStorm,uScan,uAutumn,uDamp,uFlat,uAsh,uCold;uniform vec3 uDye;
+uniform float uTime,uFogK,uNight,uCloudy,uLife,uStorm,uScan,uAutumn,uDamp,uFlat,uAsh,uCold,uBare;uniform vec3 uDye;
 uniform sampler2D uNoise,uWind,uLive; uniform vec2 uSize,uDrift; uniform vec3 uSunDir,uSunCol,uSkyCol,uBounce,uFogCol,uFogSun,uZenith,uHorizon,uLampCol,uEye; uniform vec4 uLampA,uLampB;
 vec4 nz(vec2 p){return texture2D(uNoise,p);}
 vec3 ash(vec3 c){float l=dot(c,vec3(.36,.4,.24));return mix(c,mix(uDye*l,c*mix(.22,1.,uCold),mix(.3,.08,uCold)),uAsh);}

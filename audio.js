@@ -219,15 +219,13 @@ class Sound {
     if (end) setTimeout(() => this.note(end), long * 1000);
   }
   /* The pop of a seed coming free: a round note that leaps up as it bursts, a tiny click of the husk, and a soft bell after it.
-     One after another they climb a scale, and settle back when you pause. */
+     Click after click they climb six steps of a scale and start again, or sooner if you pause. */
   pops(n) {
     if (!this.x || this.x.state !== 'running') return;
     const now = this.x.currentTime;
-    if (!this.popped || now - this.popped > 1.6) this.rung = -1;
-    for (let i = 0; i < Math.min(n, 6); i++) {
-      this.rung = Math.min(this.rung + 1, 11);
-      this.pop(now + i * 0.075 + (i ? Math.random() * 0.02 : 0), this.rung, i ? 0.7 : 1);
-    }
+    this.rung = !this.popped || now - this.popped > 1.6 ? 0 : (this.rung + 1) % 6;
+    for (let i = 0; i < Math.min(n, 6); i++)
+      this.pop(now + i * 0.075 + (i ? Math.random() * 0.02 : 0), Math.min(this.rung + i, 7), i ? 0.7 : 1);
     this.popped = now;
   }
   pop(t, rung, vol) {

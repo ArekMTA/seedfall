@@ -8,7 +8,7 @@ const SPELLS = [
     name: 'Thunderstorm',
     note: 'Heavy rain on the move. Each lightning strike feeds nitrogen to the soil',
     weeks: [4, 6],
-    odds: (w) => 1 + Math.max(0, w.season),
+    odds: (w) => (1 + Math.max(0, w.season)) * (1 - w.winter),
   },
   {
     id: 'soak',
@@ -16,7 +16,7 @@ const SPELLS = [
     note: 'Light, steady rain everywhere. It soaks in instead of running off, so it is a good time to sow',
     weeks: [6, 9],
     dry: 0.7,
-    odds: (w) => (1 + Math.max(0, -w.season)) * (w.bio.cold ? Math.min(1, w.green * 3) : 1), // where it is cold it would be snow
+    odds: (w) => (1 + Math.max(0, -w.season)) * (w.bio.cold ? Math.min(1, w.green * 3) * (1 - w.winter) : 1), // where it is cold it would be snow
   },
   {
     id: 'mist',
@@ -59,7 +59,7 @@ const SPELLS = [
     weeks: [4, 6],
     warm: -5,
     gust: 1.35,
-    odds: (w) => (w.bio.cold ? Math.max(0.4, 1.7 - w.green * 2) : 0),
+    odds: (w) => (w.bio.cold ? Math.max(0.4, 1.7 - w.green * 2) * (0.6 + 1.8 * w.winter) : 0),
   },
   {
     id: 'thaw',
@@ -67,7 +67,7 @@ const SPELLS = [
     note: 'It comes down off the peaks, and the snow goes with it. Wet ground and bare patches are a good place to sow',
     weeks: [6, 9],
     warm: 6,
-    odds: (w) => (w.bio.cold ? 1.2 : 0),
+    odds: (w) => (w.bio.cold ? 1.2 * (1 - w.winter) : 0),
   },
   {
     id: 'flood',

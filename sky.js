@@ -55,7 +55,13 @@ void main(){
   // Stars, a band of faint dust
   if(uNight>.02&&up>0.){vec2 q=d.xz/(1.+up);vec4 s=nz(q*2.6),s2=nz(q*5.3+.3);float tw=.75+.25*sin(uTime*2.+s2.r*60.);float st=smoothstep(.985,1.,texture2D(uNoise,q*1.9,-4.).a)*smoothstep(.35,.8,s2.g+s.r*.4);
     float band=smoothstep(.5,0.,abs(dot(d,normalize(vec3(.5,.35,-.6)))));c+=vec3(.85,.92,1.)*st*tw*uNight*smoothstep(0.,.25,up)*2.2+vec3(.20,.21,.36)*band*(s.r*.7+.1)*uNight*smoothstep(.05,.5,up)*.55;
-    float az=atan(d.x,d.z);float cur=nz(vec2(az*.5+uTime*.004,uTime*.006)).r;float ray=nz(vec2(az*4.+cur*.8,uTime*.01)).g;float arc=smoothstep(.0,.1,up-.16-cur*.2)*smoothstep(.62,.2,up-cur*.25);c+=mix(vec3(.12,.75,.5),vec3(.45,.25,.8),smoothstep(.2,.6,up))*arc*ray*ray*uAurora*uNight*.75;}
+    float az=atan(d.x,d.z);float cur=nz(vec2(az*.5+uTime*.004,uTime*.006)).r;float ray=nz(vec2(az*4.+cur*.8,uTime*.01)).g;float arc=smoothstep(.0,.1,up-.16-cur*.2)*smoothstep(.62,.2,up-cur*.25);c+=mix(vec3(.12,.75,.5),vec3(.45,.25,.8),smoothstep(.2,.6,up))*arc*ray*ray*min(uAurora,1.)*uNight*.75;
+    // On a great night: folded curtains, sharp at the foot and streaming upwards, green into violet and rose
+    float big=smoothstep(.9,2.4,uAurora);if(big>.01&&up>.02){vec3 sum=vec3(0.);for(int i=0;i<3;i++){float k=float(i);vec2 p=d.xz/(up+.28)*(.55+.22*k);
+      float fold=nz(p*.22+vec2(uTime*.0032,k*.37)).r+.45*nz(p*.55+vec2(-uTime*.0045,k*.61)).g;float e=fold*3.1-1.9-k*.28+p.y*.16;
+      float body=smoothstep(-.10,.10,e)*exp(-max(e,0.)*(4.2-k*.6));float str=.35+.65*smoothstep(.25,.8,nz(vec2(az*7.+fold*.5+k,uTime*.012+k*.3)).b);
+      float ht=clamp(e*1.7+up*.35,0.,1.);sum+=mix(mix(vec3(.10,.95,.52),vec3(.16,.62,.85),smoothstep(.1,.45,ht)),vec3(.78,.28,.80),smoothstep(.35,.95,ht))*body*str*(1.-.22*k);}
+    c+=sum*big*uNight*smoothstep(.03,.22,up)*(.55+.18*uAurora)*.8;}}
   // The ringed planet
   {vec3 z=uPlanet,x=normalize(cross(vec3(.28,1.,.1),z)),y=cross(z,x);vec2 q=vec2(dot(d,x),dot(d,y))/max(dot(d,z),.001)/.17;float r=length(q);
    if(dot(d,z)>.7&&r<3.){vec3 L=normalize(vec3(dot(uSunDir,x),dot(uSunDir,y),dot(uSunDir,z)*-1.)+vec3(0.,0.,.35));float disc=smoothstep(1.,.985,r);vec3 n=vec3(q,sqrt(max(0.,1.-r*r)));float lit=smoothstep(-.12,.75,dot(n,L));
@@ -148,6 +154,7 @@ void main(){
         [mood.mist, Sky.mist, 5, 0.32],
         [mood.heat, Sky.heat, 0.5, -0.08],
         [mood.soak, Sky.mist, 0.6, 0.35],
+        [mood.flurry || 0, Sky.squall, 1.5, 0.3],
         [mood.thunder, Sky.gloom, 0.6, 0.45],
         [mood.blizzard, Sky.squall, 5, 0.45],
       ]) {
@@ -166,9 +173,26 @@ void main(){
     U.uCloudy.value = mix(0.35, 0.75, this.life) * mix(0.25, 1, this.brew) * (1 - night * 0.5);
     this.uni.uCover.value = clamp(
       mix(-0.25, mix(0.3, 0.56, this.life), this.brew) +
-        Math.max(storm, mood ? Math.max(mood.soak, mood.thunder) * 0.9 : 0) * 0.5,
+        Math.max(storm, mood ? Math.max(mood.soak, mood.thunder, (mood.flurry || 0) * 0.8) * 0.9 : 0) * 0.5,
     );
-    this.uni.uAurora.value = smooth(0.25, 0.8, this.life);
+    // Northern lights. Each night has its own: mostly faint, and now and then the whole sky. Best where it is cold. They swell and fade
+    if (dt && h > 9 && h < 17) this.lights = 0;
+    else if (dt && !this.lights) {
+      const cold = U.uCold.value;
+      this.lights =
+        Math.random() < 0.13 + 0.17 * cold ? 2.3 + Math.random() * 0.9 : 0.15 + 0.85 * Math.random() ** (cold ? 1.2 : 2);
+    }
+    const lit =
+      (this.lights || 0) *
+      (0.72 + 0.28 * Math.sin(U.uTime.value * 0.05)) *
+      Math.max(smooth(0.25, 0.8, this.life), U.uCold.value * 0.6);
+    this.uni.uAurora.value = lit * (1 - storm * 0.7);
+    // A strong one lights the land too
+    const glow = smooth(0.9, 2.6, lit) * night * (1 - storm);
+    if (glow > 0.01) {
+      U.uSkyCol.value.add(this.tmp[0].setRGB(0.02 * glow, 0.13 * glow, 0.085 * glow));
+      U.uFogCol.value.add(this.tmp[0].setRGB(0.004 * glow, 0.035 * glow, 0.026 * glow));
+    }
     // The sun swings low across the south, so shadows stay long. After dark the moon takes over.
     const moon = h < 5.2 || h > 19.9,
       q = moon ? ((h > 12 ? h - 24 : h) + 4.1) / 9.3 : (h - 5.4) / 14.1,

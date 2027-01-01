@@ -1,6 +1,6 @@
 /* The places you can fly to. Each is its own piece of land with its own weather, plants and goals, and waits for you while you are away.
    The seed vault and the pantry travel with the ship. To add a place: its plants, an entry in BIOMES, and its land in terrain.js. No DOM in here. */
-if (typeof module !== 'undefined') Object.assign(globalThis, require('./species.js'));
+if (typeof module !== 'undefined') Object.assign(globalThis, require('./calendar.js'), require('./species.js'));
 
 /* The crater's plants, laid out as in species.js. The air is warm and wet from the start, but the ground is bare lava.
    gives.crack: how fast roots and acids break rock down into soil, 0-1. mass: kg at full size. */
@@ -814,7 +814,7 @@ const HIGHLAND_GOALS = [
     id: 'thaw',
     gift: 'mintea',
     text: 'Melt the snow off 8% of the land',
-    hint: 'Ground above about 4 °C stays clear. Shelter does most, and campion and heather add their own warmth. Slopes that face south, towards the sun, go first. The Snow layer shows how far you are.',
+    hint: 'Ground above about 4 °C stays clear. Shelter does most, and campion and heather add their own warmth. Slopes that face south, towards the sun, go first. Winter snow comes and goes by itself, so it doesn’t count either way.',
     test: (s) => [s.thawed * 100, 8],
     unit: '%',
   },
@@ -972,7 +972,9 @@ const BIOMES = {
     hum: 32,
     wind: 10.5,
     cold: 14,
-    span: { temp: [-4, 16], hum: [26, 62], wind: [0, 12] },
+    winter: 17, // how many °C colder it is in the middle of winter
+    begins: 3 * MONTH, // you land in spring
+    span: { temp: [-14, 16], hum: [26, 62], wind: [0, 12] },
     whole: 'Highland',
     rains: 1,
     wash: 0,

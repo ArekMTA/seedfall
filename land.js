@@ -111,6 +111,8 @@ if(near_>0.&&mx.r>.05&&uScan<.5&&grass<.9){float top=0.,edge=.13,seen=1.;vec2 bo
 if(close>0.&&uScan<.5){vec4 L=nz(vW.xz*vec2(1.05,1.35)+.4);float lf=smoothstep(.70-mx.b*.42,.75-mx.b*.42,L.g)*smoothstep(.03,.25,mx.b)*close*(1.-grass*.6);alb=mix(alb,mix(vec3(.30,.155,.05),vec3(.55,.36,.13),L.r),lf*.8);float cr=smoothstep(.10,.05,nz(vW.xz*1.9).b)*org*near_*(1.-grass);alb*=1.-cr*.35;}
 // Snow, going in patches as it melts: last out of the hollows, and never on a steep face
 float wh=0.;if(uCold>.5){float sn=snowAt(vW);if(sn>.03){float lie=A.r*.34+B.g*.34+D.r*.20+.12*clamp(bump.y*.5+.5,0.,1.);wh=smoothstep(.80-.74*sn,.86-.72*sn,lie)*smoothstep(.60,.80,N.y+(B.r-.5)*.16+crag*(D.g-.5)*.25)*(1.-det.r*.85)*(1.-trail*.5);
+ // In deep winter, rime clings even to steep faces
+ alb=mix(alb,SNOW*.86,smoothstep(.55,1.,sn)*smoothstep(.30,.62,A.g*.5+B.r*.5)*.55*(1.-trail*.5));
  vec4 w1=nz(vW.xz*.16+vec2(A.r,B.r)*.3),w2=nz(vW.xz*.9);alb=mix(alb,SNOW*(.93+.10*w1.r),wh);bump=mix(bump,vec3(w1.r-w1.g,0.,w1.b-.5)*.28+vec3(w2.r-.5,0.,w2.g-.5)*.10*close,wh);ao=mix(ao,1.,wh*.7);grass*=1.-wh;org*=1.-wh;
  glow+=uSunCol*wh*step(.990,texture2D(uNoise,vW.xz*3.1,-1.).a)*near_*pow(max(dot(reflect(-V,normalize(vec3(fract(w2.a*9.)-.5,1.,fract(D.a*9.)-.5))),uSunDir),0.),8.)*.8;}}
 // Footprints
@@ -954,7 +956,7 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
       else if (layer === 'texture') d.set(textureRGB(w, i), o);
       else if (layer === 'fit' && (w.cliff[i] > 0.5 || w.wall[i] || w.under(seed, i))) d.set(CLIFF_TONE, o);
       else {
-        const t = L ? (w[layer][i] - low) / (high - low) : fitAt(w, seed, i),
+        const t = L ? (w.today(layer, i) - low) / (high - low) : fitAt(w, seed, i),
           n = ((clamp(t) * 255) | 0) * 3,
           u = LUT[layer];
         d[o] = u[n];

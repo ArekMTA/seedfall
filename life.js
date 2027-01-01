@@ -41,11 +41,11 @@ class Life {
     );
     // Snow: big soft flakes that take their time, and go sideways in a wind
     this.flakes = dots(
-      1500,
+      2600,
       0,
       { uK: { value: 0 }, uGo: { value: new THREE.Vector3() } },
       'uniform float uK;uniform vec3 uGo;',
-      'vec3 b=vec3(24.,13.,24.);w=around(s.xyz*b+uGo*(.8+.4*s.w)+vec3(sin(uTime*.7+s.w*30.)*.35,-uTime*(.9+s.w*.6),cos(uTime*.5+s.y*30.)*.35),b);size=.040+.055*s.w*s.w;float d=distance(w,uEye);vA=smoothstep(.8,2.6,d)*smoothstep(12.,8.,d)*step(fract(s.w*7.13),uK);',
+      'vec3 b=vec3(24.,13.,24.);w=around(s.xyz*b+uGo*(.8+.4*s.w)+vec3(sin(uTime*.7+s.w*30.)*.35,-uTime*(.9+s.w*.6),cos(uTime*.5+s.y*30.)*.35),b);size=.048+.065*s.w*s.w;float d=distance(w,uEye);vA=smoothstep(.8,2.6,d)*smoothstep(12.,8.,d)*step(fract(s.w*7.13),uK);',
       'c=vec4(uSkyCol*1.1+uSunCol*.42,smoothstep(1.,.2,r)*vA*.95);if(c.a<.01)discard;',
     );
     // Blown sand: long soft streaks at the speed of the wind where you stand
@@ -185,6 +185,7 @@ class Life {
     this.hold = this.last = this.thunder = null;
     this.flash = 0;
     for (const s of SPELLS) this.mood[s.id] = 0;
+    this.mood.flurry = 0;
     this.here = this.wet = this.bow = 0;
     U.uDamp.value = 0;
     for (const f of this.fx) f.age = 99;
@@ -205,7 +206,9 @@ class Life {
   // above: looking down from the map, where clouds would only hide the land
   update(dt, eye, world, still, above) {
     this.weather(dt, eye, world, still);
-    const m = this.mood;
+    const m = this.mood,
+      falling = world.snowfall;
+    m.flurry += (falling - (m.flurry || 0)) * Math.min(1, dt * 0.35);
     let here = 0;
     for (const f of this.fx) {
       f.age += dt;
@@ -232,12 +235,12 @@ class Life {
       ty = clamp(toTY(eye.z) | 0, 0, H - 1),
       v = (this.wind = world.wind[ty * W + tx] + this.gale(world)),
       // Where it is near freezing it snows instead, and a few flakes are always coming down
-      chill = world.bio.cold ? clamp((4 - world.temp[ty * W + tx]) / 3) : 0,
+      chill = world.frosty ? 1 : world.bio.cold ? clamp((4 - world.today('temp', ty * W + tx)) / 3) : 0,
       bl = Math.max(clamp((v - 3) / 7), m.dust * 1.5) * (1 - this.here) * (still ? 0 : 1);
     this.wet = this.here * (1 - chill);
     U.uDamp.value = clamp(U.uDamp.value + (this.wet > 0.15 ? dt * 0.16 * this.wet : -dt * 0.022));
     const F = this.flakes.material.uniforms,
-      fall = Math.max(chill * Math.max(0.1, this.here * 0.8), m.blizzard * (0.35 + 0.65 * chill));
+      fall = Math.max(chill * Math.max(0.1, this.here * 0.8), m.flurry * 0.75, m.blizzard * (0.35 + 0.65 * chill));
     F.uK.value += (fall - F.uK.value) * Math.min(1, dt);
     F.uGo.value.x += dt * (v * 0.45 + m.blizzard * 4);
     F.uGo.value.z += dt * v * 0.08;

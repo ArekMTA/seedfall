@@ -233,6 +233,7 @@ class World {
       ...['brim'], // the height of the water on a tile, or reaching into its low side from the next one. -99 for none
       ...['flood'], // how deep water usually stands here, in cm. It rises over days, so puddles hardly show
       ...['lee', 'walls'], // wind and shade caused by the lie of the land
+      ...['rime'], // snow of this winter in %, on top of what lies all year
       ...['snow', 'sunny', 'tarn'], // snow in %, how much the ground faces the sun (-1..1), and how deep the lake should be
       ...['lichen', 'moss', 'vine'], // these come by themselves, 0..100. A vine under 40 is only moss getting older
       ...['asleep', 'guard'], // years left for the seeds in the soil, and how far nearby plants hold back seedlings, 0..1
@@ -316,6 +317,7 @@ class World {
     this.hunch = {}; // recipes you are on to: the foods you have worked out so far, as places in FOODS. ~k is a food only hinted at
     this.tech = {}; // what the workshop has made, and the inspiration it took
     this.called = -SALTS; // the week you last called down a shower
+    this.sips = {}; // how often you have been near a dish you don't know, by id
     this.tried = new Set(); // every mix that came to nothing
     this.gift = null; // the recipe the last goal brought back, until the game has shown it
     this.breeze = this.bio.wind; // the wind over the whole place, m/s
@@ -337,7 +339,7 @@ class World {
     }
     if (this.bio.id === 'crater') this.harden();
     if (this.bio.cold) this.scour();
-    this.week = 0;
+    this.week = this.bio.begins || 0;
     // Rain has to be earned. `brew` is how close the air over each tile is to forming cloud, %. Once enough of the land is there it rains,
     // and from then on the planet has weather. `rained` is the week that happened, `showers` counts the rains since.
     this.records = new Records();
@@ -454,11 +456,45 @@ class World {
     );
   }
   // Snow comes and goes with the cold, and what melts soaks in
-  settleSnow(i) {
-    const { snow } = this,
+  settleSnow(i, chill, fall = 0.5) {
+    const { snow, rime } = this,
       d = (100 * smooth(SNOW[1], SNOW[0], this.temp[i]) - snow[i]) * 0.02;
     snow[i] += d;
     if (d < 0) this.wet[i] = Math.min(100, this.wet[i] - d * 0.4);
+    if (!chill && !rime[i]) return;
+    // Winter: it takes weeks to whiten, the coldest ground first, and goes rather faster
+    const to = chill ? 100 * smooth(3, -2, this.temp[i] - chill + this.vary[i] * 4) : 0,
+      c = (to - rime[i]) * (to > rime[i] ? 0.004 + 0.007 * fall : 0.014);
+    rime[i] = to || rime[i] > 0.5 ? rime[i] + c : 0;
+    if (c < 0) this.wet[i] = Math.min(100, this.wet[i] - c * 0.15);
+  }
+  /* How deep in winter it is, 0 to 1. Only some places have one. It cools the air on top of everything else, and that is all it touches:
+     `temp` stays what the land would be in the growing season, so plants rest through the winter and nothing they have thawed is lost. */
+  get winter() {
+    if (!this.bio.winter) return 0;
+    const m = (this.week % YEAR) / MONTH; // 0 is the first of January
+    return m > 6 ? smooth(9.5, 11.3, m) : smooth(3, 1.8, m);
+  }
+  get chill() {
+    return this.winter * (this.bio.winter || 0);
+  }
+  // Cold enough that whatever falls is snow
+  get frosty() {
+    return this.winter > 0.35;
+  }
+  /* In winter it never rains: snow falls on the whole place at once instead. How hard right now, 0 to 1. It comes and goes, with still
+     days in between. */
+  get snowfall() {
+    const t = this.week;
+    return smooth(0.35, 0.5, this.winter) * smooth(-0.15, 0.95, Math.sin(t * 0.061) + 0.55 * Math.sin(t * 0.0227 + 2));
+  }
+  // How much snow there is now, in %
+  snowed(i) {
+    return Math.max(this.snow[i], this.rime[i]);
+  }
+  // A layer as it is today, for showing. The rest of the game reckons with the growing season
+  today(id, i) {
+    return id === 'snow' ? this.snowed(i) : id === 'temp' ? this.temp[i] - this.chill : this[id][i];
   }
   // Wakes seeds that at least ROOM tiles would suit. Looks at n species at a time and takes turns, because each look covers the whole land.
   rouse(n) {
@@ -761,7 +797,10 @@ class World {
         });
       }
     } else if (id === 'blizzard') {
-      for (let i = 0; i < N; i++) if (this.temp[i] < 7) this.snow[i] = Math.min(100, this.snow[i] + 6);
+      for (let i = 0; i < N; i++) {
+        if (this.temp[i] < 7) this.snow[i] = Math.min(100, this.snow[i] + 6);
+        if (this.chill > 4) this.rime[i] = Math.min(100, this.rime[i] + 4);
+      }
     } else if (id === 'dust')
       // Fine dust settles wherever plants or walls slow the wind
       for (let i = 0; i < N; i++) if (this.wind[i] < 6 && this.silty[i] < 45 && this.cliff[i] < 0.4) this.silty[i] += 0.12;
@@ -840,6 +879,7 @@ class World {
     const p = (0.2 + 0.12 * s * s) * (1 + this.green * 1.3) * (this.bio.rains || 1);
     const first = this.showers === 0; // the first rain always comes, and falls where you are
     if (r() > p && !first) return;
+    if (first && this.winter) return; // it waits for spring
     const q = { x: r() * W, y: r() * H, rad: 13 + r() * 15, amt: 11 + r() * 11, left: 3 };
     if (first) Object.assign(q, { x: this.guest[0], y: this.guest[1], rad: 28, amt: 13, left: 4 });
     if (!this.showers++) this.records.note(this.week, 'The first rain');
@@ -849,7 +889,9 @@ class World {
   }
   // One storm lets go of its rain
   shower(q) {
-    this.storms.push(q);
+    const { chill } = this,
+      frost = this.frosty ? 0 : 1; // all of it is snow then
+    if (frost) this.storms.push(q);
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         const d = ((x - q.x) ** 2 + (y - q.y) ** 2) / q.rad ** 2;
@@ -861,8 +903,11 @@ class World {
             (1 - this.clay[i] * 0.005) *
             (1 - this.silty[i] * 0.001);
         // Where it is cold it comes down as snow, and waits
-        const falls = this.bio.cold ? smooth(1, 4, this.temp[i]) : 1;
-        if (falls < 1) this.snow[i] = Math.min(100, this.snow[i] + a * (1 - falls));
+        const falls = this.bio.cold ? frost * smooth(1, 4, this.temp[i] - chill) : 1;
+        if (falls < 1) {
+          const on = chill ? this.rime : this.snow;
+          on[i] = Math.min(100, on[i] + a * (1 - falls) * (chill ? 0.3 : 1));
+        }
         this.wet[i] += a * soak * falls;
         this.pool[i] += a * (1 - soak) * falls * (this.bio.porous ? 0.2 : 1); // what doesn't soak in runs off, or falls through the cracks in lava
       }
@@ -1747,7 +1792,7 @@ class World {
 
     // Water, air, soil
     const { temp: T0, hum: H0, wash, cold = 0 } = this.bio,
-      { warmth } = this,
+      { warmth, chill, snowfall: falling } = this,
       baseHum = H0 + this.green * 9,
       { warm = 0, dry = 1, damp = 0 } = this.air || {},
       hot = (1 + this.season * 0.12) * dry; // a season lasts long enough to feel, so it is gentle
@@ -1824,7 +1869,7 @@ class World {
             0.035 * Math.max(0, water[i] - 10) +
             (rock[i] - 32) * 0.012;
         temp[i] += (heads - temp[i]) * 0.08;
-        if (cold) this.settleSnow(i);
+        if (cold) this.settleSnow(i, chill, falling);
         const baseSoil = (2 + this.hollow[i] * 3) * clamp(1.5 - wind[i] / 14) + clamp(-elev[i] - 0.3, 0, 1.5) * 2; // blown dust and litter settle in hollows
         // Leaves and stems fall as litter, then rot into the ground. Rot needs damp, and in turn uses the organic matter up
         const moist = clamp((water[i] + ground[i] * 0.1) / 30),
@@ -1873,7 +1918,9 @@ class World {
   // A week for the plants in these places of every tile
   growIn(places) {
     const { rand: r, brim } = this,
-      warm = 1 + this.season * 0.15;
+      warm = 1 + this.season * 0.15,
+      awake = 1 - 0.95 * this.winter, // plants rest under the snow
+      bitter = this.winter > 0.3;
     for (const l of places) {
       const sp = this.sp[l],
         size = this.size[l],
@@ -1889,8 +1936,8 @@ class World {
           q = young ? fit + 0.05 : Math.min(1, fit + HARDY),
           sun = l === 2 ? this.sun(i) : 1,
           well = fit * (0.25 + 0.75 * sun),
-          brisk = this.bio.cold ? 0.3 + 0.7 * smooth(0, 10, this.temp[i]) : 1; // little happens where it is barely above freezing
-        age[i]++;
+          brisk = this.bio.cold ? (0.3 + 0.7 * smooth(0, 10, this.temp[i])) * awake : 1; // little happens where it is barely above freezing
+        age[i] += awake;
         vigour[i] += (well - vigour[i]) * (vigour[i] ? 0.012 : 1);
         const cap = this.cap(l, i);
         if (size[i] < cap)
@@ -1932,7 +1979,12 @@ class World {
           this.kill(l, i);
           continue;
         }
-        if (this.mature(l, i)) {
+        // As winter sets in, a plant lets go of everything that hangs on it
+        if (bitter && (this.ripe[l][i] || this.set[l][i])) {
+          if (this.set[l][i] >= 1) this.scatter(k, l, i);
+          this.ripe[l][i] = this.set[l][i] = 0;
+        }
+        if (!bitter && this.mature(l, i)) {
           const { seed, spread, reach } = SPECIES[k];
           if (seed.way === 'creep' && r() < spread * brisk) this.settle(k, i, reach, 0, reach, 1);
           // Any grown plant bears food. It sets seed only while it lacks nothing. Both hang for a while so you can gather them.
@@ -2069,6 +2121,7 @@ class World {
   }
   // Seeds asleep in the soil. An eighth of the land is looked at each week.
   sprout() {
+    if (this.winter > 0.3) return; // nothing comes up through snow
     for (let l = 0; l < 3; l++) {
       const dorm = this.dorm[l],
         left = this.left[l];
@@ -2160,6 +2213,7 @@ class World {
     this.tech = { ...from.tech };
     this.known = { ...from.known };
     this.hunch = JSON.parse(JSON.stringify(from.hunch));
+    this.sips = { ...from.sips };
     this.tried = new Set(from.tried);
     this.recall();
   }
@@ -2194,7 +2248,8 @@ class World {
       near = nearest(ks, (m) => lost.includes(DISHES[m]) && PARTS[m].every((k) => ks.includes(k) || can(k))),
       id = near && DISHES[near[0]].id,
       knew = this.hunch[id] || [],
-      { say, sure } = verdict(near, knew, lost.length <= 12 || this.has('flavour'), this.has('flavour'));
+      { say, sure } = verdict(near, knew, lost.length <= 12 || this.has('flavour'), this.has('flavour'), this.sips[id] || 0);
+    if (id) this.sips[id] = (this.sips[id] || 0) + 1;
     if (sure.length) this.hunch[id] = [...new Set([...knew, ...sure])].filter((k) => k >= 0 || !sure.includes(~k));
     this.tried.add(maskOf(ks));
     for (const k of ks) this.food[k]--;
@@ -2479,6 +2534,7 @@ class World {
     ['silty', 2.5],
     ['vine', 2.5],
     ['snow', 2.5],
+    ['rime', 2.5],
     ['mulch', 250],
   ];
   save() {
@@ -2525,7 +2581,7 @@ class World {
       ds: this.made,
       tk: this.tech,
       cs: this.called,
-      kn: [Object.keys(this.known), this.hunch, [...this.tried]],
+      kn: [Object.keys(this.known), this.hunch, [...this.tried], this.sips],
       cal: 1, // soil that settles, and long years
       rp: this.ripe.map((a) => pack(a, 120)),
       st: this.set.map((a) => pack(a, 120)),
@@ -2664,7 +2720,8 @@ class World {
     }
     // What you have worked out in the galley. Planets from before that keep what they had made, and what their goals would have brought
     const real = (id) => DISHES.some((d) => d.id === id),
-      [known, hunch, tried] = d.kn || [[], {}, []];
+      [known, hunch, tried, sips = {}] = d.kn || [[], {}, []];
+    for (const id in sips) if (real(id)) w.sips[id] = sips[id];
     known.filter(real).forEach((id) => (w.known[id] = 1));
     for (const id in hunch) if (real(id) && !w.known[id]) w.hunch[id] = hunch[id].filter((k) => FOODS[k < 0 ? ~k : k]);
     w.tried = new Set(tried.filter((m) => !PARTS.some((ks) => maskOf(ks) === m))); // what made nothing then may be a dish now

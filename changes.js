@@ -2,6 +2,28 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 8,
+    date: '1 January 2027',
+    title: 'First snow',
+    parts: {
+      New: [
+        'The highland has seasons. From November it slowly freezes, and by December everything lies under snow. It melts again in spring.',
+        'In winter it snows over the whole highland instead of raining, from a few flakes to a thick fall, with clear days between.',
+        'The northern lights are different every night. Most are faint, but some fill the sky, more often in the highland.',
+        'Every plant there has a snowy model. Snow settles on it piece by piece as winter deepens, and birches and crab apples drop their leaves.',
+        'Plants rest through the winter. They stop growing and setting seed, but the cold does them no harm, and nothing you have thawed is lost.',
+        'Fruit and seeds drop when the snow settles, so gather what is ripe before then. You get a warning.',
+        'Blizzards are more likely in winter. In spring the meltwater soaks into the ground.',
+      ],
+      Better: [
+        'The printer starts with tasting notes now. It only describes the food a dish wants once you have been near it twice, and only names foods after four tries.',
+        'The struggling plants list on the map is much smaller, and Hide folds it away.',
+        'The rising note when you gather seeds starts again after six clicks.',
+        'New highland trips land in April.',
+      ],
+    },
+  },
+  {
     id: 7,
     date: '1 January 2027',
     title: 'Clearer scanning',

@@ -560,16 +560,66 @@ function nearest(ks, hidden) {
   });
   return best;
 }
+/* Tasting notes, by food: what a dish is like without it, and with it where it has no business. None of them names it. */
+const TASTE = {
+  grain: ['It falls apart on the fork. Nothing holds it together.', 'Heavy, and a bit like paste.'],
+  salt: ['Flat. Nothing in it wakes the rest up.', 'Your mouth goes dry after one bite.'],
+  syrup: ['Dry at the edges. Something ought to run down the sides.', 'It sticks to your teeth, and stays there.'],
+  blossom: ['It tastes of something, and smells of nothing.', 'A little like soap.'],
+  bean: ['It would leave you hungry. There is no body to it.', 'Mealy, where it should be smooth.'],
+  pod: ['It wants a warmer, browner taste, as if it had seen a fire.', 'A toasted taste, right over the top of everything.'],
+  pear: ['Pale. It should be brighter, and get on your hands.', 'Far too juicy. It has all gone pink.'],
+  date: ['Gone too quickly. There should be something to chew on.', 'Chewy, where it ought to give.'],
+  fig: ['Too smooth. You expect a tiny crunch, deep in something soft.', 'Soft and seedy, all of a sudden.'],
+  cane: ['Not quite sweet enough, in a clean, plain sort of way.', 'Sweet on top of sweet.'],
+  pineapple: ['It needs an edge. Something to make you squint.', 'Sharp enough to fight the rest.'],
+  peanut: ['Thin. It should coat the roof of your mouth.', 'It coats your mouth, and the rest goes missing.'],
+  banana: ['It should be softer than this, almost a cushion.', 'Mushy in the middle.'],
+  ginger: ['It stays cool all the way down. There should be a glow at the back of the throat.', 'It burns, and not kindly.'],
+  coffee: ['It would send you to sleep. It should do the opposite.', 'Now your heart is racing.'],
+  breadfruit: ['It wants something plain and filling underneath.', 'A great deal of stodge, for no reason.'],
+  cocoa: ['Bright all the way through. It needs something dark behind it.', 'A bitter, dusty finish that came from nowhere.'],
+  vanilla: [
+    'Almost round. One soft note is missing, the kind you smell before you taste.',
+    'It smells like cake. It is not cake.',
+  ],
+  blueberry: ['It should burst a little, and stain.', 'It has all turned purple.'],
+  potato: ['There is no comfort in it. The middle should be soft and earthy.', 'Earthy, and heavy with it.'],
+  mint: ['It never cools down. The end of it should feel like breathing in.', 'Cold, like brushing your teeth.'],
+  strawberry: ['It wants a quick, summery sort of sweetness.', 'Jam, out of nowhere.'],
+  apple: ['Too soft and too kind. It needs a sour snap.', 'Sour enough to flatten the rest.'],
+  pinenut: ['It could be richer. A buttery crunch, now and then.', 'Oily, and it gets between your teeth.'],
+};
 /* What the printer has to say about a tray that made nothing. knew: the foods you had already placed in that dish.
-   few: you are down to the last dishes, and one right food is worth a proper hint. notes: you have the flavour notes. Returns { say, sure: foods that certainly belong in it } */
-function verdict(near, knew = [], few = false, notes = false) {
+   few: you are down to the last dishes, and one right food is worth a proper hint. notes: you have the flavour notes. before: how often you have been
+   near this dish. At first you only get a taste of what is wrong, then something like the food it wants, and only after that the food itself.
+   Returns { say, sure: foods that certainly belong in it } */
+function verdict(near, knew = [], few = false, notes = false, before = 9) {
   const called = (k) => FOODS[k].name.toLowerCase(),
     like = (k) => `something ${FOODS[k].is}`;
   if (!near) return { say: 'Nothing in there has anything to do with the rest.', sure: [] };
   const [, both, lacks, extra] = near,
     more = ['no', 'one', 'two', 'three', 'four'][lacks.length],
     told = lacks.find((k) => knew.includes(k)), // you had this one already, and left it out
-    next = told ?? lacks[0];
+    next = told ?? lacks[0],
+    tastes = (k, much) => TASTE[FOODS[k].id][+much],
+    stage = before + (notes ? 2 : 0);
+  if (stage < 4) {
+    const off = lacks.length + extra.length,
+      opening = off === 1 ? 'So close.' : both.length > 1 ? 'There is something in this.' : 'One mouthful of it is right.';
+    // One thing at a time: what it lacks, and on the next try what gets in the way
+    if (stage < 2)
+      return {
+        say: `${opening} ${tastes(...(lacks.length && !(extra.length && before % 2) ? [next, false] : [extra[0], true]))}`,
+        sure: [],
+      };
+    return {
+      say: `${opening} ${lacks.length ? `It wants ${like(next)}.` : ''} ${extra.length ? tastes(extra[0], true) : ''}`
+        .replace(/ +/g, ' ')
+        .trim(),
+      sure: both.length > 1 || off === 1 ? [...both, ...(lacks.length && !knew.includes(next) ? [~next] : [])] : [],
+    };
+  }
   if (lacks.length === 1 && !extra.length)
     return told === undefined && !knew.includes(~next)
       ? { say: `So close. It only wants ${like(next)}.`, sure: [...both, ~next] }

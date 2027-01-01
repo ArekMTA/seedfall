@@ -336,7 +336,7 @@ class Creepers {
     for (let t = 0; t < 160 && out.length < 14 && all.length; t++) {
       const i = all[(r() * all.length) | 0],
         q = [p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getZ(i)];
-      if (q[1] > Math.max(1.6, top * 0.8) || out.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]) < 0.34)) continue;
+      if (q[1] > Math.max(1.6, top * 0.5) || out.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]) < 0.34)) continue;
       out.push(q);
     }
     this.barks.set(mesh, out);

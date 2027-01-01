@@ -248,6 +248,7 @@
     blueberry: {
       bend: 0.06,
       fall: 1.25,
+      drop: 0.5,
       make(g) {
         const c = C('#3b6a3c', '#639a4b', '#a3c96a'),
           mounds = g.of(4, 2, 5, 3, 6, 3),
@@ -345,6 +346,7 @@
     birch: {
       bend: 0.06,
       fall: 1,
+      drop: 1,
       make(g) {
         g.canopy({
           bark: bark('#d8d0c4', '#f0ebe0'),
@@ -546,6 +548,7 @@
     apple: {
       bend: 0.035,
       fall: 0.7,
+      drop: 1,
       make(g) {
         // All of them bear apples. Half have some late blossom as well, which you leave alone
         const ripe = g.form % 2,

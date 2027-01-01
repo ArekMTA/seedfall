@@ -3,6 +3,7 @@ const SAND = [226, 168, 120],
   STONE = [246, 228, 204],
   SALT = [226, 214, 176],
   POND = [70, 150, 165],
+  FRESH = [226, 234, 244], // snow
   // What lies on the sand: rock, soil, low plants, trees. Each covers the last
   LIE = [
     [164, 122, 104], // these two take the colours of the place, in main.js
@@ -23,6 +24,7 @@ class MiniMap {
     const deep = new Float32Array(LIE.length); // how thickly each layer lies on a tile
     for (let i = 0; i < N; i++) {
       const o = i * 4,
+        white = world.bio.cold ? smooth(15, 80, world.snowed(i)) * 0.85 : 0,
         wall = world.wall[i],
         slope = clamp((world.high[i] - world.high[i > W ? i - W - 1 : i]) * 0.3, -0.4, 0.3);
       deep[0] = world.rock[i] / 100;
@@ -40,8 +42,8 @@ class MiniMap {
             : !land
               ? ground.pixels[o + n]
               : world.pool[i] > 7
-                ? mix(c, POND[n], 0.85)
-                : c;
+                ? mix(mix(c, POND[n], 0.85), FRESH[n], white)
+                : mix(c, FRESH[n] * (1 + slope), white * (1 - deep[3] * 0.5));
       }
       d[o + 3] = 255;
     }
