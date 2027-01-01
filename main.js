@@ -141,6 +141,7 @@
       for (const b of document.querySelectorAll('#layers .cold')) b.hidden = !world.bio.cold;
       for (const o of document.querySelectorAll('#sorts option[value=warm]')) o.hidden = !world.bio.cold;
       Object.assign(MOSS, MOSSES[+!!world.bio.cold]);
+      scanColours(clearer); // its colours on the map change with it
       const mossy = $('#layers [data-l=moss]');
       if (mossy) mossy.textContent = MOSS.name; // the first time round the buttons aren't there yet, and get the right name by themselves
       const fresh = plants.bring(world.kinds, gl, !!world.bio.winter);

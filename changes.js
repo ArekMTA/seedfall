@@ -2,6 +2,12 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 12,
+    date: '1 January 2027',
+    title: 'Red on the map too',
+    parts: { Fixed: ['The highland’s red lichen layer is drawn in reds on the map, not in moss green.'] },
+  },
+  {
     id: 11,
     date: '1 January 2027',
     title: 'Hard country',
