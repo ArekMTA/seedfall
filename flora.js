@@ -1728,6 +1728,9 @@ vC*=instanceColor;
 float lean=g*uBend*up*(.62+.38*sin(ph))*1.25;w.xz+=dir*lean;w.y-=lean*lean*.35/(up+.05);}
 #endif
 `;
+/* On the scanned map you look through the plants at the ground: one pixel in four is drawn, always the same one, so a thicket is no denser
+   than a single plant. */
+const SHEER = 'if(uScan*uFlat>.5&&mod(floor(gl_FragCoord.x),2.)+mod(floor(gl_FragCoord.y),2.)>.5)discard;';
 // The same plant seen from further off
 function farPlantMaterial(F, tree) {
   return farMaterial({
@@ -1741,8 +1744,10 @@ function farPlantMaterial(F, tree) {
       `ao=aK.z;bool cardy=aK.x<.5||(aK.x>2.5&&aK.x<3.5);through=cardy?.62:aK.x>3.5&&aK.x<4.5?.85:0.;soft=cardy||aK.x>3.5?.55:.1;if(aK.x>.5&&aK.x<1.5){vC*=.9;${tree ? 'float mo=texture2D(uLive,w.xz/uSize+.5).g*step(w.y,300.);vC=mix(vC,vec3(.13,.20,.05),smoothstep(.3,.8,mo)*.75);' : ''}}if(aK.x>6.5)vC*=.8;
 if(uFall>0.&&aK.x<.5){float q=nz(w.xz*.013+w.y*.02).r;float f=smoothstep(q*.7,q*.7+.35,uAutumn*uFall);float l=dot(vC,vec3(.3,.6,.1));vC=mix(vC,l*mix(vec3(2.5,1.4,.3),vec3(2.6,.9,.28),nz(w.xz*.05).g),f*.9);}
 if(uScan>.5)vC=mix(vC,vec3(dot(vC,vec3(.33)))*vec3(1.05,1.,.95),.55);`,
-    fhead: 'varying vec3 vK;uniform sampler2D uAtlas;uniform float uScan;',
-    frag: 'if(vK.x<.5||(vK.x>2.5&&vK.x<3.5)){vec4 t=texture2D(uAtlas,vUv);float px=length(fwidth(vUv))*512.;float a=t.a*(1.+clamp(px-1.,0.,4.)*.22);alpha=clamp((a-.45)/max(fwidth(a),.04)+.5,0.,1.);if(alpha<.1)discard;alb*=t.rgb*t.rgb*1.18;}if(uScan>.5)alpha*=.45;',
+    fhead: 'varying vec3 vK;uniform sampler2D uAtlas;uniform float uScan,uFlat;',
+    frag:
+      SHEER +
+      'if(vK.x<.5||(vK.x>2.5&&vK.x<3.5)){vec4 t=texture2D(uAtlas,vUv);float px=length(fwidth(vUv))*512.;float a=t.a*(1.+clamp(px-1.,0.,4.)*.22);alpha=clamp((a-.45)/max(fwidth(a),.04)+.5,0.,1.);if(alpha<.1)discard;alb*=t.rgb*t.rgb*1.18;}if(uScan>.5)alpha*=mix(.45,1.,uFlat);',
   });
 }
 /* Beyond the 3D shapes, every plant is a picture of itself: one upright card that turns to face you. Two triangles each, so all of them
@@ -1765,10 +1770,10 @@ w=vec4(root+rt*position.x*wide*flip+vec3(0.,position.y*tall,0.)+vec3(d.x,0.,d.y)
 wn=normalize(rt*(uv.x-.5)*1.5*flip+vec3(d.x,0.,d.y)*.55+vec3(0.,.25+uv.y*.6,0.));}
 ao=.55+.35*uv.y;through=${['.5', '.5', '.55'][l]};soft=.5;vFall=0.;vMoss=${l === 2 ? 'smoothstep(.3,.8,texture2D(uLive,M[3].xz/uSize+.5).g)*.75' : '0.'};
 if(uFall>0.){float q=nz(w.xz*.013).r;vFall=smoothstep(q*.7,q*.7+.35,uAutumn*uFall)*.9;}`,
-    fhead: 'varying float vFall,vMoss;varying vec2 vCell;uniform sampler2D uPic;uniform float uScan;',
-    frag: `vec4 t=texture2D(uPic,(floor(vCell+.5)+clamp(vUv,.006,.994))/vec2(3.,2.));float px=length(fwidth(vUv))*${CARD}.;alpha=clamp((t.a*(1.+clamp(px-1.,0.,6.)*.03)-.5)/max(fwidth(t.a),.25)+.5,0.,1.);if(alpha<.1)discard;
+    fhead: 'varying float vFall,vMoss;varying vec2 vCell;uniform sampler2D uPic;uniform float uScan,uFlat;',
+    frag: `${SHEER}vec4 t=texture2D(uPic,(floor(vCell+.5)+clamp(vUv,.006,.994))/vec2(3.,2.));float px=length(fwidth(vUv))*${CARD}.;alpha=clamp((t.a*(1.+clamp(px-1.,0.,6.)*.03)-.5)/max(fwidth(t.a),.25)+.5,0.,1.);if(alpha<.1)discard;
 vec3 p=t.rgb/max(t.a,.02);p*=p;float l=dot(p,vec3(.3,.6,.1));p=mix(p,l*mix(vec3(2.5,1.4,.3),vec3(2.6,.9,.28),fract(vC.r*37.)),vFall*smoothstep(.0,.03,p.g-p.r*.9));p=mix(p,vec3(.10,.155,.04),vMoss*(1.-smoothstep(-.02,.01,p.g-p.r*.9)));alb*=p;
-if(uScan>.5){alb=mix(alb,vec3(dot(alb,vec3(.33)))*vec3(1.05,1.,.95),.55);alpha*=.45;}`,
+if(uScan>.5){alb=mix(alb,vec3(dot(alb,vec3(.33)))*vec3(1.05,1.,.95),.55);alpha*=mix(.45,1.,uFlat);}`,
   });
 }
 function plantMaterial(F, tree) {
@@ -1787,7 +1792,7 @@ function plantMaterial(F, tree) {
  vec2 bq=w.xz-uEye.xz;float bl=length(bq);w.xz+=bq/(bl+.01)*smoothstep(1.2,.25,bl)*.42*clamp(w.y-root.y,0.,.9)*step(.01,aK.y);}
 #endif`,
     fhead: `varying vec3 vK,vC;uniform sampler2D uAtlas;uniform float uFall;`,
-    frag: `float kind=floor(vK.x+.5);alb=vC;ao=vK.z;bool cardy=kind<.5||(kind>2.5&&kind<3.5);
+    frag: `${SHEER}float kind=floor(vK.x+.5);alb=vC;ao=vK.z;bool cardy=kind<.5||(kind>2.5&&kind<3.5);
 if(cardy){vec4 t=texture2D(uAtlas,vUv);alb*=t.rgb*t.rgb*1.18;float px=length(fwidth(vUv))*512.;float a=t.a*(1.+clamp(px-1.,0.,4.)*.22);
  vec3 fn=normalize(cross(dFdx(vW),dFdy(vW)));float edge=kind<.5?smoothstep(.06,.34,abs(dot(fn,V))):1.;float dist=length(cameraPosition-vW);a*=edge*smoothstep(.5,1.7,dist);alpha=clamp((a-.45)/max(fwidth(a),.04)+.5,0.,1.);if(alpha<.02)discard;
  through=kind<.5?.75:.55;soft=kind<.5?.55:.7;if(kind>2.5)alb*=1.12;
@@ -1803,7 +1808,7 @@ alb=mix(alb,mix(vec3(.06,.115,.028),vec3(.25,.36,.085),q2.r*.7+q.r*.3),mo*.94);a
 else if(kind>6.5){alb*=.8+.4*nz(vL.xz*.9+vL.y).r;soft=.6;}
 else if(kind<2.5){vec4 b=nz(vL.xy*.7+vL.z*.6),b2=nz(vec2(vL.x*3.+vL.z*3.,vL.y*3.));alb*=.84+.32*b.r;alb+=vec3(.30,.28,.2)*smoothstep(.13,.03,b2.b)*.45*smoothstep(9.,2.,length(cameraPosition-vW));gloss=.16;soft=.25;through=.06;}
 else{through=.85;soft=.6;alb*=.92+.16*nz(vW.xz*.4).r;}
-if(uScan>.5){alb=mix(alb,vec3(dot(alb,vec3(.33)))*vec3(1.05,1.,.95),.55);if(cardy)alpha*=.4;else alpha=.5;}`,
+if(uScan>.5){alb=mix(alb,vec3(dot(alb,vec3(.33)))*vec3(1.05,1.,.95),.55);if(uFlat<.5){if(cardy)alpha*=.4;else alpha=.5;}}`,
   });
 }
 const plantDepth = new THREE.MeshDepthMaterial({

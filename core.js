@@ -200,7 +200,7 @@ return 1.;
 }
 void main(){vec3 V=normalize(cameraPosition-vW),N=normalize(vN),alb=vec3(.5),glow=vec3(0.);float alpha=1.,ao=1.,through=0.,soft=0.,gloss=0.;
 ${frag}
-float sh=${shadow ? 'sunMask()' : '1.'};
+float sh=${shadow ? 'sunMask()' : '1.'};sh=mix(sh,1.,uScan*uFlat*.85); // no shadows over a scanned map
 vec3 c=shade(alb,vW,N,V,sh,ao,through,soft,gloss)+glow;gl_FragColor=vec4(air(c,vW),alpha);}`,
     ...rest,
   });
