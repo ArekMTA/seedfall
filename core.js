@@ -136,21 +136,26 @@ const U = {
   uLampA: { value: new THREE.Vector4(0, -99, 0, 0) },
   uLampB: { value: new THREE.Vector4(0, -99, 0, 0) },
   uLampCol: { value: col('#ffb86b') },
-  uWind: { value: null },
+  uWind: { value: null }, // wind, and how much of each tile lies under snow
   uLive: { value: null }, // lichen and moss
   uScan: { value: 0 },
   uAutumn: { value: 0 },
   uDamp: { value: 0 },
   uEye: { value: new THREE.Vector3() },
   uFlat: { value: 0 },
-  uAsh: { value: 0 }, // 1 where the land is lava instead of sandstone
+  uAsh: { value: 0 }, // 1 where the land isn't sandstone, and uDye is the colour it is instead
+  uDye: { value: new THREE.Vector3(0.17, 0.18, 0.2) },
+  uCold: { value: 0 }, // 1 where there can be snow
   uSoft: { value: 1 },
 };
 const GLSL = `
-uniform float uTime,uFogK,uNight,uCloudy,uLife,uStorm,uScan,uAutumn,uDamp,uFlat,uAsh;
+uniform float uTime,uFogK,uNight,uCloudy,uLife,uStorm,uScan,uAutumn,uDamp,uFlat,uAsh,uCold;uniform vec3 uDye;
 uniform sampler2D uNoise,uWind,uLive; uniform vec2 uSize,uDrift; uniform vec3 uSunDir,uSunCol,uSkyCol,uBounce,uFogCol,uFogSun,uZenith,uHorizon,uLampCol,uEye; uniform vec4 uLampA,uLampB;
 vec4 nz(vec2 p){return texture2D(uNoise,p);}
-vec3 ash(vec3 c){float l=dot(c,vec3(.36,.4,.24));return mix(c,mix(vec3(.17,.18,.20)*l,c*.22,.3),uAsh);}
+vec3 ash(vec3 c){float l=dot(c,vec3(.36,.4,.24));return mix(c,mix(uDye*l,c*mix(.22,1.,uCold),mix(.3,.08,uCold)),uAsh);}
+const vec3 SNOW=vec3(.72,.78,.87);
+// How much snow lies here, 0 to 1. It is white all round the plot.
+float snowAt(vec3 w){vec2 p=w.xz/uSize+.5;float o=max(max(-p.x,p.x-1.)*uSize.x,max(-p.y,p.y-1.)*uSize.y);return uCold*step(w.y,300.)*mix(texture2D(uWind,p).g,.92,smoothstep(0.,18.,o));}
 float cloudShade(vec3 w){float c=nz((w.xz-uDrift)*.0031+w.y*.001).r;return mix(1.,.42+.58*smoothstep(.62,.38,c),uCloudy*(1.-uFlat));}
 vec3 skyTone(vec3 d){float h=max(d.y,0.);vec3 c=mix(uHorizon,uZenith,1.-exp(-h*3.6));float s=max(dot(d,uSunDir),0.);return c+uFogSun*(pow(s,6.)*.22+pow(s,40.)*.35)*(1.-uNight*.8);}
 vec3 lamp(vec4 L,vec3 w,vec3 n){vec3 d=L.xyz-w;float r=dot(d,d);return uLampCol*L.w*(.35+.65*max(dot(n,normalize(d)),0.))/(1.+r*.34)*smoothstep(260.,20.,r);}

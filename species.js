@@ -29,7 +29,7 @@ const SPECIES = [
     spread: 0.01,
     reach: 2,
     note: 'Cyanobacteria that glue loose sand together, pull nitrogen from the air and help rain soak in.',
-    needs: { water: [1, 4, 45, 70], shade: [_, _, 40, 70], temp: [_, _, 41, 48] },
+    needs: { water: [1, 4, 45, 70], shade: [_, _, 40, 70], temp: [1, 3, 41, 48] },
     gives: { shade: 0, block: 0, litter: 6, fix: 9, sweat: 0, hold: 0.3, bind: 0.75, loosen: 0 },
   },
   {
@@ -114,7 +114,7 @@ const SPECIES = [
       soil: [3, 7, X, X],
       wind: [_, _, 6, 8.5],
       shade: [_, _, 45, 75],
-      temp: [_, _, 37, 42],
+      temp: [-1, 2.5, 37, 42],
     },
     gives: { shade: 0.06, block: 0.05, litter: 12, fix: 20, sweat: 0.12, hold: 0.2, bind: 0.3, loosen: 0.65 },
   },
@@ -677,6 +677,18 @@ const MOSS = {
   high: 'thick moss',
 };
 
+const SNOWFALL = {
+  id: 'snow',
+  name: 'Snow',
+  unit: '% covered',
+  cold: true, // only asked about where it can snow
+  min: 0,
+  max: 100,
+  ramp: ['#6f8a4f', '#a9b98a', '#c9d6dc', '#e4edf5', '#ffffff'],
+  low: 'bare ground',
+  high: 'deep snow',
+};
+
 const BANK = {
   id: 'asleep',
   name: 'Seeds in the soil',
@@ -814,6 +826,7 @@ if (typeof module !== 'undefined')
     TEXTURE,
     BREW,
     MOSS,
+    SNOWFALL,
     BANK,
     RAIN,
     GOALS,

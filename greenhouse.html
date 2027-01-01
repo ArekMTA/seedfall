@@ -1,5 +1,5 @@
 <!DOCTYPE html><meta charset=utf-8><body style="margin:0;background:#000"><canvas id=v></canvas>
-<script src=three.min.js></script><script src=species.js></script><script src=describe.js></script><script src=sim.js></script><script src=core.js></script><script src=sky.js></script><script src=post.js></script><script src=flora.js></script>
+<script src=three.min.js></script><script src=calendar.js></script><script src=species.js></script><script src=biomes.js></script><script src=describe.js></script><script src=foods.js></script><script src=config.js></script><script src=terrain.js></script><script src=weather.js></script><script src=records.js></script><script src=sim.js></script><script src=layers.js></script><script src=core.js></script><script src=sky.js></script><script src=post.js></script><script src=flora.js></script><script src=jungle.js></script><script src=alpine.js></script>
 <script>
 const Q=new URLSearchParams(location.search),w=+Q.get('w')||1200,h=+Q.get('h')||700,ids=(Q.get('p')||'').split(',').filter(Boolean),gl=new THREE.WebGLRenderer({canvas:v,antialias:false});gl.setSize(w,h,false);gl.shadowMap.enabled=true;gl.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(+Q.get('fov')||40,w/h,.1,2000),sky=new Sky(scene),post=new Post(gl);post.size(w,h,4);

@@ -22,8 +22,11 @@ const count = (w, k) => w.sp.reduce((n, a) => n + a.reduce((m, v) => m + (v === 
 const avg = (a) => a.reduce((x, y) => x + y) / a.length;
 const verbose = process.argv.includes('-v');
 
-const picked = process.argv.slice(2).map(Number).filter(Boolean);
-for (const seed of picked.length ? picked : [1, 2, 3]) {
+// node test.js 2 crater: only that planet, and only that part. The parts can run side by side
+const picked = process.argv.slice(2).map(Number).filter(Boolean),
+  parts = ['desert', 'crater', 'highland'].filter((p) => process.argv.includes(p)),
+  seeds = (part) => (parts.length && !parts.includes(part) ? [] : picked.length ? picked : [1, 2, 3]);
+for (const seed of seeds('desert')) {
   // 1. Untouched desert stays desert; late species find no home in it
   let w = new World(seed);
   for (let t = 0; t < 10 * LAP; t++) w.tick();
@@ -229,6 +232,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
         put = Array(N).fill(0);
       OLD_KINDS.forEach((id, k) => (put[k] = k + 1));
       delete d.n;
+      for (const a of ['n', 'm']) d.rec[a].length = OLD_KINDS.length; // it kept a record of those kinds only
       const b = btoa(String.fromCharCode(...put));
       for (const a of ['p', 's', 'rp']) d[a].length = 3; // as it was, with crust among the ground plants
       for (const l of [0, 1, 2]) d.p[l][0] = b;
@@ -283,8 +287,8 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
     }
     assert.equal(
       Object.keys(seen).length,
-      SPELLS.length - 1,
-      'every kind of weather comes, but for the gale of the crater: ' + JSON.stringify(seen),
+      SPELLS.length - 3,
+      'every kind of weather comes, but for what belongs to the crater and the highland: ' + JSON.stringify(seen),
     );
     const under = (id, f) => {
       const [a, b] = [0, 1].map((on) => {
@@ -663,7 +667,7 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
       odd.forEach((d) => assert(c.food.fill(9) && c.mix(PARTS[DISHES.indexOf(d)]).dish === d && c.make(d)));
       // Whatever you put in, it goes wrong in a way that has a name, and always the same way
       const seen = {};
-      for (let m = 1; m < 1 << FOODS.length; m += 1 + ((m * 7) % 61)) {
+      for (let m = 1; m < 1 << FOODS.length; m += 1 + ((m * 7) % 4001)) {
         const ks = FOODS.map((f, k) => k).filter((k) => (m >> k) & 1);
         if (ks.length > TRAY || dishOf(ks) >= 0) continue;
         const f = flopOf(ks);
@@ -1128,13 +1132,12 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
   );
 }
 // The steamy crater: bare lava stays bare, soil has to be made and held, and what you carry goes with you
-for (const seed of picked.length ? picked : [1, 2, 3]) {
+for (const seed of seeds('crater')) {
   const names = (w) => w.kinds.filter((k) => w.awake[k]).map((k) => SPECIES[k].id);
   const home = new World(seed);
   let w = new World(seed, false, 'crater');
   assert(
-    w.kinds.every((k) => SPECIES[k].home === 'crater' || SPECIES[k].also === 'crater') &&
-      w.kinds.filter((k) => home.kinds.includes(k)).length === 5,
+    w.kinds.every((k) => SPECIES[k].lives.includes('crater')) && w.kinds.filter((k) => home.kinds.includes(k)).length === 5,
     'its own plants grow there, and a few that suit both places',
   );
   // Hardly a breath of wind, no river, and vents where nothing can root
@@ -1219,5 +1222,82 @@ for (const seed of picked.length ? picked : [1, 2, 3]) {
   assert(z.bio === BIOMES.crater && z.goal === w.goal && z.food.every((v, k) => v === w.food[k]), 'it is saved as a crater');
   assert.deepEqual([...z.sp[1]], [...w.sp[1]]);
   for (const a of [w.temp, w.hum, w.water, w.soil, w.nitro, w.elev]) assert(a.every(Number.isFinite));
+}
+// The cold highland: snow keeps nearly everything asleep until plants trap enough warmth to push it back
+for (const seed of seeds('highland')) {
+  const HIGH = BIOMES.highland;
+  let w = new World(seed, false, 'highland');
+  assert(
+    w.kinds.every((k) => SPECIES[k].lives.includes('highland')) && w.kinds.some((k) => SPECIES[k].home !== 'highland'),
+    'its own plants grow there, and some from elsewhere',
+  );
+  for (let t = 0; t < 3 * LAP; t++) w.tick();
+  const snowy = (q) => q.snow.filter((v) => v > 30).length / N;
+  assert(avg(w.temp) < 3 && snowy(w) > 0.5, `left alone it stays under snow, not ${avg(w.temp)} and ${snowy(w)}`);
+  assert.deepEqual(
+    w.kinds
+      .filter((k) => w.awake[k])
+      .map((k) => SPECIES[k].id)
+      .sort(),
+    [...HIGH.starters].sort(),
+    'nothing else wakes in snow',
+  );
+  assert(!w.vents?.length && !w.course.length, 'no vents and no river');
+  // Its weather is its own
+  for (const id of ['blizzard', 'thaw'])
+    for (const b in BIOMES) {
+      const q = b === 'highland' ? w : new World(seed, false, b);
+      assert.equal(SPELLS.find((s) => s.id === id).odds(q) > 0, b === 'highland', id + ' in ' + b);
+    }
+  w = new World(seed, false, 'highland');
+  const before = avg(w.temp),
+    ever = new Set();
+  // Ten months: it thaws slowly
+  for (let t = 0; t < 10 * 400; t++) {
+    const R = 7 + (t / 400) * 0.55,
+      spot = () => {
+        const x = Math.round(48 + (w.rand() * 2 - 1) * R),
+          y = Math.round(36 + (w.rand() * 2 - 1) * R);
+        return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x;
+      };
+    if (t % 6 === 0) {
+      for (let n = 0, got = 0; n < 160 && got < 12; n++) {
+        const i = spot();
+        if (i >= 0) for (let l = 0; l < w.sp.length; l++) if (w.gather(l, i)) got++;
+      }
+      for (let n = 0; n < 25; n++) {
+        const i = spot();
+        if (i < 0) continue;
+        let pick = -1,
+          score = 0.5;
+        for (const k of w.kinds) {
+          const s = SPECIES[k],
+            q = w.fit(k, i);
+          if (q <= 0.5 || !w.seeds[k] || !w.room(k, i) || (s.layer === 2 && (i + ((i / W) | 0)) % 2)) continue;
+          const now = s.stage * 0.5 + q + w.rand() * 1.3;
+          if (now > score) ((score = now), (pick = k));
+        }
+        if (pick >= 0) w.plant(pick, i);
+      }
+      w.make(DISHES.find((d) => d.id === 'crumble'));
+    }
+    w.wait(1 / 1.6);
+    w.tick();
+    if (t % 48 === 0) for (const id in w.stats.grown) if (w.stats.grown[id] > 2) ever.add(id);
+  }
+  console.log(
+    `highland ${seed}: goal ${w.goal} of ${HIGH.goals.length}, grown ${ever.size} of ${w.kinds.length}, ${before.toFixed(1)} to ${avg(w.temp).toFixed(1)} °C, snow ${(snowy(w) * 100).toFixed(0)}%, tarn ${(w.stats.tarn * 100).toFixed(0)}%`,
+  );
+  assert(avg(w.temp) > before + 4 && snowy(w) < 0.3, 'plants bring the thaw');
+  assert.equal(
+    ever.size,
+    w.kinds.length,
+    'everything can grow there: ' + w.kinds.map((k) => SPECIES[k].id).filter((id) => !ever.has(id)),
+  );
+  assert(w.goal >= HIGH.goals.length - 2, 'and the last goals are within reach');
+  const z = World.load(JSON.parse(JSON.stringify(w.save())));
+  assert(z.bio === HIGH && z.goal === w.goal, 'it is saved as a highland');
+  assert(Math.abs(snowy(z) - snowy(w)) < 0.02 && Math.abs(avg(z.temp) - avg(w.temp)) < 0.2, 'with its snow and its warmth');
+  for (const a of [w.temp, w.hum, w.water, w.soil, w.nitro, w.elev, w.snow]) assert(a.every(Number.isFinite));
 }
 console.log('ok');

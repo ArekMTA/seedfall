@@ -830,6 +830,7 @@ class PlantGeo extends Geo {
     cell,
     cols,
     bloom,
+    fruit,
     o = {},
   }) {
     const turn = this.dice(0, 6.28),
@@ -868,6 +869,29 @@ class PlantGeo extends Geo {
       });
       if (bloom)
         this.dots(x, y, z, R * 1.04, R * flat * 1.04, R * 1.04, bloom.n * (R / blob) ** 2, bloom.size, bloom.cell, bloom.cols);
+      // Fruit hangs round the sides and underneath
+      if (fruit && this.q === 1)
+        for (let i = this.many(fruit.n * (R / blob) ** 2); i > 0; i--) {
+          const a = this.r() * 6.28,
+            up = this.rand(-0.75, 0.35),
+            k = R * Math.sqrt(1 - up * up) * 1.02,
+            s = fruit.r * this.rand(0.85, 1.15);
+          this.ball(
+            x + Math.cos(a) * k,
+            y + R * flat * up,
+            z + Math.sin(a) * k,
+            s,
+            s * 0.94,
+            s,
+            fruit.cols[i % fruit.cols.length],
+            {
+              kind: 2,
+              seg: 6,
+              sway: 0.4,
+              ao: 1,
+            },
+          );
+        }
     };
     for (let i = 0; i < limbs; i++) {
       const u = i ? Math.sqrt((i + 0.4) / limbs) : 0.1,
@@ -1743,6 +1767,7 @@ function farPlantMaterial(F, tree) {
       SWAY +
       `ao=aK.z;bool cardy=aK.x<.5||(aK.x>2.5&&aK.x<3.5);through=cardy?.62:aK.x>3.5&&aK.x<4.5?.85:0.;soft=cardy||aK.x>3.5?.55:.1;if(aK.x>.5&&aK.x<1.5){vC*=.9;${tree ? 'float mo=texture2D(uLive,w.xz/uSize+.5).g*step(w.y,300.);vC=mix(vC,vec3(.13,.20,.05),smoothstep(.3,.8,mo)*.75);' : ''}}if(aK.x>6.5)vC*=.8;
 if(uFall>0.&&aK.x<.5){float q=nz(w.xz*.013+w.y*.02).r;float f=smoothstep(q*.7,q*.7+.35,uAutumn*uFall);float l=dot(vC,vec3(.3,.6,.1));vC=mix(vC,l*mix(vec3(2.5,1.4,.3),vec3(2.6,.9,.28),nz(w.xz*.05).g),f*.9);}
+if(uCold>.5)vC=mix(vC,SNOW,smoothstep(.1,.7,wn.y+.2*position.y)*smoothstep(.25,.9,snowAt(w.xyz))*.75);
 if(uScan>.5)vC=mix(vC,vec3(dot(vC,vec3(.33)))*vec3(1.05,1.,.95),.55);`,
     fhead: 'varying vec3 vK;uniform sampler2D uAtlas;uniform float uScan,uFlat;',
     frag:
@@ -1757,7 +1782,7 @@ function cardMaterial(F, l) {
     side: THREE.DoubleSide,
     alphaToCoverage: true,
     uniforms: { uPic: { value: null }, uFall: { value: F.fall || 0 } },
-    head: 'varying float vFall,vMoss;varying vec2 vCell;uniform float uFall;\n',
+    head: 'varying float vFall,vMoss,vSnow;varying vec2 vCell;uniform float uFall;\n',
     vert: `vC=vec3(1.);
 #ifdef USE_INSTANCING_COLOR
 vC=instanceColor;
@@ -1768,11 +1793,11 @@ float flip=fract(root.x*7.31+root.z*3.17)<.5?-1.:1.;
 vCell=vec2(mod(M[0].w,3.),floor(M[0].w/3.+.01));
 w=vec4(root+rt*position.x*wide*flip+vec3(0.,position.y*tall,0.)+vec3(d.x,0.,d.y)*normal.x*wide*.6,1.);
 wn=normalize(rt*(uv.x-.5)*1.5*flip+vec3(d.x,0.,d.y)*.55+vec3(0.,.25+uv.y*.6,0.));}
-ao=.55+.35*uv.y;through=${['.5', '.5', '.55'][l]};soft=.5;vFall=0.;vMoss=${l === 2 ? 'smoothstep(.3,.8,texture2D(uLive,M[3].xz/uSize+.5).g)*.75' : '0.'};
+ao=.55+.35*uv.y;through=${['.5', '.5', '.55'][l]};soft=.5;vSnow=smoothstep(.25,.9,snowAt(w.xyz));vFall=0.;vMoss=${l === 2 ? 'smoothstep(.3,.8,texture2D(uLive,M[3].xz/uSize+.5).g)*.75' : '0.'};
 if(uFall>0.){float q=nz(w.xz*.013).r;vFall=smoothstep(q*.7,q*.7+.35,uAutumn*uFall)*.9;}`,
-    fhead: 'varying float vFall,vMoss;varying vec2 vCell;uniform sampler2D uPic;uniform float uScan,uFlat;',
+    fhead: 'varying float vFall,vMoss,vSnow;varying vec2 vCell;uniform sampler2D uPic;uniform float uScan,uFlat;',
     frag: `${SHEER}vec4 t=texture2D(uPic,(floor(vCell+.5)+clamp(vUv,.006,.994))/vec2(3.,2.));float px=length(fwidth(vUv))*${CARD}.;alpha=clamp((t.a*(1.+clamp(px-1.,0.,6.)*.03)-.5)/max(fwidth(t.a),.25)+.5,0.,1.);if(alpha<.1)discard;
-vec3 p=t.rgb/max(t.a,.02);p*=p;float l=dot(p,vec3(.3,.6,.1));p=mix(p,l*mix(vec3(2.5,1.4,.3),vec3(2.6,.9,.28),fract(vC.r*37.)),vFall*smoothstep(.0,.03,p.g-p.r*.9));p=mix(p,vec3(.10,.155,.04),vMoss*(1.-smoothstep(-.02,.01,p.g-p.r*.9)));alb*=p;
+vec3 p=t.rgb/max(t.a,.02);p*=p;float l=dot(p,vec3(.3,.6,.1));p=mix(p,l*mix(vec3(2.5,1.4,.3),vec3(2.6,.9,.28),fract(vC.r*37.)),vFall*smoothstep(.0,.03,p.g-p.r*.9));p=mix(p,vec3(.10,.155,.04),vMoss*(1.-smoothstep(-.02,.01,p.g-p.r*.9)));p=mix(p,vec3(.72,.78,.87),vSnow*smoothstep(.02,.16,l+vUv.y*.06)*(.35+.5*vUv.y));alb*=p;
 if(uScan>.5){alb=mix(alb,vec3(dot(alb,vec3(.33)))*vec3(1.05,1.,.95),.55);alpha*=mix(.45,1.,uFlat);}`,
   });
 }
@@ -1808,6 +1833,7 @@ alb=mix(alb,mix(vec3(.06,.115,.028),vec3(.25,.36,.085),q2.r*.7+q.r*.3),mo*.94);a
 else if(kind>6.5){alb*=.8+.4*nz(vL.xz*.9+vL.y).r;soft=.6;}
 else if(kind<2.5){vec4 b=nz(vL.xy*.7+vL.z*.6),b2=nz(vec2(vL.x*3.+vL.z*3.,vL.y*3.));alb*=.84+.32*b.r;alb+=vec3(.30,.28,.2)*smoothstep(.13,.03,b2.b)*.45*smoothstep(9.,2.,length(cameraPosition-vW));gloss=.16;soft=.25;through=.06;}
 else{through=.85;soft=.6;alb*=.92+.16*nz(vW.xz*.4).r;}
+if(uCold>.5&&kind<4.5){float sn=snowAt(vW);if(sn>.15){vec4 q=nz(vW.xz*.8+vW.y*.37);float s=smoothstep(.15,.62,N.y*.62+(q.r-.5)*.9+.42*(sn-.5))*smoothstep(.15,.5,sn);alb=mix(alb,SNOW,s*.9);through*=1.-s*.8;gloss*=1.-s;ao=mix(ao,1.,s*.4);}}
 if(uScan>.5){alb=mix(alb,vec3(dot(alb,vec3(.33)))*vec3(1.05,1.,.95),.55);if(uFlat<.5){if(cardy)alpha*=.4;else alpha=.5;}}`,
   });
 }

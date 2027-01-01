@@ -12,8 +12,8 @@ class Flight {
     this.way = null; // on a hop, the direction it goes in
     this.q = new THREE.Quaternion();
     this.turn = new THREE.Matrix3(); // how the planet is turned, for its shader
-    this.spots = [new THREE.Vector3(0, 0, 9), new THREE.Vector3(0, 0, 9)]; // the desert and the crater on it, and how green each is
-    this.grown = new THREE.Vector2();
+    this.spots = [0, 1, 2].map(() => new THREE.Vector3(0, 0, 9)); // the desert, the crater and the highland on it, and how green each is
+    this.grown = new THREE.Vector3();
     // The engine: a soft cone of light under the ship, seen in space and on the way down
     this.flame = new THREE.Mesh(
       new THREE.CylinderGeometry(0.42, 0.06, 1, 24, 1, true).translate(0, -0.5, 0),
@@ -74,7 +74,7 @@ float band=exp(-b*b*16.)*(m*.7+n*.4);c.rgb=vec3(.010,.013,.032)+vec3(.09,.08,.16
       420,
       shader({
         uniforms: { uM: { value: this.turn }, uSpots: { value: this.spots }, uGrown: { value: this.grown } },
-        head: `uniform mat3 uM;uniform vec3 uSpots[2];uniform vec2 uGrown;float n3(vec3 p,float s){vec3 a=abs(normalize(p));a*=a*a;a/=a.x+a.y+a.z;p*=s;return nz(p.yz).r*a.x+nz(p.xz+.37).r*a.y+nz(p.xy+.71).r*a.z;}
+        head: `uniform mat3 uM;uniform vec3 uSpots[3],uGrown;float n3(vec3 p,float s){vec3 a=abs(normalize(p));a*=a*a;a/=a.x+a.y+a.z;p*=s;return nz(p.yz).r*a.x+nz(p.xz+.37).r*a.y+nz(p.xy+.71).r*a.z;}
 float land(vec3 p){vec3 w=p+(n3(p,.0011)-.5)*150.;return n3(w,.0016)*.62+n3(w,.0052)*.26+n3(p,.017)*.12;}`,
         frag: `vec3 V=normalize(cameraPosition-vW),N=normalize(vN),p=vP;float h=land(p),e=2.4;vec3 t=normalize(cross(vec3(0.,1.,0.),p)),u=normalize(cross(p,t));
 float hx=land(p+t*e*2.),hy=land(p+u*e*2.);N=normalize(N-(uM*t*(hx-h)+uM*u*(hy-h))*5.5);
@@ -84,6 +84,7 @@ vec3 o=normalize(p);float w=(n3(p,.012)-.5)*.10,q=distance(o,uSpots[0])+w,z=dist
 a=mix(a,mix(vec3(.10,.20,.07),vec3(.24,.36,.12),n3(p,.03)),smoothstep(.20,.09,q)*uGrown.x*.92);
 a=mix(a,vec3(.040,.030,.036),smoothstep(.34,.17,z)*.93);a+=vec3(.26,.15,.09)*smoothstep(.024,.0,abs(z-.15));a=mix(a,mix(vec3(.05,.15,.06),vec3(.13,.27,.09),n3(p,.03)),smoothstep(.15,.11,z)*uGrown.y*.95);
 a=mix(a,vec3(.86,.84,.82),smoothstep(.13,.0,z)*smoothstep(.46,.62,n3(p+vec3(uTime*.6,0.,0.),.016))*.6);
+{float y=distance(o,uSpots[2])+w*.9,pk=1.-abs(n3(p,.011)-.5)*3.2,m=smoothstep(.34,.14,y);a=mix(a,mix(vec3(.25,.26,.29),vec3(.90,.93,.97),smoothstep(.15,.55,pk+(.24-y)*1.6)),m*.96);a=mix(a,mix(vec3(.10,.20,.08),vec3(.26,.34,.13),n3(p,.03)),smoothstep(.13,.07,y)*uGrown.z*.9);N=normalize(N+(uM*t*(n3(p+t*e*2.,.011)-n3(p,.011))+uM*u*(n3(p+u*e*2.,.011)-n3(p,.011)))*9.*m);}
 float d=dot(N,uSunDir),g=dot(normalize(vN),uSunDir),lit=smoothstep(-.06,.9,d)*smoothstep(-.14,.12,g);c.rgb=a*(vec3(1.5,1.32,1.12)*lit*1.25+vec3(.016,.018,.035));
 float f=pow(1.-max(dot(normalize(vN),V),0.),3.);c.rgb=mix(c.rgb,vec3(1.,.62,.36)*smoothstep(-.2,.6,g)*1.15,clamp(f*.85+.05,0.,1.)*smoothstep(-.2,.3,g));`,
       }),

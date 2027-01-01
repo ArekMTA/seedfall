@@ -1,8 +1,8 @@
 /* A small picture of every plant's seed, drawn after the real ones, for the markers over ripe plants.
    All sit in one texture of COLS by ROWS squares, in the order of SPECIES. */
 const SEED_COLS = 8,
-  SEED_ROWS = 7, // the last three are for foods
-  SEED_FOOD = 32; // the square of the first food
+  SEED_ROWS = 10, // the last four are for foods
+  SEED_FOOD = 48; // the square of the first food
 // What every seed, food and dish is drawn with. All fit a square 134 across, with its middle at 0, 0
 const PEN = (() => {
   const PALE = 'rgba(255,240,205,.92)',
@@ -474,6 +474,178 @@ const SEED_ART = (() => {
       rim(c, [p]);
       fill(c, p, '#fffde0', '#cfd67c', 0, -14, 52);
       dot(c, 0, -10, 9, '#f0b53c');
+    },
+    // A silver branching sprig
+    reindeer(c) {
+      const d =
+        'M0 52C-4 30 4 20 0 0M0 24C-12 14-26 12-30-6M-20 10C-32 10-40 4-46-4M0 8C14 0 26-4 30-20M18-2C32 0 40-6 46-14M0 0C-8-14-18-22-16-42M0 0C6-16 16-26 12-46M-28-4Q-28-16-36-24M28-16Q24-28 32-38';
+      c.lineCap = 'round';
+      for (const [w, s] of [
+        [25, 'rgba(255,240,205,.92)'],
+        [18, '#38200f'],
+        [11, '#b9cabb'],
+        [4, '#f1f5e6'],
+      ])
+        line(c, d, s, w);
+    },
+    // A toothed cup with the seeds showing
+    campion(c) {
+      const p = P('M-24-30L-14-46L-5-32L0-50L5-32L14-46L24-30C34-4 32 38 0 50C-32 38-34-4-24-30Z');
+      rim(c, [p]);
+      fill(c, p, '#f5a9c8', '#a5476f');
+      line(c, 'M-12-22Q-24 10-8 42M12-22Q24 10 8 42M0-24V46', 'rgba(120,36,72,.55)', 3);
+      dot(c, 0, -28, 19, '#5b2c35', 7);
+      for (const x of [-9, 0, 9]) dot(c, x, -28, 4, '#e6b27c', 3.4);
+      shine(c, -17, 4, 3, 10, 0.1);
+    },
+    // A seed on a long silver feather
+    avens(c) {
+      const t = P('M2 24C-16 2-14-32 12-54C10-34 24-10 6 24Z'),
+        p = P('M4 18C16 26 14 46 2 54C-10 46-12 26 4 18Z');
+      rim(c, [t, p]);
+      fill(c, t, '#fffdf4', '#c9c2b0', 0, -20, 50);
+      line(c, 'M3 22C-4 0-2-26 10-48M1 6L-10-4M2 4L14-6M0-10L-9-20M2-12L14-22M4-26L-2-34', 'rgba(130,110,84,.6)', 2.5);
+      fill(c, p, '#c98f58', '#6d4224', 0, 30, 26);
+    },
+    // A blue berry with a bloom on it
+    juniper(c) {
+      const l = P(
+          'M-6-26C-30-26-46-38-50-54C-28-54-10-46-6-26ZM6-26C30-26 46-38 50-54C28-54 10-46 6-26ZM-5-26C-10-40-6-52 0-58C6-52 10-40 5-26Z',
+        ),
+        p = oval(36, 35, 0, 14);
+      rim(c, [l, p]);
+      fill(c, l, '#9fc79a', '#3a6b52', 0, -36, 50);
+      fill(c, p, '#9db1de', '#2f3f76');
+      line(c, 'M0 8L-10 0M0 8L10 0M0 8V20', '#24305c', 4);
+      shine(c, -17, 2, 5, 9);
+    },
+    // One dry bell
+    heather(c) {
+      const p = P('M0-44C26-44 36-16 32 12L24 40L12 26L0 46L-12 26L-24 40L-32 12C-36-16-26-44 0-44Z');
+      c.lineCap = 'round';
+      line(c, 'M0-44Q2-52 8-54', 'rgba(255,240,205,.92)', 15);
+      line(c, 'M0-44Q2-52 8-54', '#38200f', 8);
+      rim(c, [p]);
+      fill(c, p, '#e6a8e0', '#8a4596');
+      line(c, 'M-12-34Q-20 0-12 24M12-34Q20 0 12 24', 'rgba(96,36,104,.5)', 3);
+      shine(c, -18, -12, 4, 11, 0.2);
+    },
+    // A tuft of white with a seed in the middle of it
+    cottongrass(c) {
+      const h = P(hairs(0, 34, -2.72, -0.42, 15, 76)),
+        p = oval(9, 16, 0, 32);
+      rim(c, [h, p]);
+      line(c, hairs(0, 34, -2.72, -0.42, 15, 76), '#fffdf4', 6);
+      line(c, hairs(0, 34, -2.6, -0.54, 11, 60), 'rgba(196,186,160,.7)', 2);
+      fill(c, p, '#b9824e', '#5d3a20', 0, 26, 22);
+    },
+    // The berry, crown up
+    blueberry(c) {
+      const p = oval(44, 42, 0, 4);
+      rim(c, [p]);
+      fill(c, p, '#8ea6e6', '#2c3a7c');
+      const s = P('M0-26L7-15L20-18L14-6L22 5L9 5L0 16L-9 5L-22 5L-14-6L-20-18L-7-15Z');
+      fill(c, s, '#4d5c9e', '#1c2550', 0, -6, 26);
+      dot(c, 0, -5, 6, '#6f82c4');
+      shine(c, -28, 2, 5, 11, 0.2);
+    },
+    // A seed potato that has started without you
+    potato(c) {
+      const s = P('M-4-26C-14-36-12-50-2-56C6-48 8-36 4-26ZM16-20C18-36 28-42 38-42C38-30 32-20 24-14Z'),
+        p = P('M-44 4C-46-24-16-34 10-28C40-24 52-2 42 22C32 44 0 46-20 40C-36 36-44 22-44 4Z');
+      rim(c, [s, p]);
+      fill(c, s, '#f4f0c8', '#b48ac0', 0, -30, 30);
+      fill(c, p, '#eccb8c', '#a06f3a');
+      for (const [x, y] of [
+        [-18, 12],
+        [8, 22],
+        [24, 2],
+        [-4, -8],
+      ])
+        line(c, `M${x - 6} ${y}Q${x} ${y + 5} ${x + 6} ${y}`, '#7d5228', 3.5);
+      shine(c, -28, -6, 4, 8, 0.6);
+    },
+    // A winged seed, like a butterfly
+    birch(c) {
+      const w = P('M0-14C-22-46-54-34-50-6C-48 20-20 30 0 14C20 30 48 20 50-6C54-34 22-46 0-14Z'),
+        p = P('M0-30C12-18 14 14 0 34C-14 14-12-18 0-30Z');
+      line(c, 'M0-28L-7-50M0-28L7-50', 'rgba(255,240,205,.92)', 12);
+      rim(c, [w, p]);
+      line(c, 'M0-28L-7-50M0-28L7-50', '#38200f', 5);
+      fill(c, w, '#fbe9b8', '#cf9d4e', 0, 0, 60);
+      line(c, 'M-14-8Q-32-16-42-10M-14 2Q-30 2-40 6M14-8Q32-16 42-10M14 2Q30 2 40 6', 'rgba(140,90,36,.5)', 2.5);
+      fill(c, p, '#c98d4c', '#6d4220', -2, -8, 34);
+    },
+    // A closed cone
+    stonepine(c) {
+      const p = P('M0-54C26-42 40-10 36 18C32 42 16 52 0 52C-16 52-32 42-36 18C-40-10-26-42 0-54Z');
+      rim(c, [p]);
+      fill(c, p, '#b58a86', '#5a3644');
+      c.save();
+      c.clip(p);
+      for (let y = 0; y < 6; y++)
+        for (let x = -2; x < 3; x++) {
+          const X = x * 20 + (y % 2) * 10,
+            Y = -42 + y * 18;
+          line(c, `M${X - 10} ${Y}Q${X} ${Y + 20} ${X + 10} ${Y}`, '#3c202c', 3.5);
+          dot(c, X, Y + 6, 3, '#e2bd9a');
+        }
+      c.restore();
+      shine(c, -19, -10, 3.5, 11, 0.2);
+    },
+    // The berry, seeds and all
+    strawberry(c) {
+      const l = P('M0-28C-10-44-26-48-38-42C-34-28-20-22 0-24C20-22 34-28 38-42C26-48 10-44 0-28ZM-5-28L0-56L5-28Z'),
+        p = P('M0-26C20-38 44-26 40 0C36 28 14 48 0 54C-14 48-36 28-40 0C-44-26-20-38 0-26Z');
+      rim(c, [l, p]);
+      fill(c, p, '#ff7a62', '#b01f2c');
+      for (const [x, y] of [
+        [-22, -6],
+        [0, -8],
+        [22, -6],
+        [-12, 10],
+        [12, 10],
+        [0, 26],
+        [-18, 24],
+        [18, 24],
+      ])
+        dot(c, x, y, 2.6, '#ffe39a', 4);
+      fill(c, l, '#b6dc78', '#4a8a3c', 0, -36, 40);
+      shine(c, -29, 4, 3, 7, 0.1);
+    },
+    // A sprig, top pair open
+    mint(c) {
+      const a = P(
+          'M0-4C-20-34-10-50 0-58C10-50 20-34 0-4ZM-2 4C-30 2-48-14-52-30C-30-34-8-22-2 4ZM2 4C30 2 48-14 52-30C30-34 8-22 2 4Z',
+        ),
+        b = P('M-2 30C-24 32-38 22-44 10C-26 4-8 12-2 30ZM2 30C24 32 38 22 44 10C26 4 8 12 2 30Z');
+      line(c, 'M0 0V54', 'rgba(255,240,205,.92)', 18);
+      line(c, 'M0 0V53', '#38200f', 12);
+      rim(c, [b, a]);
+      line(c, 'M0 0V53', '#7f6a5c', 5);
+      fill(c, b, '#8ed29a', '#2f7f54', 0, 20, 46);
+      fill(c, a, '#b4ecae', '#3c9a64', 0, -20, 50);
+      line(c, 'M0-10V-46M-8 0Q-26-8-42-24M8 0Q26-8 42-24M-8 27Q-22 24-34 16M8 27Q22 24 34 16', 'rgba(30,96,62,.6)', 2.5);
+    },
+    // A pip
+    apple(c) {
+      const p = P('M4-52C26-28 34 2 24 28C16 48-16 48-24 28C-34 2-18-34 4-52Z');
+      rim(c, [p]);
+      fill(c, p, '#b5703c', '#4f2814');
+      line(c, 'M8-34Q18 0 10 30', 'rgba(50,20,8,.5)', 3);
+      shine(c, -13, 0, 4.5, 13, 0.1);
+    },
+    // A bulb with its first green tip
+    bluebell(c) {
+      const t = P('M-9-16C-12-34-4-50 4-58C10-46 12-30 9-16Z'),
+        h = P('M-14 44L-20 56M-4 46L-5 58M6 46L8 58M16 43L23 54'),
+        p = P('M0-26C14-14 38-4 34 22C30 42 14 48 0 48C-14 48-30 42-34 22C-38-4-14-14 0-26Z');
+      rim(c, [t, h, p]);
+      line(c, 'M-14 44L-20 56M-4 46L-5 58M6 46L8 58M16 43L23 54', '#e6d3a8', 4);
+      fill(c, t, '#c4e884', '#4f9a4a', 0, -36, 30);
+      fill(c, p, '#fff3dc', '#c2a2c8');
+      line(c, 'M-4-18Q-26 14-10 44M4-18Q26 14 10 44M0-18V46', 'rgba(120,84,132,.45)', 2.5);
+      shine(c, -20, 12, 3.5, 9, 0.2);
     },
   };
 })();

@@ -47,6 +47,8 @@ class Sky {
 float cloudAt(vec2 p){vec4 a=nz(p*.045+uDrift*.00055),b=nz(p*.13-uDrift*.0004+a.g*.05),c=nz(p*.41+a.r*.06);return a.r*.62+b.g*.28+c.r*.13;}
 // Distant mesas: flat tops and broken shoulders, drawn as soft layers of haze
 float mesa(float u,float s,float k){float a=textureLod(uNoise,vec2(u*k,s*.37),0.).r,b=textureLod(uNoise,vec2(u*k*4.,s*.7),0.).g,c=textureLod(uNoise,vec2(u*k*14.,s),0.).r;float top=smoothstep(.53,.575,a)*.55+smoothstep(.66,.69,a)*.42;return top*(.86+b*.2)+b*.24+c*.03;}
+// Mountains: sharp ridges, one behind another, where it is cold
+float peak(float u,float s,float k){float a=textureLod(uNoise,vec2(u*k*.9,s*.37),0.).r,b=textureLod(uNoise,vec2(u*k*3.1,s*.7),0.).g,c=textureLod(uNoise,vec2(u*k*11.,s),0.).r;return smoothstep(.34,.72,a)*(1.-abs(b-.5)*2.4)+(1.-abs(c-.5)*2.)*.11+.16;}
 void main(){
   vec3 d=normalize(vD);float up=d.y,sd=dot(d,uSunDir);vec3 c=skyTone(vec3(d.x,max(up,0.),d.z));
   float day=1.-uNight;
@@ -71,8 +73,8 @@ void main(){
   // A rainbow, opposite the sun, as rain moves off
   if(uBow>.01){float a=acos(clamp(dot(d,-uSunDir),-1.,1.))*57.3;float t=(a-39.5)/3.2;vec3 rb=clamp(vec3(1.2-abs(t-.95)*2.6,1.1-abs(t-.55)*2.6,1.1-abs(t-.12)*2.4),0.,1.);c+=rb*uBow*day*.30*smoothstep(0.,.08,up)*step(-.4,t)*step(t,1.5);c*=1.+.06*uBow*step(a,39.);}
   // Mesas on the horizon
-  {float az=atan(d.x,d.z)/6.28318;vec3 hz=mix(uFogCol,uFogSun,(pow(max(sd,0.),3.)*.35+pow(max(sd,0.),18.)*.35)*(1.-uNight*.7));for(int i=0;i<3;i++){float f=float(i);float h=mesa(az+f*.31,3.7+f*2.3,2.+f)*(.088-f*.022)+.008;float e=smoothstep(h+.0018,h-.0018,up);
-     float layer=textureLod(uNoise,vec2(az*6.,up*9.+f),0.).r;vec3 rock=mix(mix(vec3(.56,.30,.27),vec3(.24,.24,.27),uAsh),vec3(.42,.37,.34),uLife*.6)*(uSunCol*.17+uSkyCol*.75)*(.86+.28*layer);vec3 m=mix(rock,hz,.80-f*.13+.16*smoothstep(h,0.,up));c=mix(c,m,e);}
+  {float az=atan(d.x,d.z)/6.28318;vec3 hz=mix(uFogCol,uFogSun,(pow(max(sd,0.),3.)*.35+pow(max(sd,0.),18.)*.35)*(1.-uNight*.7));for(int i=0;i<3;i++){float f=float(i);float h=uCold>.5?peak(az+f*.31,3.7+f*2.3,2.+f)*(.085+f*.05)+.01:mesa(az+f*.31,3.7+f*2.3,2.+f)*(.088-f*.022)+.008;float e=smoothstep(h+.0018,h-.0018,up);
+     float layer=textureLod(uNoise,vec2(az*6.,up*9.+f),0.).r;vec3 rock=mix(mix(vec3(.56,.30,.27),vec3(.24,.24,.27),uAsh),vec3(.42,.37,.34),uLife*.6)*(uSunCol*.17+uSkyCol*.75)*(.86+.28*layer);if(uCold>.5)rock=mix(rock,vec3(.80,.85,.93)*(uSunCol*.24+uSkyCol*.72),smoothstep(h*.25,h*.62,up+(layer-.5)*h*1.1)*(1.-.5*uLife*smoothstep(h*.6,0.,up)));vec3 m=mix(rock,hz,.80-f*.13+.16*smoothstep(h,0.,up));c=mix(c,m,e);}
    c=mix(c,hz,smoothstep(.03,-.01,up));}
   gl_FragColor=vec4(max(c,0.),1.);}`,
       }),
@@ -83,8 +85,11 @@ void main(){
   }
   /* hour 0-24; life 0-1 clears the dust from the air; storm 0-1 is rain overhead */
   // Takes on the colours of a place
-  tint({ ash, haze, sky }) {
+  tint({ ash, haze, sky, dye, cold = 0 }) {
     U.uAsh.value = ash;
+    U.uCold.value = cold;
+    if (dye) U.uDye.value.fromArray(dye);
+    this.pall = ash && !cold; // the crater is always under steam
     this.haze = haze;
     [Sky.d1, Sky.d2, Sky.d3].forEach((c, n) => c.copy(col(sky[n])));
   }
@@ -98,8 +103,8 @@ void main(){
       t = (h - a[0]) / (b[0] - a[0]),
       C = (n) => this.tmp[n].copy(a[n]).lerp(b[n], t),
       night = clamp(h < 12 ? (5.9 - h) / 1.3 : (h - 19) / 1.2);
-    // Dust hangs in the desert's air until things grow. The crater is always under steam
-    const pall = U.uAsh.value,
+    // Dust hangs in the desert's air until things grow
+    const pall = +this.pall,
       dust = (1 - night) * mix(1 - this.life, 2.4, pall),
       z = C(1),
       o = C(2),
@@ -130,6 +135,8 @@ void main(){
     const sun = U.uSunCol.value.copy(C(3)).multiplyScalar(mix(a[4], b[4], t) * (1 - storm * 0.72)),
       pale = (sun.r + sun.g + sun.b) / 3;
     sun.lerp(this.tmp[0].setRGB(pale * 0.86, pale * 0.88, pale * 0.86), pall * 0.85);
+    // Thin mountain air: whiter sunlight
+    if (U.uCold.value) sun.lerp(this.tmp[0].setRGB(pale * 0.97, pale, pale * 1.06), 0.62);
     U.uNight.value = night;
     U.uFogK.value = mix(1.25, 0.8, this.life) * this.haze;
     if (mood) {
@@ -142,6 +149,7 @@ void main(){
         [mood.heat, Sky.heat, 0.5, -0.08],
         [mood.soak, Sky.mist, 0.6, 0.35],
         [mood.thunder, Sky.gloom, 0.6, 0.45],
+        [mood.blizzard, Sky.squall, 5, 0.45],
       ]) {
         if (k < 0.01) continue;
         U.uFogK.value += thick * k * k;
@@ -186,4 +194,5 @@ Sky.dust = col('#cf9a62');
 Sky.mist = col('#cfdad8');
 Sky.heat = col('#ffcf96');
 Sky.gloom = col('#66708a');
+Sky.squall = col('#b9c6d6');
 Sky.flash = col('#dfe6ff');

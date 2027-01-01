@@ -3,7 +3,8 @@ class Life {
   constructor(scene) {
     this.wind = 0; // m/s, where you stand
     this.scene = scene;
-    this.here = 0;
+    this.here = 0; // how hard it is coming down here, 0-1
+    this.wet = 0; // and as rain, rather than snow
     this.bow = 0;
     this.seen = new WeakSet();
     const r = rng(31);
@@ -37,6 +38,15 @@ class Life {
       '',
       'w=around(s.xyz*vec3(26.,9.,26.)+vec3(uTime*(.35+s.w*.5),sin(uTime*.4+s.w*20.)*.6,sin(uTime*.3+s.x*20.)*.7),vec3(26.,9.,26.));size=.012+.012*s.w;float d=distance(w,uEye);vA=smoothstep(.6,2.5,d)*smoothstep(13.,7.,d)*(1.-uNight*.9)*(1.-uStorm);',
       'c=vec4(uSunCol*.42+vec3(.1,.08,.02),smoothstep(1.,.0,r)*vA*(.1+.14*vS.w));',
+    );
+    // Snow: big soft flakes that take their time, and go sideways in a wind
+    this.flakes = dots(
+      1500,
+      0,
+      { uK: { value: 0 }, uGo: { value: new THREE.Vector3() } },
+      'uniform float uK;uniform vec3 uGo;',
+      'vec3 b=vec3(24.,13.,24.);w=around(s.xyz*b+uGo*(.8+.4*s.w)+vec3(sin(uTime*.7+s.w*30.)*.35,-uTime*(.9+s.w*.6),cos(uTime*.5+s.y*30.)*.35),b);size=.040+.055*s.w*s.w;float d=distance(w,uEye);vA=smoothstep(.8,2.6,d)*smoothstep(12.,8.,d)*step(fract(s.w*7.13),uK);',
+      'c=vec4(uSkyCol*1.1+uSunCol*.42,smoothstep(1.,.2,r)*vA*.95);if(c.a<.01)discard;',
     );
     // Blown sand: long soft streaks at the speed of the wind where you stand
     const strip = (n, frag, vert, uniforms) => {
@@ -175,7 +185,7 @@ class Life {
     this.hold = this.last = this.thunder = null;
     this.flash = 0;
     for (const s of SPELLS) this.mood[s.id] = 0;
-    this.here = this.bow = 0;
+    this.here = this.wet = this.bow = 0;
     U.uDamp.value = 0;
     for (const f of this.fx) f.age = 99;
   }
@@ -214,20 +224,29 @@ class Life {
     const was = this.here;
     this.here += (here - this.here) * Math.min(1, dt * 1.1);
     this.bow = clamp(this.bow + (this.here < was && this.here > 0.02 ? dt * 0.5 : -dt * 0.035));
-    U.uDamp.value = clamp(U.uDamp.value + (this.here > 0.15 ? dt * 0.16 * this.here : -dt * 0.022));
     const tx = clamp(toTX(eye.x) | 0, 0, W - 1),
       ty = clamp(toTY(eye.z) | 0, 0, H - 1),
       v = (this.wind = world.wind[ty * W + tx] + this.gale(world)),
+      // Where it is near freezing it snows instead, and a few flakes are always coming down
+      chill = world.bio.cold ? clamp((4 - world.temp[ty * W + tx]) / 3) : 0,
       bl = Math.max(clamp((v - 3) / 7), m.dust * 1.5) * (1 - this.here) * (still ? 0 : 1);
+    this.wet = this.here * (1 - chill);
+    U.uDamp.value = clamp(U.uDamp.value + (this.wet > 0.15 ? dt * 0.16 * this.wet : -dt * 0.022));
+    const F = this.flakes.material.uniforms,
+      fall = Math.max(chill * Math.max(0.1, this.here * 0.8), m.blizzard * (0.35 + 0.65 * chill));
+    F.uK.value += (fall - F.uK.value) * Math.min(1, dt);
+    F.uGo.value.x += dt * (v * 0.45 + m.blizzard * 4);
+    F.uGo.value.z += dt * v * 0.08;
+    this.flakes.visible = F.uK.value > 0.01 && !above;
     const D = this.dust.material.uniforms;
     D.uK.value += (bl - D.uK.value) * Math.min(1, dt * 2);
     D.uGo.value.x += dt * v * 1.15;
     D.uGo.value.z += dt * v * 0.2;
     this.dust.visible = D.uK.value > 0.02 && !above;
     const R = this.rain.material.uniforms;
-    R.uK.value = this.here;
+    R.uK.value = this.wet;
     R.uGo.value.x += dt * v * 0.22;
-    this.rain.visible = this.here > 0.02 && !above;
+    this.rain.visible = this.wet > 0.02 && !above;
     this.motes.visible = !above;
     if (above) this.bolt.visible = false;
   }

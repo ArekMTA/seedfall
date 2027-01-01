@@ -40,8 +40,8 @@
       cam = new THREE.PerspectiveCamera(68, 1, 0.06, 1900);
     cam.rotation.order = 'YXZ';
     scene.add(cam, out);
-    const windPx = new Uint8Array(N),
-      windTex = dataTex(windPx, W, H, { format: THREE.RedFormat });
+    const windPx = new Uint8Array(N * 2), // wind, snow
+      windTex = dataTex(windPx, W, H, { format: THREE.RGFormat });
     U.uWind.value = windTex;
     const post = new Post(gl),
       sky = new Sky(scene),
@@ -116,6 +116,9 @@
       EARTH.rock.set(look.rock);
       [SAND[0], SAND[1], SAND[2]] = look.map;
       LIE[0] = look.crag;
+      for (const b of document.querySelectorAll('#layers .cold')) b.hidden = !world.bio.cold;
+      for (const o of document.querySelectorAll('#sorts option[value=warm]')) o.hidden = !world.bio.cold;
+      if (!world.bio.cold && layer === 'snow') layer = 'land';
       const fresh = plants.bring(world.kinds, gl);
       if (studio) studio.invite(fresh);
       ground.use(world);
@@ -237,8 +240,8 @@
     ).join('');
     $('#acts').innerHTML = ACTS.map(([t, n, k]) => `<button data-do="${t}"><span>${n}</span><kbd>${k}</kbd></button>`).join('');
     $('#speeds').innerHTML = SPEEDS.map(([v, n, p]) => `<button data-v="${v}" aria-label="${n}">${I(p)}</button>`).join('');
-    $('#layers').innerHTML = [['land', 'Land'], ['fit', 'Seed fit'], ...LAYERS.map((l) => [l.id, l.name])]
-      .map(([i, n]) => `<button data-l="${i}">${n}</button>`)
+    $('#layers').innerHTML = [['land', 'Land'], ['fit', 'Seed fit'], ...LAYERS.map((l) => [l.id, l.name, l.cold])]
+      .map(([i, n, cold]) => `<button data-l="${i}"${cold ? ' class="cold"' : ''}>${n}</button>`)
       .join('');
     $('#sorts').innerHTML =
       `<button data-sort="stage">All</button><button data-only="ready">Ready here</button><button data-only="none">Not planted</button>` +
@@ -308,8 +311,8 @@
       more = (html) => `<details><summary>More about this plant</summary>${html}</details>`;
     // Where else its minerals are found
     const also = (s) => {
-      const there = [s.home, s.also].find((id) => id && id !== world.bio.id);
-      return there ? `. Would take in the ${BIOMES[there].name.toLowerCase()} too` : '';
+      const there = s.lives.filter((id) => id !== world.bio.id);
+      return there.length ? `. Would take in the ${listed(there.map((id) => BIOMES[id].name.toLowerCase()))} too` : '';
     };
     // A seed that is still asleep: what the planet has to become first
     function asleep(k, best) {
@@ -1428,8 +1431,9 @@
     }
     // How green each place looks from space
     function greened() {
-      const [a, b] = Object.keys(BIOMES).map((id) => (id === world.bio.id ? green() : away[id] ? (away[id].green ?? 0.5) : 0));
-      flight.grown.set(clamp(a * 1.3), clamp(b * 1.3));
+      flight.grown.set(
+        ...Object.keys(BIOMES).map((id) => clamp((id === world.bio.id ? green() : away[id] ? (away[id].green ?? 0.5) : 0) * 1.3)),
+      );
     }
     // The planet with its places. Choose one to read about it; the first is somewhere you are not
     function places(id) {
@@ -1495,13 +1499,7 @@
         dirty = true;
         life.clear();
       }
-      if (world.bio.id !== 'desert')
-        once(
-          'in-' + world.bio.id,
-          'The steamy crater',
-          'It rains here already, but the ground is bare lava and rain washes soil off it. Start with lichen, fern and ohia',
-          9000,
-        );
+      if (world.bio.id !== 'desert') once('in-' + world.bio.id, 'The ' + world.bio.name.toLowerCase(), world.bio.start, 9000);
       notes.landed = 1;
       glide = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone() };
       show('play');
@@ -2760,16 +2758,23 @@ void main(){
       if (screen === 'play' && me.y <= ground.at(me.x, me.z) + 0.05) me.vy = 4.4;
     }
     const spot = () => clamp(toTY(me.z) | 0, 0, H - 1) * W + clamp(toTX(me.x) | 0, 0, W - 1),
+      // Ice thick enough to walk on
+      frozen = (i) => world.pool[i] > 7 && world.snow[i] > 18,
       surface = (i) =>
-        world.pool[i] > 7
-          ? 'water'
-          : ground.cov[i * 4] > 115
-            ? 'grass'
-            : world.rock[i] > 55
-              ? 'stone'
-              : world.soil[i] > 12
-                ? 'soil'
-                : 'sand';
+        frozen(i)
+          ? 'stone'
+          : world.snow[i] > 30
+            ? 'snow'
+            : world.pool[i] > 7
+              ? 'water'
+              : ground.cov[i * 4] > 115
+                ? 'grass'
+                : world.rock[i] > 55
+                  ? 'stone'
+                  : world.soil[i] > 12
+                    ? 'soil'
+                    : 'sand';
+    let icy = 0; // how much the ice under you is holding you up
     function walk(dt) {
       let x = move.x,
         y = move.y;
@@ -2784,7 +2789,7 @@ void main(){
       }
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || (touch && l > 0.95),
         i = spot(),
-        wade = 1 - 0.5 * smooth(0.12, 0.9, ground.surface(me.x, me.z) - ground.at(me.x, me.z)),
+        wade = 1 - 0.5 * (1 - icy) * smooth(0.12, 0.9, ground.surface(me.x, me.z) - ground.at(me.x, me.z)),
         rise = ground.at(me.x + me.gx * 0.09, me.z + me.gz * 0.09) - ground.at(me.x, me.z),
         v = ((run ? 8 : 4.1) * wade) / (1 + Math.max(0, rise - 0.22) * 4),
         c = Math.cos(yaw),
@@ -2839,8 +2844,9 @@ void main(){
       });
       me.x = clamp(X1, (-W * T) / 2 - 12, (W * T) / 2 + 12);
       me.z = clamp(Z1, (-H * T) / 2 - 12, (H * T) / 2 + 12);
-      // Where the river is deeper than your chest you float
-      const g = Math.max(ground.at(me.x, me.z), ground.surface(me.x, me.z) - 1.12),
+      // Where the river is deeper than your chest you float, and you walk on top of ice
+      icy += (frozen(i) - icy) * Math.min(1, dt * 5);
+      const g = Math.max(ground.at(me.x, me.z), ground.surface(me.x, me.z) - 1.12 * (1 - icy)),
         air = me.y > g + 0.05;
       me.vy = Math.max(-8.5, me.vy - 12 * dt);
       me.y += me.vy * dt;
@@ -3420,7 +3426,10 @@ void main(){
         if (layer === 'fit') legend();
         minimap.paint(world, ground, layer);
         U.uScan.value = layer === 'land' || screen === 'vault' ? 0 : 1;
-        for (let i = 0; i < N; i++) windPx[i] = clamp((world.wind[i] + life.gale(world)) / 11) * 255;
+        for (let i = 0; i < N; i++) {
+          windPx[i * 2] = clamp((world.wind[i] + life.gale(world)) / 11) * 255;
+          windPx[i * 2 + 1] = world.snow[i] * 2.55;
+        }
         windTex.needsUpdate = true;
         if (screen === 'map' && every('mapPlants', 900, now)) plants.all(world, ground, { x: 0, z: 0 }, FROM_ABOVE);
       }
@@ -3461,15 +3470,15 @@ void main(){
       } else {
         if (!cover) shadowBox(quality.reach);
         sky.update(dt, E, cover && fresh ? 17.7 : hour, g, life.here, quality.reach * 2, life.mood, life.flash);
-        sky.uni.uBow.value = life.bow * (1 - life.here);
+        sky.uni.uBow.value = world.bio.cold ? 0 : life.bow * (1 - life.here);
       }
       if (onDeck.snap?.fence) onDeck.snap.collect($('#decks [data-do=travel] canvas'));
       if (sound.x) {
         const i = spot(),
           v = life.wind;
         sound.update(dt, {
-          wind: (screen === 'menu' ? v * 0.5 : v) + life.mood.dust * 4,
-          rain: life.here,
+          wind: (screen === 'menu' ? v * 0.5 : v) + (life.mood.dust + life.mood.blizzard) * 4,
+          rain: life.wet,
           leaves: clamp(world.shadeTree[i] / 70),
           slip: Math.max(slipping, flight.power * 0.9),
           tool: now - dugAt < 130 ? 1 : 0,

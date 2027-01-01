@@ -188,4 +188,77 @@ class Crater extends Terrain {
     return h;
   }
 }
-if (typeof module !== 'undefined') module.exports = { Terrain, Crater, rng, clamp, smooth };
+/* A high valley that ice once filled: a rolling floor of rubble and bare granite, a tarn, and mountains on both sides. The wind comes straight up it. */
+class Highland extends Terrain {
+  constructor(seed) {
+    super(seed);
+    this.spires = this.spires.slice(0, 4);
+    const r = rng(seed ^ 0x1ce);
+    // The tarn: a round lake a little way from the lander, its surface this high
+    this.tarn = {
+      x: (r() < 0.5 ? -1 : 1) * (38 + r() * 14),
+      z: (r() < 0.5 ? -1 : 1) * (14 + r() * 8),
+      r: 13 + r() * 3,
+      level: -0.5,
+    };
+  }
+  bed() {
+    return 0;
+  }
+  // How far out from the tarn: under 1 is water
+  shore(x, z) {
+    const { tarn } = this,
+      a = (x - tarn.x) * 0.82,
+      b = z - tarn.z;
+    return Math.hypot(a, b) / tarn.r + this.n(x * 0.07, z * 0.07 + 20) * 0.3;
+  }
+  h(x, z) {
+    const n = (a, b) => this.n(a, b),
+      d = Math.hypot(x, z);
+    if (d < 9) return 0;
+    const open = smooth(9, 30, d),
+      // The land beyond the plot is drawn with few points, too few for narrow steps and ribs
+      out = Math.max(0, Math.abs(x) - 97, Math.abs(z) - 65),
+      fine = 1 - smooth(0, 30, out),
+      rib = n(x * 0.13, z * 0.13) * 2.6 * fine + n(x * 0.4 + 3, z * 0.4) * 1.1 * fine,
+      X = x + n(x * 0.028 + 5, z * 0.028) * 14 + rib,
+      Z = z + n(x * 0.028, z * 0.028 + 9) * 14 + rib * 0.8;
+    // Humps of rubble the ice left behind, longer along the valley than across it
+    let h = (n(x * 0.018, z * 0.034) * 2.6 + n(x * 0.05, z * 0.085) * 1.5 + n(x * 0.19, z * 0.19) * 0.35) * open;
+    // Whalebacks of granite: a long smooth rise, then a broken face
+    const m = n(X * 0.021 + 31, Z * 0.03) + n(X * 0.05, Z * 0.05 + 4) * 0.3 - (1 - smooth(18, 42, d)) * 0.8,
+      soft = smooth(-0.1, 0.22, n(x * 0.03 + 40, z * 0.03));
+    for (const [t, s] of [
+      [0.2, 2.6],
+      [0.36, 3.6],
+    ])
+      h += s * smooth(t, t + 0.016 + soft * 0.24, m);
+    // The sides of the valley, gullied and stepped, and the peaks above them
+    const side = Math.abs(z - n(x * 0.007, 3.3) * 26 * smooth(80, 260, Math.abs(x))) + n(x * 0.021, z * 0.021 + 7) * 15 + rib,
+      up = smooth(43, 82, side),
+      far = smooth(70, 300, side) + 0.55 * smooth(300, 620, Math.abs(x)),
+      ridge = (k, a, b) => 1 - Math.abs(n(x * k + a, z * k + b)) * 2.2;
+    h += up * (13 + n(x * 0.05, z * 0.05) * 5);
+    for (const [t, s] of [
+      [52, 2.5],
+      [66, 5],
+    ])
+      h += s * smooth(t, t + 2.6 + Math.min(40, out * 0.9), side + n(x * 0.06, 2.2) * 8);
+    if (far > 0) {
+      const a = Math.max(0, ridge(0.0068, 3, 8)),
+        b = Math.max(0, ridge(0.017, 9, 1));
+      h += far * (14 + 74 * a * a + 30 * a * b + 9 * ridge(0.05, 5, 5) * a * fine);
+    }
+    for (const s of this.spires) {
+      const q = Math.hypot(x - s.x, z - s.z);
+      if (q < s.r * 2.4) h += s.h * 0.42 * (1 - smooth(0.5, 1.15, q / s.r + n(x * 0.5 + s.s, z * 0.5) * 0.5));
+    }
+    const k = this.shore(x, z);
+    if (k < 2.2) {
+      h += (0.25 + n(x * 0.11, z * 0.11) * 0.5 - h) * (1 - smooth(1.05, 2.2, k));
+      h += (-2.3 - h) * (1 - smooth(0.35, 1.2, k));
+    }
+    return h;
+  }
+}
+if (typeof module !== 'undefined') module.exports = { Terrain, Crater, Highland, rng, clamp, smooth };

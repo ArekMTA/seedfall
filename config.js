@@ -128,6 +128,10 @@ const SKETCH = {
     ['#6f979c', '#dfe0c8'],
     '<path fill="#66777c" d="M0 74l40-8 22-22 38 6 26 22 70 2 30-26 44-4 26 24 24 4v108H0z"/><path fill="#454a50" d="M0 98l30-34 34 8 12 34 60 12h70l20-36 40-14 54 20v92H0z"/><path fill="#2c2b30" d="M0 140q80-24 160-8t160-10v58H0z"/><g fill="url(#m)"><ellipse cx="96" cy="104" rx="30" ry="46"/><ellipse cx="226" cy="92" rx="36" ry="54"/><ellipse cx="164" cy="112" rx="22" ry="34"/></g>',
   ),
+  highland: sketch(
+    ['#6d9ccb', '#dfe9f2'],
+    '<path fill="#8d93a3" d="M0 104l38-46 22 20 34-56 30 40 26-18 44 52 30-38 34 30 24-22 38 40v92H0z"/><path fill="#f6f9fc" d="M60 78l34-56 30 40-12 8-10-8-12 16-10-8zM12 90l26-32 14 13-12 12-10-4zM196 96l28-38 20 18-14 12-8-6-14 14z"/><path fill="#e6edf4" d="M0 128q70-24 150-6t170-8v84H0z"/><ellipse cx="206" cy="152" rx="66" ry="13" fill="#9fc3cf"/><path fill="#fff" d="M0 158q80-20 150-2t170 4v38H0z"/><path fill="#3f5f4c" d="M44 150l11-34 11 34zM66 158l9-28 9 28z"/>',
+  ),
 };
 // How a goal is put once you have met it
 const DONE = {
@@ -139,9 +143,11 @@ const DONE = {
   Keep: 'kept',
   Let: 'let',
   Make: 'made',
+  Melt: 'melted',
   Raise: 'raised',
   Shade: 'shaded',
   Shelter: 'sheltered',
+  Thaw: 'thawed',
   Turn: 'turned',
 };
 const LANDING = { x: 5.5, z: 14, y: 0, vy: 0, gx: 0, gz: 0, yaw: 0.34, pitch: -0.06 }; // where you stand when you arrive

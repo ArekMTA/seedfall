@@ -38,7 +38,7 @@ function suitedTo(s) {
     out.push(
       n.rock[1] > 0
         ? 'some rock among the sand'
-        : n.rock[2] < 47 && s.home === 'desert' && !s.also
+        : n.rock[2] < 47 && s.home === 'desert' && s.lives.length < 2
           ? 'loose sand'
           : 'ground that is not too rocky',
     );
@@ -141,6 +141,16 @@ const EFFECTS = [
       [0.7, 'Draws up a lot of water and makes the air humid'],
       [0.3, 'Draws up water and moistens the air'],
       [0.1, 'Draws up a little water into the air'],
+    ],
+  },
+  {
+    id: 'warm',
+    name: 'Warms the ground',
+    max: 0.9,
+    words: [
+      [0.55, 'Traps the sun at its feet, and the snow draws back all round it'],
+      [0.3, 'Keeps the ground under it warmer'],
+      [0.12, 'Keeps a little warmth in'],
     ],
   },
   {
@@ -251,7 +261,12 @@ const LACKS = {
   },
   temp: {
     high: ['cooler ground', 'Too hot', 'Add shade, or water: damp ground stays cooler.', 'shade'],
-    low: ['warmer ground', 'Too cold', 'Choose a sunnier spot.'],
+    low: [
+      'warmer ground',
+      'Too cold',
+      'Shelter keeps the warmth in. Plant warm, low plants around it, or wait for the snow to draw back.',
+      'warm',
+    ],
   },
 };
 /* Compares a species with one tile, worst problem first. state: bad (it would die), poor (it would struggle), ok. */

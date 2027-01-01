@@ -32,6 +32,26 @@ const FOOD_SHAPES = (() => {
     }
   };
   return {
+    // Blueberries, strawberries, apples, and nuts shaken out of a cone
+    blueberry: (G) => heap(G, 21, 0.1, (i) => [i % 3 ? '#4a5ca0' : '#7386c4', 0.016, 0.015]),
+    strawberry: (G) => heap(G, 15, 0.1, (i) => [i % 4 ? '#d9302f' : '#ee6a4e', 0.018, 0.021]),
+    apple: (G) => {
+      for (const [x, z, r, c] of [
+        [-0.08, 0.03, 0.06, '#c8392e'],
+        [0.07, 0.07, 0.055, '#e0733a'],
+        [0.03, -0.09, 0.062, '#d24a32'],
+      ]) {
+        G.ball(x, r * 0.9, z, r, r * 0.9, r, col(c), { seg: 11, ao: 1 });
+        G.ball(x, r * 1.85, z, r * 0.12, r * 0.3, r * 0.12, col('#6e4a30'), { seg: 5 });
+      }
+    },
+    potato: (G) => heap(G, 12, 0.13, (i) => [['#c9a468', '#b98a5c', '#a8607a'][i % 3], 0.04, 0.026, 0.03]),
+    pinenut: (G) => {
+      G.ball(-0.05, 0.05, 0, 0.055, 0.05, 0.085, col('#6b4a5e'), { seg: 9, rough: 0.2, ao: 0.8 });
+      const from = G.at;
+      heap(G, 18, 0.1, (i) => [i % 3 ? '#ecd09a' : '#c9a468', 0.012, 0.009, 0.017]);
+      for (let i = from * 3; i < G.p.length; i += 3) G.p[i] += 0.09;
+    },
     pod: (G) => {
       for (const [x, z, a] of [
         [0, 0.06, 0.2],

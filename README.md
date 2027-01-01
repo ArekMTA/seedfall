@@ -1,22 +1,27 @@
 # Seedfall remastered
+
 A slow first-person game about bringing a dead desert planet back to life with seeds. Open `index.html` in a browser; there is no build step.
+
 - Rules: `sim.js` (climate, water, soil, digging), `species.js` (the desert's plants, goals), `biomes.js` (the other places and their plants), `describe.js` (plant advice). Test with `node test.js 1`.
-- Picture: `core.js`, `sky.js`, `post.js`, `flora.js`, `jungle.js`, `land.js`, `home.js`, `life.js`. Sound: `audio.js`. Screens and controls: `main.js`, `style.css`.
+- Picture: `core.js`, `sky.js`, `post.js`, `flora.js`, `jungle.js`, `alpine.js`, `land.js`, `home.js`, `life.js`. Sound: `audio.js`. Screens and controls: `main.js`, `style.css`.
 - Pace: `TICKS` (steps per second) and `DAYLEN` (seconds per day) in `config.js`. Detail levels: `QUALITY` in `config.js`.
 
 ## Shared helpers, so the same thing isn't written twice
+
 - `terrain.js`: `clamp`, `smooth`, `rng`. `sim.js`: `nearby(x, y, r, f)` visits the tiles around a point and stops when `f` returns true; `beside` averages the four neighbours.
 - `core.js`: `crowd` makes many copies of one shape, `showCrowd` sends the ones in use to the graphics card.
 - `main.js`: `every(job, ms)` is true when a slow job is due, `once(id, ...text)` shows a message the first time only, `present` puts a loaded planet on the screen, `replant` draws the plants again.
 - Lists with one entry per layer (0 to 2) are read with `PLACES[l]`, never with the place `l` (0 to 5). Mixing them up once put invalid numbers in the hopper. `World.load` mends planets saved with that damage.
 
 ## Terrain, soil and visitors
+
 - `terrain.js`: the landform (mesas, cliffs, wash, spires) as one formula, inside the plot and beyond. `World.base` holds it per fine cell; `fine`/`elev` are measured from it. `new World(seed, true)` is flat. Saves without `t` load flat, as they were.
 - Digging lifts plants inside the ring into the hopper as organic matter (`World.lift`). `sprinkle` waters, `walkOn` wears paths, `buried`/`unearth` are the finds.
 - `finds.js`: the buried finds.
 - Drawing: only plants in view (`plants.view`), grass mostly ahead of you, big ground changes in bands, monthly erosion split over three weeks.
 
 ## Rain, waking seeds and moss
+
 - No animals: butterflies, birds, fireflies and their sounds are gone too.
 - Rain is earned. `RAIN` in `species.js` sets the share of land, humidity and temperature that bring the first storm; until then plants live on dew (`DEW` in `sim.js`).
 - Every seed is aboard, but sleeps until `ROOM` tiles suit it (`World.rouse`, `World.awake`). `waiting()` in `describe.js` says what is missing.
@@ -25,31 +30,37 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - A week runs in six parts, one or two per frame (`World.step`). `tick` runs a whole week for tests.
 
 ## Speed and comfort
+
 - `index.html#debug` turns shader error checking on. It is off in play, because checking makes loading wait.
 - Auto graphics remembers what it settled on (`prefs.found`), ignores start-up, and tries one step up after a minute of easy running. `prefs.fps` limits fast screens to about 60 pictures a second.
 - `Ground.sortRocks` gives far boulders a simple shape. Portraits are collected later through a pixel buffer (`Studio.collect`). `MiniMap.paint` runs only when the land has changed.
 
 ## Vines, tools and the map
+
 - `World.climb`: four years of moss on a tree may become vines (`World.vine`: up to 40 is moss ageing, above it vines growing), mostly on giants (the chance goes with height squared), hardly ever on short trees. `Creepers.drape` hangs ropes between points on the limbs (`hold`), with a few leafy strands.
 - Choosing the tool in hand closes its panel, then puts it away. `tool` is then `''`.
 - Walls can't be built any more. Planets that have some keep them, and Remove takes them down.
 
 ## Playing it as an app
+
 - With GitHub Pages on (Settings > Pages > branch `main`, folder `/ (root)`), the game is at https://arekmta.github.io/seedfall/ and can be added to a home screen.
 - `manifest.json` holds the app's name and colours. The icon is drawn in `icon.svg`; the PNG sizes are made from it.
 
 ## Draw distance and the seed bank
+
 - Past `QUALITY.far`, plants are drawn as pictures: `Plants.takePictures` photographs each species once at the start, `cardMaterial` lights the cards. Every plant on the map is drawn; only what is out of view is skipped.
 - Ground and cliff detail thinner than a pixel (`mp` in the ground shader) is widened and faded, so it doesn't flicker as you turn.
 - `notes.planted` counts what you have sown of each species. `World.share` is the part of the map where a seed would live.
 - Patch shows one soft circle (`uDisc`). Each tile has places for crust, two ground plants, two shrubs and a tree (`PLACES`; `World.placeIn` picks one).
 
 ## The tutorial
+
 - `guide.js` holds nine lessons, each with its words for keys and touch, what glows, and when it is done. Edit `LESSONS` to change them and `ARRIVES` for when each part of the screen appears.
 - It starts by itself on a player's first empty planet, resumes after a reload (`notes.lesson`), and can be replayed from the menu. `prefs.guided` means it was finished or skipped.
 - `nudges()` in `main.js` gives the few later tips: a reminder after a while on one goal, and what to do when a kind you planted has died out.
 
 ## Water
+
 - `World.swash` moves water between tiles with momentum. `flow` runs it each week with wear, springs, soaking and drying. The page also runs it between weeks (`runWater`), without wear, so dug channels fill as you watch.
 - The river: `river()` finds the bed. Showers add to `surge` (this flood) and `table` (the water table). Springs feed the bed as the table fills, and `WEIR` is how high it stands. `steady` counts the steps it has run.
 - Soil type: `clay` and `silty` are % of the fine earth and sand is the rest. `texture` gives the soil triangle name. `weather` settles the ground a little each step.
@@ -61,13 +72,15 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `Ground.pools` works out the surface, `ripple` eases it into place, `current` paints the flow, and `beyond` carries the river outside the plot.
 
 ## Plants
-- `species.js` has 19 kinds from the desert and `biomes.js` 13 from the crater. `s.also` names a second place a kind can grow. All are in `SPECIES`; `World.kinds` lists the ones that belong where you are. Saves name their kinds, and `HEIRS` says what the retired ones became.
+
+- `species.js` has 19 kinds from the desert and `biomes.js` 13 from the crater and 14 from the highland. `s.lives` lists every place a kind can grow (see `ALSO`). All are in `SPECIES`; `World.kinds` lists the ones that belong where you are. Saves name their kinds, and `HEIRS` says what the retired ones became.
 - Every kind in `flora.js` has six forms (`SHAPES`). Anything about a plant's build comes from `g.of(...)` (one value per form) or `g.dice(a, b)`. Roll the same dice at every distance, or a plant changes shape as you walk up.
 - `greenhouse.html?p=mesquite.0,mesquite.1` shows forms side by side.
 - Wind: never multiply `uTime` by something that changes, or the sway speeds up the longer the game is open.
 - Growth (`grow` in `sim.js`): size never goes down. Pace is set by `PACE`, the final size by how well a plant has done over about two years (`vigour`), and trees lose light to taller neighbours (`sun`).
 
 ## Seeds
+
 - `SEEDING` in `species.js` says how each kind multiplies: seeds at the start, crop, how it travels, how long it sleeps in the soil and whether it holds others back.
 - In `sim.js`, `grow` ripens crops, `scatter` and `settle` send seeds out, `sprout` wakes the ones in the soil and `gather` puts a crop in your vault.
 - `seeds.js` draws the seed icons, and has the pen (`PEN`) every picture is drawn with. `Sower.ripe` lists what floats over plants: ripe, and of a kind whose pouch has room.
@@ -76,10 +89,12 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `SPECIES[k].size` (average metres, full grown) is measured from the models in `Plants.takePictures`.
 
 ## Graphs
+
 - `records.js` takes a reading every four weeks (`world.records`): each kind's number and biomass (`MASS`), and the `READINGS` of the land. It is saved with the planet, and thins itself out past 360 readings.
 - `graphs.js` draws them. To add a graph, add a line to `READINGS` and its value in `take`.
 
 ## Weather and arrival
+
 - Wind and water: `airing` in `sim.js` is how fast wind dries things, and it is used for the ground, for ponds and for damp in the air. So shelter keeps land moist everywhere. The crater is humid only because it is still; `bio.porous` then lets rain run straight through until there is soil to hold it.
 - Wind: `World.breeze` blows over the whole place and nothing you grow slows it. `blow` shelters the tiles around each plant (`WAKE` is how far that carries), and `world.wind` is what is left on each.
 - `weather.js` lists the spells (`SPELLS`): how likely, how long, what they do to heat, damp and wind. `World.wait` brings one every five minutes of play on average (`CALM`), after the first rain; `World.forecast` runs it week by week; `Life.weather` and `Sky.update` show them.
@@ -87,19 +102,23 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - When the land changes, `present()` in `main.js` has to clear everything drawn for the old place: `Creepers.use`, `Windfall.clear`, `Vents.use`.
 
 ## The album
+
 - `album.js`: one small picture a year, from a fixed point above the treetops and always in afternoon light (`yearbook` in `main.js`). Past `Album.MOST` every other picture goes and they are taken half as often. It is stored under its own key (`Store.ALBUM`), so it can't put the planet's save at risk; if room runs out, old pictures go first. `Lapse` plays it in the field notes.
 - `Snap` in `studio.js` takes a picture without making the graphics card wait. Portraits and the album share it.
 
 ## The calendar
+
 - `calendar.js`: the rules run in steps, and `ONE_DAY`, `MONTH` and `YEAR` say how many make a day, a month and a year. An hour of play is about a year at normal speed. The code still calls a step a week in places, from when a year was 48 of them; only the calendar turns steps into dates.
 - The sun keeps its own, slower time (`DAYLEN`), so that days are long enough to enjoy.
 
 ## The ship
+
 - Food and travel are reached from the ship: `aboard`, `tapShip`, `hail` (the marker over it, only until you have been aboard once) and `onDeck` in `main.js`. You have to be within `HATCH` metres. `globe.js` is the planet you choose a place on, and each place is a pin at `bio.at`.
 - It runs on hydrogen, made from rain water by its solar panels. The game never explains this outright: there are the panels and cells beside the ship (`home.cells` are their lights), and a few lines that take it for granted. Keep it that way.
 - Its sensors decide what the vault opens: only plants whose minerals are in the ground (`bio.survey`). That is why places share a few plants and not all.
 
 ## Food
+
 - The story: years in space on printed rations. The ship's printer can make real food from what you grow.
 - Memories are written in the present tense, as if it were happening, to someone called only "you". They share a kitchen, a yellow table and a harbour, and never say that they are memories. `eat` in `main.js` shows them.
 - `foods.js`: `FOODS` (which plants give them) and `DISHES` (what they need, and the memory each brings back). Only plants people really eat from have an entry, and it is the part they eat: seeds, leaves, sap, flowers, pods, roots or fruit.
@@ -113,7 +132,10 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `World.gather` gives seeds and food together. With the seed pouch full it still gives food, and the marker shows the food instead of the seed. `World.food` is the pantry (up to `PANTRY` of each), `World.made` the dishes made so far.
 
 ## Other places
+
 - `BIOMES` in `biomes.js` lists the places you can fly to: climate, starters, goals and colours (`look`). `new World(seed, flat, 'crater')` makes one; the land itself is a class in `terrain.js`.
 - `fly` in `main.js` stores the place you leave under `Store.AWAY` before anything else moves, then `World.board` carries seeds, food and dishes over. Nothing happens in a place while you are away. The ship can fly once it has rained in the desert.
 - The crater: rain from the start but bare lava and no soil. `gives.crack` turns rock into soil, rain washes away what no roots hold, and vents (`World.vents`) steam. `vents.js` draws them; nothing roots on their tiles (`World.hot`). There is no river, and hardly any wind except in the `gale` spell, which only blows here.
-- `uAsh` turns sandstone into lava in every shader (`ash()` in `core.js`), and `Sky.tint` changes the light.
+- The highland: cold, windy and under snow (`World.snow`, melting above `FROST`). `scour` works out the warmth of each tile from stillness, sun, cover and `gives.warm`, so planting close together brings the thaw, and growth is slow until then (`brisk`). The pond is a frozen tarn that thaws late. `blizzard` and `thaw` are weather that only cold places have. `alpine.js` has its plants.
+- Snow is drawn by `snowAt()` in `core.js`, from the green channel of the wind texture. Snowfall is `Life.flakes`, and you can walk on a frozen tarn (`frozen` in `main.js`). A layer with `cold` is only offered where it can snow.
+- `uAsh` turns sandstone into another rock in every shader (`ash()` in `core.js`), and `uDye` is its colour. `Sky.tint` changes the light.
