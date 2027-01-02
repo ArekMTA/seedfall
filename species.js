@@ -725,7 +725,7 @@ const RAIN = { share: 5, hum: 16, temp: 35 };
 const GOALS = [
   {
     id: 'pioneers',
-    gift: 'pancakes',
+    gift: 'beans',
     text: 'Establish pioneers on 3% of the land',
     hint: 'It never rains here yet, but living crust, Indian wheat and saltbush can live on dew. Plant them close together.',
     test: (s) => [s.cover[0] * 100, 3],
@@ -740,7 +740,7 @@ const GOALS = [
   },
   {
     id: 'rain',
-    gift: 'lemonade',
+    gift: 'caramel',
     text: 'Bring the first rain',
     hint: `Clouds need cool, humid air. Get ${RAIN.share}% of the land above ${RAIN.hum}% humidity and below ${RAIN.temp} °C. Leafy plants growing close together do both. The Rain clouds layer shows where it is close.`,
     test: (s) => [s.rained ? RAIN.share : s.cloud, RAIN.share],
@@ -786,7 +786,7 @@ const GOALS = [
   },
   {
     id: 'saguaro',
-    gift: 'sorbet',
+    gift: 'tart',
     text: 'Raise 5 established saguaros',
     hint: 'Plant them on tiles shaded by brittlebush or trees.',
     test: (s) => [s.grown.saguaro, 5],

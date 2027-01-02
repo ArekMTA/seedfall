@@ -2177,11 +2177,6 @@ class World {
     const near = SPECIES[k].seed.bold ? 0 : this.guard[i];
     return this.bio.arid ? Math.max(near, this.crowd(k, i)) : near;
   }
-  // Whether this place has given enough water to fill the ship's cells
-  get fuelled() {
-    const { goals, leave } = this.bio;
-    return leave === 'rain' ? this.rained > 0 : !leave || this.goal > goals.findIndex((g) => g.id === leave);
-  }
   // Where it never rains, roots need room, and a seedling among too many others hardly grows. 0 with nobody about, 1 where there are as many trees, shrubs or melons near as the ground can water
   crowd(k, i) {
     const l = EACH.layer[k],
@@ -2261,7 +2256,7 @@ class World {
   }
   get spare() {
     const spent = Object.values(this.tech).reduce((a, n) => a + n, 0);
-    return DISHES.reduce((a, d) => a + (d.id in this.made ? worth(d) : 0), 0) - spent;
+    return Math.max(0, DISHES.reduce((a, d) => a + (d.id in this.made ? worth(d) : 0), 0) - spent);
   }
   invent(id) {
     const t = techOf(id);
@@ -2269,9 +2264,18 @@ class World {
     this.tech[id] = this.price(t);
     return true;
   }
-  // The seed finder costs nothing once you have run out of a kind before you had any ideas, so nobody gets stuck
+  /* Two things nobody can get stuck without. The seed finder costs nothing once you have run out of a kind before you had any ideas.
+     The engine never costs more than you have and can still earn from what grows here, whatever you spent before. */
   price(t) {
-    return t.id === 'finder' && this.spare < t.cost && this.kinds.some((k) => this.awake[k] && !this.seeds[k]) ? 0 : t.cost;
+    const { spare } = this;
+    if (t.id === 'finder') return spare < t.cost && this.kinds.some((k) => this.awake[k] && !this.seeds[k]) ? 0 : t.cost;
+    if (t.id !== 'engine') return t.cost;
+    const ahead = DISHES.reduce((a, d, n) => a + (d.secret || d.id in this.made || !this.local(n) ? 0 : worth(d)), 0);
+    return Math.min(t.cost, spare + ahead);
+  }
+  // Whether everything dish number n needs can grow in this place
+  local(n) {
+    return PARTS[n].every((k) => Object.keys(FOODS[k].from).some((id) => this.kinds.includes(kindOf(id))));
   }
   // Room for seeds of one kind, for each food, and for earth
   most(k) {
@@ -2311,8 +2315,7 @@ class World {
   // Some goals bring a recipe back. If you had found it yourself, you get another that this place can grow
   reward({ gift }) {
     if (!gift) return;
-    const local = (n) => PARTS[n].every((k) => Object.keys(FOODS[k].from).some((id) => this.kinds.includes(kindOf(id)))),
-      id = !this.known[gift] ? gift : DISHES.find((d, n) => !d.secret && !this.known[d.id] && local(n))?.id;
+    const id = !this.known[gift] ? gift : DISHES.find((d, n) => !d.secret && !this.known[d.id] && this.local(n))?.id;
     if (!id) return;
     this.learn(id);
     this.gift = id;
@@ -2827,6 +2830,8 @@ class World {
     if (!d.a) w.rouse(w.kinds.length);
     w.woke.length = 0;
     for (const [id, n] of Object.entries(d.tk || KEPT)) if (techOf(id)) w.tech[id] = n;
+    // Whoever could fly before the engine had to be mended still can
+    if (w.rained > 0 || !['savanna', 'desert'].includes(w.bio.id)) w.tech.engine ??= 0;
     w.called = d.cs ?? -SALTS;
     for (const [id, n] of Object.entries(d.fd || {})) {
       const f = FOODS.findIndex((f) => f.id === (SWAPS[id] || id));

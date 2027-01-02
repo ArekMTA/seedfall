@@ -1390,7 +1390,27 @@ for (const seed of seeds('savanna')) {
   for (const id of ['oatgrass', 'acacia', 'melon', 'saguaro', 'baobab']) assert(!names(w).includes(id), id + ' has to wait');
   const deep = w.ground0.filter((v) => v > 50).length / N;
   assert(deep > 0.05 && deep < 0.15, `deep water in a few places only: ${deep}`);
-  assert(!w.fuelled, 'the cells are empty');
+  // The engine can always be earned here, even by somebody who spends everything on other things first
+  {
+    const { TECHS, techOf } = require('./tech.js'),
+      engine = techOf('engine'),
+      v = new World(seed, false, 'savanna'),
+      here = DISHES.filter((d, n) => !d.secret && v.local(n));
+    assert(!v.has('engine') && v.price(engine) === engine.cost && !v.invent('engine'), 'the engine is broken');
+    for (const d of here) {
+      v.made[d.id] = 1;
+      for (let n = 0; n < 3; n++) for (const t of TECHS) if (t !== engine) v.invent(t.id);
+    }
+    assert(v.spare < engine.cost && v.invent('engine') && v.spare >= 0, 'and can still be mended');
+    const back = World.load(JSON.parse(JSON.stringify(v.save()))),
+      next = new World(seed);
+    next.board(back);
+    assert(next.has('engine'), 'it stays mended on the way');
+    assert(!World.load(JSON.parse(JSON.stringify(new World(seed).save()))).has('engine'), 'no rain yet, no engine');
+    const old = new World(seed);
+    old.rained = 1;
+    assert(World.load(JSON.parse(JSON.stringify(old.save()))).has('engine'), 'whoever could fly before still can');
+  }
   // Trees share deep water
   {
     const q = new World(seed, true, 'savanna'),
@@ -1409,7 +1429,6 @@ for (const seed of seeds('savanna')) {
     );
   }
   const ever = new Set();
-  let fuelled = 0;
   for (let t = 0; t < 70 * LAP || (t < 100 * LAP && w.goal < DRY.goals.length); t++) {
     rescue(w, t);
     const R = 7 + (t / LAP) * 0.55,
@@ -1439,26 +1458,24 @@ for (const seed of seeds('savanna')) {
     }
     w.wait(1 / 1.6);
     w.tick();
-    if (!fuelled && w.fuelled) fuelled = w.week;
     if (w.spell) assert(['dust', 'heat', 'mist'].includes(w.spell.id), 'no rain in any weather: ' + w.spell.id);
     if (t % 48 === 0) for (const id in w.stats.grown) if (w.stats.grown[id] > 2) ever.add(id);
   }
   const trees = w.sp[2].reduce((n, k, i) => n + (k > 0 && w.size[2][i] > 0.3), 0);
   console.log(
-    `savanna ${seed}: goal ${w.goal} of ${DRY.goals.length}, cells full after ${(fuelled / 400).toFixed(1)} months, grown ${ever.size} of ${w.kinds.length}, grass ${w.stats.grass.toFixed(2)}, trees ${trees}, water ${avg(w.water).toFixed(0)}, ${avg(w.temp).toFixed(1)} °C`,
+    `savanna ${seed}: goal ${w.goal} of ${DRY.goals.length}, grown ${ever.size} of ${w.kinds.length}, grass ${w.stats.grass.toFixed(2)}, trees ${trees}, water ${avg(w.water).toFixed(0)}, ${avg(w.temp).toFixed(1)} °C`,
   );
   assert(!w.rained && !w.showers && !w.storms.length, 'it never rains');
   assert(
     w.pool.every((v) => v < POOL),
     'and nothing floods',
   );
-  assert(fuelled > 400 && fuelled < 8 * 400, 'the ship can leave after a good while');
   assert.equal(ever.size, w.kinds.length, 'everything can grow there: ' + names(w).filter((id) => !ever.has(id)));
   assert(w.goal >= DRY.goals.length - 1, 'and the last goals are within reach');
   assert(w.stats.grass > 0.6 && trees < N * 0.05, `it ends as grassland with trees in it, not forest: ${trees} trees`);
   assert(Math.max(...w.moss) < 5 && avg(w.water) < 26, 'and stays dry');
   const z = World.load(JSON.parse(JSON.stringify(w.save())));
-  assert(z.bio === DRY && z.goal === w.goal && z.fuelled, 'it is saved as a savanna');
+  assert(z.bio === DRY && z.goal === w.goal, 'it is saved as a savanna');
   assert.deepEqual([...z.sp[2]], [...w.sp[2]]);
   for (const a of [w.temp, w.hum, w.water, w.soil, w.nitro, w.elev]) assert(a.every(Number.isFinite));
 }

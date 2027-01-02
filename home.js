@@ -321,7 +321,7 @@ function buildHome(scene, ground) {
       G.ball(p[0], p[1] - 0.075, p[2], 0.048, 0.062, 0.048, i % 4 === 1 ? lampC : k('#ff9d6b'), { kind: 5, seg: 8, ao: 1 });
     }
   }
-  // Folding solar panels, and the cells they fill: water in, hydrogen kept
+  // Folding solar panels, and the hydrogen cells
   const array = G.at,
     navy = k('#25406b'),
     steel = k('#b9b4a8');
@@ -464,7 +464,7 @@ function buildHome(scene, ground) {
   home.place = () => {
     home.position.y = ground.at(0, 0);
   };
-  // A small light on each cell, lit once it is full
+  // A small light on each cell, lit once the engine is mended
   const L = new Geo(rng(1));
   for (let i = 0; i < 3; i++)
     L.ball(RACK[0] - 0.115, 0.36, RACK[1] + (i - 1) * 0.29, 0.02, 0.028, 0.028, k('#9dffd0'), { kind: 5, seg: 8, ao: 1 });

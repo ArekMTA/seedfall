@@ -32,6 +32,14 @@ const FOOD_SHAPES = (() => {
     }
   };
   return {
+    // Fallen from a baobab
+    baobab: (G) => {
+      for (const [x, z, r] of [
+        [-0.09, 0.02, 0.075],
+        [0.1, 0.06, 0.068],
+      ])
+        G.ball(x, r * 0.9, z, r * 1.5, r, r, col('#9a9a5c'), { seg: 10, rough: 0.1, ao: 0.95 });
+    },
     // Blueberries, strawberries, apples, and nuts shaken out of a cone
     blueberry: (G) => heap(G, 21, 0.1, (i) => [i % 3 ? '#4a5ca0' : '#7386c4', 0.016, 0.015]),
     strawberry: (G) => heap(G, 15, 0.1, (i) => [i % 4 ? '#d9302f' : '#ee6a4e', 0.018, 0.021]),

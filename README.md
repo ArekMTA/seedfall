@@ -125,7 +125,8 @@ A slow first-person game about bringing a dead desert planet back to life with s
 ## The ship
 
 - Food and travel are reached from the ship: `aboard`, `tapShip`, `hail` (the marker over it, only until you have been aboard once) and `onDeck` in `main.js`. You have to be within `HATCH` metres. `globe.js` is the planet you choose a place on, and each place is a pin at `bio.at`.
-- It runs on hydrogen, made from rain water by its solar panels. The game never explains this outright: there are the panels and cells beside the ship (`home.cells` are their lights), and a few lines that take it for granted. Keep it that way.
+- It runs on hydrogen, made from water by its solar panels. The game never explains this outright: there are only the panels and cells beside the ship. Keep it that way.
+- Travel is a workshop idea, `engine` in `tech.js`, paid for with inspiration. `World.price` makes sure it can always be earned in the place you are. After that, each place opens once you have been to the one before it (`open` in `main.js`). `home.cells` are lights that come on when the engine is mended.
 - Its sensors decide what the vault opens: only plants whose minerals are in the ground (`bio.survey`). That is why places share a few plants and not all.
 
 ## Food
@@ -135,6 +136,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - `World.pour(..., part)` pours one part of the hopper (the sieve), or `mulch`: a cover that slows drying and turns to soil. `World.call` is cloud seeding. `World.coming` is the next weather, settled `AHEAD` of time so that the weather watch tells the truth.
 - The story: years in space on printed rations. The ship's printer can make real food from what you grow.
 - Memories are written in the present tense, as if it were happening, to someone called only "you". They share a kitchen, a yellow table and a harbour, and never say that they are memories. `eat` in `main.js` shows them.
+- Every place should have enough dishes that can be made from it alone (`World.local`), and goal gifts should be among them. New foods go at the end of `FOODS`, because tried mixes are saved by place in that list.
 - `foods.js`: `FOODS` (which plants give them) and `DISHES` (what they need, and the memory each brings back). Only plants people really eat from have an entry, and it is the part they eat: seeds, leaves, sap, flowers, pods, roots or fruit.
 - `pictures.js` draws every one of them flat, in the style of the seed icons (`FOOD_ART`, `DISH_ART`). `galley.js` has a small shape for the few that fall by themselves (`FOOD_SHAPES`); `Windfall` lays those under ripe plants.
 - When a food or dish goes or changes its name, say in `SWAPS` what it counts as now, so older pantries keep their worth.
@@ -147,6 +149,8 @@ A slow first-person game about bringing a dead desert planet back to life with s
 
 ## Other places
 
+- The order is the order of `BIOMES`: open desert (`savanna`), Riverlands (`desert`, its key from when it was the first and only place), crater, highland. `FIRST_PLACE` is where new planets begin. Each has its own test: open desert is heat, no rain and no nitrogen; Riverlands is clay; the crater is ground that holds no water, and heat; the highland is wind and cold.
+- The open desert never gets rain (`arid`). `World.pave` lays its gravel and its few pockets of deep water, `gives.lift` is water that tree roots share at night, and `World.crowd` keeps trees and shrubs apart. Its plants are drawn in `dryland.js`.
 - `BIOMES` in `biomes.js` lists the places you can fly to: climate, starters, goals and colours (`look`). `new World(seed, flat, 'crater')` makes one; the land itself is a class in `terrain.js`.
 - `fly` in `main.js` stores the place you leave under `Store.AWAY` before anything else moves, then `World.board` carries seeds, food and dishes over. Nothing happens in a place while you are away. The ship can fly once it has rained in the desert.
 - The crater: rain from the start but bare lava and no soil. `gives.crack` turns rock into soil, rain washes away what no roots hold, and vents (`World.vents`) steam. `vents.js` draws them; nothing roots on their tiles (`World.hot`). There is no river, and hardly any wind except in the `gale` spell, which only blows here.

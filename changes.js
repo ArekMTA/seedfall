@@ -2,6 +2,26 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 14,
+    date: '2 January 2027',
+    title: 'The open desert',
+    parts: {
+      New: [
+        'A new place to begin: a flat, stony plain where it never rains. Feed the ground, catch the dew, and it can become golden grassland with acacias, baobabs and cactuses.',
+        'Deep water lies under the plain in a few pockets only, and the big trees need it. The Groundwater layer shows where.',
+        'Five new plants: prickly pear, red oat grass, desert melon, umbrella acacia and baobab.',
+        'Five new ingredients, from the open desert and the highland, and fourteen new dishes. Every place now has enough of its own to cook with.',
+        'The engine is broken when you land. Mending it is an idea in the workshop, and after that the ship can fly.',
+      ],
+      Better: [
+        'The desert you know is now the Riverlands, and comes second. Then the crater, then the highland. Planets you have already begun keep everything, and every place stays open to them.',
+        'The later ideas in the workshop cost more, so there is something to look forward to in every place.',
+        'Recipes you get for reaching a goal can be made from what grows there.',
+        'The ringed planet hangs higher or lower in the sky, depending on how far you are from the equator.',
+      ],
+    },
+  },
+  {
     id: 13,
     date: '1 January 2027',
     title: 'Footprints',

@@ -9,7 +9,7 @@ const FOODS = [
   { id: 'blossom', name: 'Ocotillo flowers', is: 'that smells of flowers', from: { ocotillo: 3 } },
   { id: 'bean', name: 'Palo verde beans', is: 'small, green and filling', from: { paloverde: 4 } },
   { id: 'pod', name: 'Mesquite pods', is: 'toasty, almost like caramel', from: { mesquite: 4 } },
-  { id: 'pear', name: 'Saguaro fruit', is: 'red, that stains your fingers', from: { saguaro: 4 } },
+  { id: 'pear', name: 'Cactus fruit', is: 'red, that stains your fingers', from: { saguaro: 4, nopal: 3 } },
   { id: 'date', name: 'Palm dates', is: 'chewy, from the top of a palm', from: { fanpalm: 5 } },
   { id: 'fig', name: 'Figs', is: 'soft and full of tiny seeds', from: { fig: 5 } },
   // From the crater
@@ -20,7 +20,7 @@ const FOODS = [
   { id: 'ginger', name: 'Ginger root', is: 'that burns without being a chilli', from: { ginger: 2 } },
   { id: 'coffee', name: 'Coffee beans', is: 'dark, that keeps you awake', from: { coffee: 4 } },
   { id: 'breadfruit', name: 'Breadfruit', is: 'starchy, as big as your head', from: { breadfruit: 3 } },
-  { id: 'cocoa', name: 'Cocoa beans', is: 'dark and bitter', from: { cocoa: 3 } },
+  { id: 'cocoa', name: 'Cocoa beans', is: 'dark and bitter', from: { cocoa: 4 } },
   { id: 'vanilla', name: 'Vanilla pods', is: 'that smells like every cake at once', from: { vanilla: 2 } },
   // From the highland
   { id: 'blueberry', name: 'Blueberries', is: 'small and blue, that leaves your tongue blue too', from: { blueberry: 4 } },
@@ -29,6 +29,12 @@ const FOODS = [
   { id: 'strawberry', name: 'Wild strawberries', is: 'red and tiny, with its seeds on the outside', from: { strawberry: 2 } },
   { id: 'apple', name: 'Crab apples', is: 'crisp and sour', from: { apple: 4 } },
   { id: 'pinenut', name: 'Pine nuts', is: 'buttery, out of a cone', from: { stonepine: 4 } },
+  // Later ones go at the end: the mixes you have tried are saved by place in this list. Open desert first, then the highland
+  { id: 'melon', name: 'Desert melon', is: 'cool, and mostly water', from: { melon: 2 } },
+  { id: 'gum', name: 'Acacia gum', is: 'clear and chewy, like amber', from: { acacia: 4 } },
+  { id: 'baobab', name: 'Baobab fruit', is: 'chalky, and sour enough to tingle', from: { baobab: 5 } },
+  { id: 'birch', name: 'Birch syrup', is: 'dark and sweet, tapped from a trunk', from: { birch: 3 } },
+  { id: 'juniper', name: 'Juniper berries', is: 'that tastes the way a forest smells', from: { juniper: 3 } },
 ];
 // What older pantries held, and what it counts as now
 const SWAPS = { heart: 'syrup', pea: 'bean', seed: 'grain', nut: 'peanut', shoot: 'salt', fern: 'salt', lupini: 'beans' };
@@ -123,6 +129,52 @@ const DISHES = [
     wish: 'something cold enough to hurt',
     memory: 'Straight to the forehead. Eyes shut. There should be a striped awning when I open them.',
   },
+  // Out of the open desert
+  {
+    id: 'slices',
+    name: 'Melon, with salt',
+    need: { melon: 3, salt: 1 },
+    wish: 'something with a rind, eaten outdoors',
+    memory:
+      'On the back step, leaning forward so it misses our shirts. You can spit a seed as far as the gate. I can nearly do it.',
+  },
+  {
+    id: 'slush',
+    name: 'Melon slush',
+    drink: true,
+    need: { melon: 3, syrup: 2 },
+    wish: 'the machine by the till that never stopped turning',
+    memory: 'The machine by the till, turning and turning. We mix every colour. It comes out brown. We drink it anyway.',
+  },
+  {
+    id: 'porridge',
+    name: 'Porridge',
+    need: { grain: 3, baobab: 2, salt: 1 },
+    wish: 'a spoon that stood up by itself',
+    memory: 'Dark outside, school in an hour. The spoon stands up by itself. You start at the edge, where it is cooler.',
+  },
+  {
+    id: 'sherbet',
+    name: 'Sherbet dip',
+    need: { baobab: 3, syrup: 1 },
+    wish: 'something that fizzed, out of a paper bag',
+    memory: 'A paper bag, a licked finger, back in, and again. One eye shuts by itself.',
+  },
+  {
+    id: 'mallows',
+    name: 'Toasted marshmallows',
+    need: { gum: 3, syrup: 2 },
+    wish: 'something on the end of a stick',
+    memory: 'Mine has caught fire. You blow it out and tell me the black ones are the best ones. Then you give me yours.',
+  },
+  {
+    id: 'gums',
+    name: 'Fruit gums',
+    need: { gum: 2, pear: 2, syrup: 1 },
+    wish: 'a bag, going round the car',
+    memory: 'The bag comes round again. There are only green ones left. Everybody is looking out of the window.',
+  },
+  // Out of the riverlands
   {
     id: 'pudding',
     name: 'Sticky date pudding',
@@ -275,6 +327,20 @@ const DISHES = [
     memory: 'The whole street smells of it. Every window is open, and everybody is home.',
   },
   {
+    id: 'fritters',
+    name: 'Banana fritters',
+    need: { banana: 2, breadfruit: 2, cane: 1 },
+    wish: 'the cart on the corner, and the queue for it',
+    memory: 'The oil spits, and the queue shuffles up by one. There is always an extra one in the bag. Nobody ever mentions it.',
+  },
+  {
+    id: 'rocky',
+    name: 'Rocky road',
+    need: { cocoa: 2, gum: 2, peanut: 2, cane: 1 },
+    wish: 'the tray that never had time to set',
+    memory: 'It has to set overnight, it says. There is a corner gone. There are two corners gone.',
+  },
+  {
     id: 'coffee',
     name: 'A proper coffee',
     drink: true,
@@ -397,6 +463,49 @@ const DISHES = [
     need: { strawberry: 2, blueberry: 2, mint: 1 },
     wish: 'the ones that never made it home',
     memory: 'The bucket should be full by now. Show me your tongue.',
+  },
+  {
+    id: 'jacket',
+    name: 'Jacket potato',
+    need: { potato: 5 },
+    wish: 'something hot in each pocket',
+    memory: 'One in each coat pocket, one for each hand. We are supposed to be eating them. We are nearly home.',
+  },
+  {
+    id: 'taffy',
+    name: 'Taffy on snow',
+    need: { birch: 4 },
+    wish: 'something poured straight onto the snow',
+    memory: 'You pour it, and I have to count to ten. Six. I have never once got past six.',
+  },
+  {
+    id: 'candied',
+    name: 'Sugared nuts',
+    need: { pinenut: 3, birch: 2 },
+    wish: 'a hot paper bag, beside the ice',
+    memory: 'The bag is hot inside my coat. You have the rail in one hand, and me in the other.',
+  },
+  {
+    id: 'ripple',
+    name: 'Blueberry ripple',
+    need: { blueberry: 3, birch: 2 },
+    wish: 'a little wooden spoon',
+    memory: 'Little wooden spoons that taste of wood. The lights are up for the interval. Do not tell me how it ends.',
+  },
+  {
+    id: 'fizz',
+    name: 'Juniper fizz',
+    drink: true,
+    need: { juniper: 3, birch: 1, mint: 1 },
+    wish: 'a tall glass, the same as everybody else had',
+    memory: 'Laughing, from the next room. I am allowed one too, in a tall glass, with ice, the same as theirs.',
+  },
+  {
+    id: 'hotpot',
+    name: 'Mountain hotpot',
+    need: { potato: 3, juniper: 2, pinenut: 1 },
+    wish: 'a lid, and everybody waiting for it to come off',
+    memory: 'The lid comes off, and nobody can see anybody. Your glasses are white. You are holding out your plate to the wall.',
   },
   {
     id: 'strawberries',
@@ -588,6 +697,11 @@ const TASTE = {
   mint: ['It never cools down. The end of it should feel like breathing in.', 'Cold, like brushing your teeth.'],
   strawberry: ['It wants a quick, summery sort of sweetness.', 'Jam, out of nowhere.'],
   apple: ['Too soft and too kind. It needs a sour snap.', 'Sour enough to flatten the rest.'],
+  melon: ['It could do with a long drink of water.', 'Watery. Somebody has left the tap on.'],
+  gum: ['It gives up at the first bite. It ought to put up a fight.', 'You are still chewing. You will be for some time.'],
+  baobab: ['Too polite. It should tingle at the sides of your tongue.', 'Chalky, and it makes one eye shut.'],
+  birch: ['It is missing a dark, woody sort of sweetness.', 'Like licking a very sweet tree.'],
+  juniper: ['There is no outdoors in it. It wants a breath of the woods.', 'Like a hedge.'],
   pinenut: ['It could be richer. A buttery crunch, now and then.', 'Oily, and it gets between your teeth.'],
 };
 /* What the printer has to say about a tray that made nothing. knew: the foods you had already placed in that dish.
@@ -665,20 +779,20 @@ const FLOPS = [
   },
   {
     id: 'goo',
-    of: ['syrup', 'cane', 'date'],
+    of: ['syrup', 'cane', 'date', 'gum', 'birch'],
     names: ['Glue', 'The spoon lives here now', '{a}, in every direction'],
     sound: 'splat',
   },
   { id: 'wobble', of: ['salt', 'bean', 'blossom'], names: ['Pond', 'Salad, technically', 'It moved first'], sound: 'splat' },
   {
     id: 'puddle',
-    of: ['pear', 'fig', 'banana', 'pineapple', 'strawberry', 'blueberry', 'apple'],
+    of: ['pear', 'fig', 'banana', 'pineapple', 'strawberry', 'blueberry', 'apple', 'melon'],
     names: ['Puddle of the day', 'Smoothie, sort of', '{a}, but flatter'],
     sound: 'splat',
   },
   {
     id: 'fizz',
-    of: ['ginger', 'vanilla', 'mint'],
+    of: ['ginger', 'vanilla', 'mint', 'baobab', 'juniper'],
     names: ['It should not be hissing', 'Hold it away from your face', 'Lively'],
     sound: 'hiss',
   },

@@ -1036,8 +1036,7 @@
     });
     // What is in the pantry, and what the ship can make of it. Dishes you could make now come first, then the closest ones
     const tray = []; // what is in the printer, as places in FOODS
-    const grows = (k) =>
-      Object.keys(FOODS[k].from).some((id) => world.kinds.includes(kindOf(id)) || been(SPECIES[kindOf(id)].home)); // you have been where it grows
+    const grows = (k) => placesOf(FOODS[k].id).some(been); // you have been where it grows
     const inside = (d) => PARTS[DISHES.indexOf(d)];
     const dose = (d, k) => `${d.need[FOODS[k].id]}\u00a0×\u00a0${FOODS[k].name.toLowerCase()}`;
     const lower = (d) => d.name.replace(/^\w/, (c) => c.toLowerCase());
@@ -1066,8 +1065,8 @@
           .sort((a, b) => alive[b] - alive[a] || world.awake[b] - world.awake[a]);
       if (here !== undefined)
         return `${SPECIES[here].name}, ${alive[here] ? `${alive[here]} growing` : world.awake[here] ? 'none growing yet' : 'seed still asleep'}`;
-      const { home } = SPECIES[own[0]];
-      return been(home) ? `Grows in the ${BIOMES[home].name.toLowerCase()}` : "Doesn't grow here";
+      const other = placesOf(FOODS[k].id).find(been);
+      return other ? `Grows in the ${BIOMES[other].name.toLowerCase()}` : "Doesn't grow here";
     }
     function pinCard() {
       const e = $('#pin'),
@@ -1224,11 +1223,14 @@
       );
       // A place you haven't been to is only hinted at
       function from(f) {
-        const s = Object.keys(f.from).map((id) => SPECIES[kindOf(id)]),
-          { home } = s[0];
-        return home === world.bio.id || been(home)
-          ? `From ${listed(s.map((p) => p.name))}${home === world.bio.id ? '' : `, in the ${BIOMES[home].name.toLowerCase()}`}`
-          : `Doesn't grow here. The ${BIOMES[home].name.toLowerCase()}, perhaps?`;
+        const all = placesOf(f.id),
+          at = all.includes(world.bio.id) ? world.bio.id : all.find(been),
+          plants = Object.keys(f.from)
+            .map((id) => SPECIES[kindOf(id)])
+            .filter((s) => s.lives.includes(at));
+        return at
+          ? `From ${listed(plants.map((p) => p.name))}${at === world.bio.id ? '' : `, in the ${BIOMES[at].name.toLowerCase()}`}`
+          : `Doesn't grow here. The ${BIOMES[all[0]].name.toLowerCase()}, perhaps?`;
       }
       const pinButton = (d) => {
         const on = notes.pin === d.id,
@@ -1511,9 +1513,15 @@
           : need.length
             ? el('p', 'fine', `The ${listed(need.map((a) => techOf(a).name.toLowerCase()))} has to come first`)
             : !price
-              ? el('p', 'fine', 'You have run out of a seed, so this one costs nothing')
-              : spare < t.cost
-                ? el('p', 'fine', `${t.cost - spare} more inspiration needed. Eat something new`)
+              ? el(
+                  'p',
+                  'fine',
+                  t.id === 'finder'
+                    ? 'You have run out of a seed, so this one costs nothing'
+                    : 'You have thought of everything else',
+                )
+              : spare < price
+                ? el('p', 'fine', `${price - spare} more inspiration needed. Eat something new`)
                 : '',
         own ? '' : b,
       );
@@ -1662,7 +1670,7 @@
           once(
             'fly',
             'The ship is ready to fly',
-            `Enough ${world.bio.arid ? 'dew' : 'rain'}, enough sun, and the cells read full. There are other places on this planet. Go to your ship to see them`,
+            'The engine runs again. There are other places on this planet. Go to your ship to see them',
             9000,
           )
         )
@@ -1728,16 +1736,11 @@
     /* Flying to another place on this planet. The land you leave is put away first, and nothing moves until that is safely stored.
        Time stands still there until you come back. Seeds, food and notes come with you. */
     const been = (id) => id === world.bio.id || !!away[id],
-      // The cells fill once a place has given enough water. After that the ship can always go back to where it has been
-      canFly = () => world.fuelled || Object.keys(away).length > 0,
-      /* New places open one after the other, in the order of BIOMES: each is as far as the cells get you from the one before.
-         Planets from before there was an order had them all open as soon as they had rain, and keep that. */
-      open = (id) => {
-        const all = Object.keys(BIOMES),
-          last = all[all.indexOf(id) - 1];
-        if (been(id) || !last || notes.seen.roam || (!been(FIRST_PLACE) && canFly())) return canFly();
-        return last === world.bio.id ? world.fuelled : !!away[last]?.fuelled;
-      };
+      canFly = () => world.has('engine'),
+      /* New places open one after the other, in the order of BIOMES: each is as far as the ship gets from the one before.
+         Planets from before there was an order had them all open at once, and keep that. */
+      stopBefore = (id) => Object.keys(BIOMES)[Object.keys(BIOMES).indexOf(id) - 1],
+      open = (id) => canFly() && (been(id) || !stopBefore(id) || !!notes.seen.roam || !been(FIRST_PLACE) || been(stopBefore(id)));
     function fly(id) {
       if (id === world.bio.id || !BIOMES[id] || !open(id) || flight.on) return;
       if (!been(FIRST_PLACE)) notes.seen.roam = 1;
@@ -1753,7 +1756,6 @@
             me: { x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch },
             hour,
             green: green(),
-            fuelled: from.fuelled,
           },
         },
         put = () => Store.write(Store.AWAY, packed),
@@ -1847,7 +1849,7 @@
             ? 'See what goes with what'
             : 'Bring it fruit, seeds and leaves to work with';
       const { spare } = world,
-        free = TECHS.some((t) => !world.has(t.id) && !world.price(t)),
+        free = !world.has('finder') && !world.price(techOf('finder')),
         next = TECHS.some((t) => !world.has(t.id));
       shop.children[0].replaceChildren(picture(DECK_ART.workshop, 300));
       go.children[0].replaceChildren(picture(DECK_ART.travel, 300));
@@ -1859,7 +1861,7 @@
           : free
             ? 'Out of seeds? There is a way to find them'
             : 'Good food gives you ideas. Eat something new';
-      go.lastChild.textContent = canFly() ? 'Cells full. See the places on this planet' : 'Cells empty. Too dry here yet';
+      go.lastChild.textContent = canFly() ? 'See the places on this planet' : 'The engine is broken. The workshop could fix it';
     }
     // How green each place looks from space
     function greened() {
@@ -1918,10 +1920,8 @@
             'p',
             'fine',
             canFly()
-              ? 'Further than the cells will take you from here. It would have to be a stop on the way, and then another good while in the sun.'
-              : world.bio.arid
-                ? 'The landing used up the last of the cells. There is sun enough on the panels, but they need water to work with, and there is hardly any in this air.'
-                : 'The landing used up the last of the cells. There is sun enough on the panels, but they need water to work with, and it has never rained here.',
+              ? `Too far in one go. Stop in the ${BIOMES[stopBefore(id)].name.toLowerCase()} on the way.`
+              : 'The engine has not made a sound since the landing. With a few good ideas, the workshop could put it right.',
           ),
         );
       $('#spot').replaceChildren(...card);

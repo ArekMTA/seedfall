@@ -809,6 +809,128 @@ const { FOOD_ART, DISH_ART, DECK_ART, flopArt } = (() => {
         n(25, 42, 0.1),
       );
     },
+    // One whole, and a wedge with its seeds
+    melon: (c) => {
+      paint(
+        c,
+        part(oval(40, 35, -12, -10), '#d8e88a', '#5f8f3c', (c) => {
+          for (const x of [-34, -18, -2, 14])
+            line(c, `M${-12 + (x + 10) * 0.35} -46Q${x * 1.3 - 8} -10 ${-12 + (x + 10) * 0.35} 26`, 'rgba(60,110,44,.6)', 5);
+          shine(c, -36, -22, 4, 9, 0.5);
+        }),
+        cord('M-12-44Q-10-56 2-58', 5, '#8a9a4c'),
+        part('M-18 8L56 2C58 34 36 54 12 54C-6 54-18 34-18 8Z', '#cfe48c', '#6a9a40'),
+        part('M-13 9L50 4C51 30 33 46 12 46C-3 46-13 30-13 9Z', '#fff3c4', '#f2c96a', (c) =>
+          strew(c, 9, 17, 20, 23, 12, (x, y, i) => dot(c, x, y, 2.6, '#6b3a22', 4, i)),
+        ),
+      );
+    },
+    // Tears of it on the bark they came out of
+    gum: (c) => {
+      const tear = (x, y, r, a) =>
+        part(
+          put('M0-20C9-12 17-2 17 8C17 18 9 24 0 24C-9 24-17 18-17 8C-17-2-9-12 0-20Z', x, y, a, r),
+          '#ffe08a',
+          '#d9781e',
+          (c) => {
+            dot(c, x + 5 * r, y + 10 * r, 6 * r, 'rgba(255,240,180,.55)');
+            shine(c, x - 7 * r, y + 2 * r, 2.6 * r, 6 * r, 0.3);
+          },
+          x - 5,
+          y - 2,
+          30 * r,
+        );
+      paint(
+        c,
+        cord('M-56-34Q-10-52 54-28', 17, '#8d5f40', (c) => line(c, 'M-52-36Q-10-52 50-31M-40-28Q0-42 44-24', '#5f3b28', 3)),
+        cord('M20-40L34-58', 7, '#8d5f40'),
+        tear(-30, -4, 1, 0.1),
+        tear(29, 0, 1.12, -0.1),
+        tear(0, 24, 1.3, 0.05),
+      );
+    },
+    // The furry shell cracked open on white chunks
+    baobab: (c) => {
+      paint(
+        c,
+        cord('M-36-40Q-46-50-44-60', 6, '#7c6a44'),
+        part(put(oval(27, 42), -18, -6, -0.45), '#c3c183', '#6a6c3c', (c) => {
+          strew(c, 30, -18, -6, 26, 36, (x, y, i) => line(c, `M${x} ${y}l2 5`, 'rgba(240,236,180,.5)', 2));
+          shine(c, -34, -14, 3.5, 9, -0.3);
+        }),
+        part(put(oval(28, 43), 20, 10, 0.4), '#b8b67a', '#62643a'),
+        part(put(oval(20, 34), 20, 10, 0.4), '#8a5a3c', '#553324'),
+        [
+          [25, -12, 9],
+          [12, 2, 10],
+          [29, 6, 10],
+          [10, 19, 10],
+          [22, 25, 9],
+        ].map(([x, y, r], i) =>
+          part(
+            put(tile(r * 2, r * 1.7, 5), x, y, i * 0.7),
+            '#fffdf2',
+            '#ecdcc0',
+            (c) => dot(c, x + 2, y + 2, 2, '#b88a6a', 3, i),
+            x - 3,
+            y - 3,
+            r * 2,
+          ),
+        ),
+      );
+    },
+    // A slim bottle of it, and two leaves
+    birch: (c) => {
+      const lf = (x, y, a, s) =>
+        part(
+          put('M0 0C14-6 20-20 14-30C10-36 4-42 0-50C-4-42-10-36-14-30C-20-20-14-6 0 0Z', x, y, a, s),
+          '#ffe27a',
+          '#c7902c',
+          (c) => line(c, `M${x} ${y}L${x + Math.sin(a) * 46 * s} ${y - Math.cos(a) * 46 * s}`, 'rgba(140,90,20,.55)', 2.5),
+        );
+      paint(
+        c,
+        lf(20, 34, 0.75, 0.9),
+        lf(18, 46, 1.35, 0.8),
+        part('M-20-34H6V-16C6-8 22-4 22 12V46Q22 56 12 56H-26Q-36 56-36 46V12C-36-4-20-8-20-16Z', '#fffdf0', '#d6ccb0', (c) => {
+          fill(c, P('M-40-4Q-22-8-8-4T26-4V60H-40Z'), '#c8692c', '#521d10', -16, 6, 56);
+          line(c, 'M-40-4Q-22-8-8-4T26-4', '#f0a860', 3);
+          c.fillStyle = '#fff6e0';
+          c.fillRect(-40, 18, 66, 24);
+          line(c, 'M-28 26H-16M-4 34H10M6 25H14M-24 35H-18', '#4a3a34', 3.5);
+          shine(c, -28, 10, 2.8, 6, 0);
+        }),
+        part(put(tile(32, 14, 4), -7, -41), '#d9a870', '#8a5430'),
+      );
+    },
+    // Blue and dusty, between needles
+    juniper: (c) => {
+      const b = (x, y, r) =>
+        part(
+          oval(r, r, x, y),
+          '#a9b4dc',
+          '#39406e',
+          (c) => {
+            line(
+              c,
+              `M${x} ${y + r * 0.3}l0-${r * 0.3}M${x} ${y + r * 0.3}l${r * 0.28} ${r * 0.2}M${x} ${y + r * 0.3}l-${r * 0.28} ${r * 0.2}`,
+              '#262b50',
+              2.4,
+            );
+            shine(c, x - r * 0.42, y - r * 0.4, r * 0.15, r * 0.28, 0.6);
+          },
+          x - r * 0.4,
+          y - r * 0.4,
+          r * 1.9,
+        );
+      const needles = each(11, (i) => {
+        const t = i / 10,
+          x = -42 + t * 76,
+          y = 20 - t * 52;
+        return [-1, 1].map((s) => part(put(leafy(33 - t * 12, 5), x, y, 0.95 + s * (0.85 - t * 0.35)), '#a8d48c', '#3f7a4c'));
+      });
+      paint(c, cord('M-54 26L38-28', 6, '#8a5f40'), needles.flat(), b(-22, 20, 17), b(12, 24, 19), b(-2, -8, 16), b(34, -2, 15));
+    },
   };
   // What the printer has always made
   const cube = (x, y, r) => {
@@ -1737,6 +1859,301 @@ const { FOOD_ART, DISH_ART, DECK_ART, flopArt } = (() => {
         ].map(([x, y]) => part(oval(6.5, 5, x, y), '#dcf29a', '#6fae3c', null, x - 2, y - 2, 11)),
         part(put(tile(17, 9, 4), 7, -11, 0.2), '#ffcf8a', '#c47a34'),
         part(put(leafy(15, 6), -10, -7, 1.2), '#b9e07a', '#3f8a44'),
+      );
+    },
+    // Two wedges, one with a bite out of it
+    slices: (c) => {
+      const w = (x, y, a, bite) => [
+        part(put(`M-38 12Q0 52 38 12L0${bite ? ' -18Q6-26 -2-34' : ''}-46Z`, x, y, a), '#cfe48c', '#5f8f3c'),
+        part(put('M-31 9Q0 40 31 9L0-38Z', x, y, a), '#fff0b8', '#f0b458', (c) => {
+          c.save();
+          c.translate(x, y);
+          c.rotate(a);
+          strew(c, 8, 0, 4, 17, 15, (u, v, i) => dot(c, u, v, 2.6, '#6b3a22', 4, i));
+          strew(c, 7, 0, -6, 15, 20, (u, v) => {
+            c.fillStyle = '#fff';
+            c.fillRect(u, v, 3.6, 3.6);
+          });
+          c.restore();
+        }),
+      ];
+      paint(c, plate(38), w(-21, 4, -0.3), w(23, 10, 0.3));
+    },
+    // All the colours at once
+    slush: (c) => {
+      paint(
+        c,
+        cord('M8 0L24-58', 6, '#ff8f7a'),
+        part('M-30-16C-34-40-14-52 0-50C14-52 34-40 30-16Z', '#fff2a8', '#f0a84c', (c) => {
+          strew(c, 18, 0, -28, 26, 18, (x, y, i) => dot(c, x, y, 3.4, i % 2 ? '#ffdc7a' : '#fffbe0', 3, i));
+          shine(c, -16, -36, 3.5, 8, 0.6);
+        }),
+        part('M-36-18H36L27 46Q0 58-27 46Z', '#fff6dc', '#e0c48c', (c) => {
+          fill(c, P('M-36-18H36L32 10Q0 22-32 10Z'), '#ffe68a', '#f0a04c', -10, -12, 50);
+          fill(c, P('M-32 10Q0 22 32 10L27 50Q0 60-27 50Z'), '#ffb06a', '#d8603c', -10, 16, 46);
+          strew(c, 16, 0, 16, 28, 30, (x, y, i) => dot(c, x, y, 2.6, 'rgba(255,250,225,.6)', 2.6, i));
+          shine(c, -23, 12, 3, 16, -0.1);
+        }),
+        part(oval(38, 9, 0, -18), '#fffaf0', '#d8ccb0'),
+      );
+    },
+    porridge: (c) => {
+      steam(c, -8, -26);
+      paint(
+        c,
+        bowl('#a8c8d8', '#4c7488', '#fff4d8', '#e0c090', '#f4f0e0'),
+        cord('M16-4L30-56', 7, '#e3dccb'),
+        part('M-20-9C-14-16 4-16 8-9C10-3-12 0-20-9Z', '#fffdf0', '#f0dcb4'),
+      );
+      strew(c, 14, -4, -4, 36, 8, (x, y, i) => dot(c, x, y, 2.4, 'rgba(170,124,66,.55)', 4, i));
+      line(c, 'M-34-6Q-26-1-18-5', '#d98f3c', 3.5);
+    },
+    // A paper bag and something to dip
+    sherbet: (c) => {
+      paint(
+        c,
+        cord('M10-6L30-56', 7, '#e8c48a'),
+        part(oval(11, 14, 31, -50), '#ff9aa8', '#c8345c', (c) => shine(c, 27, -55, 2.4, 5, 0.3)),
+        part('M-30-20C-20-34-8-32 0-26C10-34 24-30 30-20Z', '#fffdf4', '#f0dcd8'),
+        part('M-34-20L-26-12L-17-20L-8-12L0-20L8-12L17-20L26-12L34-20L38 46Q0 58-38 46Z', '#ffe9a8', '#eab04c', (c) => {
+          for (const x of [-26, -9, 9, 26]) line(c, `M${x} -18L${x * 1.14} 56`, 'rgba(232,92,92,.75)', 7);
+          shine(c, -28, 14, 2.6, 13, 0);
+        }),
+      );
+      strew(c, 9, -4, -32, 26, 7, (x, y, i) => dot(c, x, y, 2, i % 2 ? '#ffc4cc' : '#fff'));
+    },
+    // The one on the left has been on fire
+    mallows: (c) => {
+      const m = (x, y, a, light, dark, top) => [
+        part(put(tile(32, 27, 9), x, y, a), light, dark, null, x - 6, y - 8, 34),
+        part(put(oval(15, 6.5, 0, -11), x, y, a), top, light),
+      ];
+      paint(
+        c,
+        cord('M-46 58L4-54', 5, '#a8703c'),
+        cord('M50 56L16-50', 5, '#a8703c'),
+        m(-28, 18, 0.42, '#a86a3c', '#3c2018', '#6a3a22'),
+        m(-13, -14, 0.42, '#f0c080', '#a8642c', '#d89a54'),
+        m(38, 20, -0.31, '#fffaf0', '#f0cfa0', '#fff'),
+        m(28, -12, -0.31, '#fff4dc', '#e2a860', '#f6d09a'),
+      );
+    },
+    // Mostly green ones
+    gums: (c) => {
+      const g = (x, y, a, l, d) =>
+        part(
+          put('M-15 10C-17-10-9-16 0-16C9-16 17-10 15 10Q0 16-15 10Z', x, y, a),
+          l,
+          d,
+          (c) => strew(c, 12, x, y, 14, 13, (u, v) => dot(c, u, v, 1.3, 'rgba(255,255,255,.75)')),
+          x - 5,
+          y - 7,
+          26,
+        );
+      const green = ['#c8ee8c', '#4f9a3c'];
+      paint(
+        c,
+        g(-26, 22, -0.3, ...green),
+        g(27, 22, 0.35, '#ffb08a', '#d8482c'),
+        g(0, 26, 0.05, ...green),
+        g(-15, -2, 0.2, '#ff9ab0', '#c42a54'),
+        g(17, -2, -0.2, ...green),
+        g(2, -27, 0.1, '#ffe48a', '#e09a24'),
+      );
+    },
+    // Straight out of the oil
+    fritters: (c) => {
+      const f = (x, y, a) =>
+        part(
+          put('M-24 2C-26-12-14-16-4-14C6-20 22-14 24-3C28 8 16 15 4 13C-8 18-22 14-24 2Z', x, y, a),
+          '#ffdc8a',
+          '#b8682c',
+          (c) =>
+            strew(c, 9, x, y, 19, 11, (u, v, i) =>
+              dot(c, u, v, 2.6, i % 2 ? 'rgba(130,66,22,.5)' : 'rgba(255,244,200,.8)', 3, i),
+            ),
+          x - 7,
+          y - 9,
+          36,
+        );
+      steam(c, 0, -36);
+      paint(
+        c,
+        part('M-56 22L-38 4L-20 12L0 0L22 12L40 2L56 24L36 50H-38Z', '#fffaf0', '#d8c8a8'),
+        f(-22, 18, 0.1),
+        f(23, 20, -0.15),
+        f(0, 30, 0.05),
+        f(-9, -3, -0.2),
+        f(17, -6, 0.3),
+      );
+    },
+    // Two corners gone
+    rocky: (c) => {
+      paint(
+        c,
+        part('M-50-14L-8-36L26-28Q20-18 32-16L52-8L10 20Q-4 8-14 14Z', '#9a5c38', '#4a2414', (c) => {
+          strew(c, 12, 0, -10, 42, 20, (x, y, i) => {
+            c.fillStyle = ['#fff6ea', '#ffd0d4', '#e8b86a'][i % 3];
+            c.fill(put(tile(13, 10, 4), x, y, i));
+          });
+        }),
+        part('M-50-14L-14 14Q-4 8 10 20V48L-50 14Z', '#7a4426', '#341509', (c) => {
+          for (const [x, y, k] of [
+            [-36, 6, 0],
+            [-20, 22, 2],
+            [-4, 26, 1],
+            [-30, 20, 1],
+            [2, 38, 0],
+          ]) {
+            c.fillStyle = ['#fff6ea', '#ffd0d4', '#e8b86a'][k];
+            c.fill(put(tile(12, 11, 4), x, y, x));
+          }
+        }),
+        part('M10 20L52-8V18L10 48Z', '#62331c', '#2a1008', (c) => {
+          for (const [x, y, k] of [
+            [20, 28, 1],
+            [34, 14, 0],
+            [45, 8, 2],
+            [30, 26, 2],
+          ]) {
+            c.fillStyle = ['#fff6ea', '#ffd0d4', '#e8b86a'][k];
+            c.fill(put(tile(10, 11, 4), x, y, x));
+          }
+        }),
+      );
+    },
+    // Split, with the steam getting out
+    jacket: (c) => {
+      steam(c, 0, -30);
+      paint(
+        c,
+        plate(40),
+        part('M-50 14C-52-10-28-24 0-24C28-24 52-10 50 14C48 36 26 44 0 44C-26 44-48 36-50 14Z', '#c99a62', '#6e4326', (c) =>
+          strew(c, 16, 0, 14, 44, 26, (x, y, i) => dot(c, x, y, 2.4, 'rgba(70,38,18,.5)', 4, i)),
+        ),
+        part('M-38 2C-24-20-10-12 0-20C10-12 26-20 38 2C26 16 12 10 0 18C-12 10-26 16-38 2Z', '#fffbe0', '#f0cf86', (c) =>
+          line(c, 'M-24 0Q-16-8-8 0M6-4Q14-10 22-2M-6 10Q0 4 8 10', 'rgba(200,150,66,.5)', 3),
+        ),
+        part(put(tile(17, 12, 3), 2, -6, 0.25), '#fffac8', '#f2cc54'),
+      );
+    },
+    // Wound up on a stick before it sets
+    taffy: (c) => {
+      paint(
+        c,
+        part(
+          'M-58 34C-52 14-34 20-26 12C-14 2 8 4 18 12C32 6 50 16 58 34Q40 54 0 54Q-40 54-58 34Z',
+          '#ffffff',
+          '#bcd2e4',
+          (c) => {
+            line(c, 'M-44 34Q-20 22 0 32T44 30', '#8a3f16', 9);
+            line(c, 'M-44 33Q-20 21 0 31T44 29', '#e0893c', 4);
+          },
+        ),
+        cord('M30 30L-14-44', 6, '#e8c48a'),
+        part('M-34-40C-32-58-4-62 8-46C20-30 22-10 10-4C-4 2-22-6-30-20Z', '#ffb860', '#8a3a12', (c) => {
+          line(c, 'M-34-30Q-10-50 10-42M-28-16Q0-38 17-26M-14-4Q6-18 18-12', 'rgba(110,40,10,.55)', 4);
+          shine(c, -18, -42, 3.4, 9, 0.9);
+        }),
+      );
+    },
+    // Hot, in a cone of newspaper
+    candied: (c) => {
+      const n = (x, y, a) =>
+        part(put('M0-15C9-8 11 4 7 11C4 16-4 16-7 11C-11 4-9-8 0-15Z', x, y, a), '#f0b060', '#8a4418', (c) => {
+          dot(c, x + 2, y + 3, 1.8, '#fff3d0');
+          dot(c, x - 3, y + 6, 1.5, '#fff3d0');
+          shine(c, x - 3, y - 3, 1.6, 4, a);
+        });
+      steam(c, 0, -40);
+      paint(
+        c,
+        n(-22, -20, -0.5),
+        n(-6, -28, 0.3),
+        n(12, -27, -0.2),
+        n(26, -18, 0.6),
+        n(-13, -12, 1.1),
+        n(4, -14, -0.9),
+        n(18, -10, 0.2),
+        part('M-40-14Q0 6 40-14L6 56Q0 60-6 56Z', '#fffaf0', '#cdbb9a', (c) => {
+          for (let y = 2; y < 50; y += 9) line(c, `M${-30 + y * 0.5} ${y}H${-4}M4 ${y}H${30 - y * 0.5}`, 'rgba(90,74,60,.4)', 3);
+          line(c, 'M-40-14Q0 6 40-14', 'rgba(120,96,66,.4)', 5);
+        }),
+      );
+    },
+    // Out of a cardboard tub
+    ripple: (c) => {
+      const swirl = (x, y) => (c) =>
+        line(
+          c,
+          `M${x - 26} ${y}Q${x - 10} ${y - 16} ${x + 4} ${y - 4}T${x + 28} ${y - 8}M${x - 20} ${y - 18}Q${x - 2} ${y - 28} ${x + 16} ${y - 18}`,
+          '#6a5ab8',
+          6,
+        );
+      paint(
+        c,
+        part(put(tile(10, 46, 5), 33, -32, 0.5), '#f3d9a4', '#c08a4c'),
+        scoop(-15, -6, 24, '#fffbf0', '#d8cbe8', swirl(-15, -8)),
+        scoop(16, -8, 24, '#fffbf0', '#d8cbe8', swirl(16, -10)),
+        part('M-42-8Q0 6 42-8L32 46Q0 58-32 46Z', '#a9b8ee', '#4a589c', (c) => {
+          line(c, 'M-44 12Q0 26 44 12M-40 28Q0 42 40 28', '#fff6e0', 5);
+          shine(c, -30, 12, 2.8, 11, -0.15);
+        }),
+        berry(2, -32, 8, '#93abea', '#2b397a'),
+      );
+    },
+    fizz: (c) => {
+      paint(
+        c,
+        cord('M4 0L18-56', 5, '#8fd0c4'),
+        part('M-27-38L-21 48Q0 56 21 48L27-38Z', '#f6fff4', '#b4d8cc', (c) => {
+          fill(c, P('M-30-22H30L22 56H-22Z'), '#eefad0', '#9ccb9c', -8, -8, 66);
+          for (const [x, y, a] of [
+            [-7, -10, 0.3],
+            [9, 6, -0.3],
+            [-5, 22, 0.15],
+          ]) {
+            c.fillStyle = 'rgba(255,255,255,.62)';
+            c.fill(put(tile(18, 18, 4), x, y, a));
+          }
+          strew(c, 14, 0, 12, 18, 34, (x, y, i) => dot(c, x, y, 1.2 + (i % 3) * 0.6, 'rgba(255,255,255,.95)'));
+          for (const [x, y] of [
+            [-11, 36],
+            [4, 40],
+            [12, 30],
+          ])
+            dot(c, x, y, 5, '#39406e');
+          shine(c, -17, 8, 2.6, 18, -0.07);
+        }),
+        part(oval(27, 7, 0, -38), '#fbfff6', '#c4dccc'),
+        part(put(leafy(28, 9), -6, -36, -0.55), '#b4ecae', '#3c9a64'),
+        part(put(leafy(25, 8), -4, -36, 0.35), '#a2e0a4', '#358f5c'),
+      );
+    },
+    // The lid has just come off
+    hotpot: (c) => {
+      steam(c, -6, -34);
+      paint(
+        c,
+        cord('M-50 6H-60M50 6H60', 9, '#b8432c'),
+        part('M-52-6C-52 34-36 48 0 48C36 48 52 34 52-6Z', '#f0785a', '#8f2a20', (c) => {
+          line(c, 'M-56 8Q0 32 56 8', 'rgba(255,220,190,.45)', 4);
+          shine(c, -38, 18, 3.5, 10, -0.3);
+        }),
+        part(oval(53, 17, 0, -6), '#f58a6a', '#a83a28'),
+        part(oval(44, 12, 0, -5), '#e0a050', '#7a3c16'),
+        [
+          [-25, -7, 0.2],
+          [-4, -12, -0.3],
+          [20, -10, 0.4],
+          [6, 0, 0.1],
+        ].map(([x, y, a]) => part(put(tile(18, 12, 5), x, y, a), '#fff0b0', '#dcae58')),
+        [
+          [-14, -1],
+          [31, -3],
+          [-34, -2],
+        ].map(([x, y]) => part(oval(4.5, 4, x, y), '#8a94c4', '#39406e')),
+        part(put(leafy(20, 6), 14, -8, 0.9), '#a8d48c', '#3f7a4c'),
       );
     },
     // Nobody has touched it

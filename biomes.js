@@ -903,7 +903,7 @@ const SAVANNA_GOALS = [
   },
   {
     id: 'acacia',
-    gift: 'caramel',
+    gift: 'mallows',
     text: 'Raise 8 established acacias',
     hint: 'They live on deep water, and there are only a few pockets of it under this plain. The Groundwater layer shows where. Plant them well apart, in full sun. Each one lifts water from far below and shares it with what grows underneath.',
     test: (s) => [s.grown.acacia, 8],
@@ -956,7 +956,7 @@ const CRATER_GOALS = [
   },
   {
     id: 'held',
-    gift: 'sandwich',
+    gift: 'juice',
     text: 'Hold the ground on 12% of the land',
     hint: 'Every shower washes soil and nitrogen off bare ground. Cover it closely with ferns, peanut and pineapple. The Ground hold layer shows what the rain would take.',
     test: (s) => [s.held * 100, 12],
@@ -972,7 +972,7 @@ const CRATER_GOALS = [
   },
   {
     id: 'black',
-    gift: 'loaf',
+    gift: 'tea',
     text: 'Turn 8% of the land into rich soil',
     hint: 'Cane and banana build it fastest, as long as peanut keeps the nitrogen up.',
     test: (s) => [s.rich * 100, 8],
@@ -980,7 +980,7 @@ const CRATER_GOALS = [
   },
   {
     id: 'crowns',
-    gift: 'chips',
+    gift: 'fritters',
     text: 'Shade 12% of the land',
     hint: 'Bananas are quick, tree ferns wet the air, and breadfruit closes the roof. The forest below needs all three.',
     test: (s) => [s.roofed * 100, 12],
@@ -988,7 +988,7 @@ const CRATER_GOALS = [
   },
   {
     id: 'cocoa',
-    gift: 'tiramisu',
+    gift: 'split',
     text: 'Raise 25 established cocoa trees',
     hint: 'Deep shade, deep soil, and air so humid it drips. Plant them under breadfruit, near a steam vent if you can.',
     test: (s) => [s.grown.cocoa, 25],
@@ -1004,7 +1004,7 @@ const CRATER_GOALS = [
   },
   {
     id: 'chocolate',
-    gift: 'gateau',
+    gift: 'hotchoc',
     text: 'Make chocolate ice cream',
     hint: 'Gather cocoa, vanilla and sugar cane when they are ripe, and take them to the printer.',
     test: (s) => [+('chocolate' in s.made), 1],
@@ -1022,7 +1022,7 @@ const HIGHLAND_GOALS = [
   },
   {
     id: 'lee',
-    gift: 'mash',
+    gift: 'jacket',
     text: 'Shelter 8% of the open land from the wind',
     hint: 'Warmth only stays where the air is still. Plant juniper in lines running north to south, or raise ridges. The wind blows east, so shelter forms on the east side.',
     test: (s) => [s.calm * 100, 8],
@@ -1030,7 +1030,7 @@ const HIGHLAND_GOALS = [
   },
   {
     id: 'thaw',
-    gift: 'mintea',
+    gift: 'taffy',
     text: 'Melt the snow off 8% of the land',
     hint: 'Ground that averages above freezing over the year stays clear. Shelter does most, and campion and heather add their own warmth. Slopes that face south, towards the sun, go first. Winter snow comes and goes by itself, so it doesn’t count either way.',
     test: (s) => [s.thawed * 100, 8],
@@ -1038,7 +1038,7 @@ const HIGHLAND_GOALS = [
   },
   {
     id: 'heath',
-    gift: 'muffins',
+    gift: 'candied',
     text: 'Bring builders to 8% of the land',
     hint: 'Heather on dry ground, cottongrass where the meltwater gathers, and lupine for nitrogen.',
     test: (s) => [s.cover[1] * 100, 8],
@@ -1046,7 +1046,7 @@ const HIGHLAND_GOALS = [
   },
   {
     id: 'peat',
-    gift: 'gnocchi',
+    gift: 'hotpot',
     text: 'Turn 8% of the land into rich soil',
     hint: 'Cottongrass and heather build it fastest. Birch leaves do the rest.',
     test: (s) => [s.rich * 100, 8],
@@ -1078,7 +1078,7 @@ const HIGHLAND_GOALS = [
   },
   {
     id: 'bells',
-    gift: 'pie',
+    gift: 'fizz',
     text: 'Grow 30 tiles of bluebells',
     hint: 'Deep shade, deep soil and no wind. Look under your oldest pines and birches.',
     test: (s) => [s.grown.bluebell, 30],
@@ -1086,7 +1086,7 @@ const HIGHLAND_GOALS = [
   },
   {
     id: 'crumble',
-    gift: 'mintchoc',
+    gift: 'ripple',
     text: 'Make apple and blueberry crumble',
     hint: 'Gather apples, blueberries and pine nuts when they are ripe, and take them to the printer.',
     test: (s) => [+('crumble' in s.made), 1],
@@ -1101,7 +1101,7 @@ const HIGHLAND_GOALS = [
    survey: what the sensors found in the ground, and a word for it. hand: the seed you hold when you step out.
    pan: how much clay, in %, open ground with no stones in it ends up with. moss: the humidity at which lichen, and then moss, come by themselves.
    odds: how the chances of each kind of weather differ. cold: snow lies here, and so many °C are added where warmth dries the ground.
-   leave: the goal that fills the ship's cells, so it can go on to the next place. lean: how much nitrogen bare ground has, in %, if not 5.
+   lean: how much nitrogen bare ground has, in %, if not 5.
    arid: it never rains, whatever you grow. dew: the most water a night leaves. thirst: how much faster ground dries under plants. sear: how
    much faster the sun burns organic matter away. lull: m/s, under which the wind counts as calm.
    look: colours of the ground, the map and the dusty sky; ash swaps sandstone for a stone of the colour dye. */
@@ -1119,7 +1119,6 @@ const BIOMES = {
     starters: STARTERS,
     goals: SAVANNA_GOALS,
     stages: ['Pioneers', 'Builders', 'Grassland', 'Savanna'],
-    leave: 'dew',
     arid: true,
     temp: 39.2,
     swing: 6,
@@ -1153,7 +1152,6 @@ const BIOMES = {
     name: 'Riverlands',
     start:
       'Mesas, and a riverbed with nothing in it yet. The air here can learn to hold clouds. Start with living crust, wheat and saltbush',
-    leave: 'rain',
     at: [14, -24],
     still: 'The desert kept still. Wind, sand and a good many stars.',
     empty:
@@ -1188,7 +1186,6 @@ const BIOMES = {
   },
   crater: {
     name: 'Steamy crater',
-    leave: 'sweet',
     start: 'It rains here already, but the ground is bare lava and rain washes soil off it. Start with lichen, fern and ohia',
     at: [-6, 26],
     still: 'The crater kept still. Rain on stone, and steam among the stars.',

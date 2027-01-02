@@ -49,6 +49,7 @@ const PORTIONS = [
 ];
 // How to use what the workshop has made: with a mouse, and by touch
 const HOW = {
+  engine: ['Mended. Go back to the ship and choose where to go', 'Mended. Go back to the ship and choose where to go'],
   finder: [
     'Made. Find is tool 7. Choose which seed to look for in the vault, or with the wheel',
     'Made. Find is with your other tools. Choose which seed to look for in the vault',
