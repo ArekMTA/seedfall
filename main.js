@@ -2657,6 +2657,7 @@
         sound.start();
         if (!first) show('play');
         else if (flight.on) {
+          flight.paint(planetOf(progress())); // as it is now, not as it was for the planet before
           flight.go();
           show('flight');
         } else settleIn();

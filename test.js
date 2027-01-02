@@ -1845,11 +1845,17 @@ for (const seed of seeds('highland')) {
     bios = Object.values(BIOMES),
     all = bios.flatMap((b, n) => b.goals.map((_, g) => bios.map((_, m) => (m < n ? 1 : m === n ? (g + 1) / b.goals.length : 0))));
   let was = planetOf([0, 0, 0, 0]);
-  assert(was.stage === 0 && !was.cloud && !was.lush && was.reach.every((r) => !r));
+  assert(was.stage === 0 && !was.cloud && !was.lush && [...was.reach, ...was.spread].every((r) => !r));
+  // Green only ever comes from a place that has been grown
+  for (let n = 0; n < 4; n++) assert(planetOf([0, 1, 2, 3].map((m) => +(m !== n))).spread[n] === 0);
   for (const shares of all) {
     const now = planetOf(shares);
     for (const k of ['stage', 'cloud', 'lush', 'blue']) assert(now[k] >= was[k], `${k} never goes back`);
-    assert(now.reach.every((r, n) => r >= was.reach[n]) && now.reach.some((r, n) => r > was.reach[n]), 'every goal shows');
+    assert(
+      now.reach.every((r, n) => r >= was.reach[n] && now.spread[n] >= was.spread[n]) &&
+        now.reach.some((r, n) => r > was.reach[n]),
+      'every goal shows',
+    );
     was = now;
   }
   assert(was.stage === PLANET.length - 1 && was.lush === 1);

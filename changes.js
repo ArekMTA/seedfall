@@ -13,6 +13,7 @@ const CHANGES = [
         'Two new goals at the end: close the roof over half the crater, and let vines hang from 30 trees.',
       ],
       Better: [
+        'The planet from space has no green at all until you have grown something, and then it spreads outward from the places you have brought to life, quickest along coasts and rivers.',
         'Bananas make way for the big trees as the forest closes.',
         'Desert lupine and mint no longer grow in the crater. Mint is at home in the highland.',
         'Tree ferns and bananas look right from close by.',

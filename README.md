@@ -131,7 +131,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 
 ## The planet from space
 
-- `planet.js` decides how alive it looks. `goalShare` is the share of its goals a place has met, and `planetOf` turns the four shares into a stage (`PLANET`), how far the green of each place goes (`reach`), clouds, green elsewhere and blue. Values drift between the stages, so every goal shows a little.
+- `planet.js` decides how alive it looks. `goalShare` is the share of its goals a place has met, and `planetOf` turns the four shares into a stage (`PLANET`), how far the green of each place goes (`reach` in its own colours, `spread` beyond that), clouds and blue. All green starts at a place that has been grown; there is none before that. Values drift between the stages, so every goal shows a little.
 - The planet itself is one shader in `flight.js` (`paint` feeds it): seas below a level, rivers in the low canyons, ice at the poles. `land()` in it keeps every place on dry ground.
 - Opening the travel page starts from how you last saw it (`notes.planet`) and grows into how it is now (`greened` in `main.js`).
 

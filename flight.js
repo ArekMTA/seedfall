@@ -15,6 +15,7 @@ class Flight {
     this.spots = Object.keys(BIOMES).map(() => new THREE.Vector3(0, 0, 9)); // its four places, in the order of BIOMES, and how green each is
     this.grown = new THREE.Vector4();
     this.reach = new THREE.Vector4();
+    this.spread = new THREE.Vector4();
     this.life = new THREE.Vector3();
     // The engine: a soft cone of light under the ship, seen in space and on the way down
     this.flame = new THREE.Mesh(
@@ -37,9 +38,10 @@ class Flight {
     return !!this.stage;
   }
   // What the planet looks like by now: see planetOf
-  paint({ shares, reach, cloud, lush, blue }) {
+  paint({ shares, reach, spread, cloud, lush, blue }) {
     this.grown.fromArray(shares);
     this.reach.fromArray(reach);
+    this.spread.fromArray(spread);
     this.life.set(cloud, lush, blue);
   }
   // Space is only built if it is needed
@@ -78,7 +80,8 @@ float band=exp(-b*b*16.)*(m*.7+n*.4);c.rgb=vec3(.010,.013,.032)+vec3(.09,.08,.16
     );
     this.stars.renderOrder = -2;
     /* The planet: dunes, dark rock, shallow seas, thin rivers and ice at the poles, and not one cloud when you find it.
-       uGrown is how far along each place is and uReach how far its green goes; uAlive is clouds, green everywhere else, and air.
+       uGrown is how far along each place is and uReach and uSpread how far its green goes (all green on the planet comes from there);
+       uAlive is clouds, how lush it is, and air.
        They come from planetOf in planet.js. */
     this.planet = ball(
       420,
@@ -88,9 +91,10 @@ float band=exp(-b*b*16.)*(m*.7+n*.4);c.rgb=vec3(.010,.013,.032)+vec3(.09,.08,.16
           uSpots: { value: this.spots },
           uGrown: { value: this.grown },
           uReach: { value: this.reach },
+          uSpread: { value: this.spread },
           uAlive: { value: this.life },
         },
-        head: `uniform mat3 uM;uniform vec3 uSpots[4],uAlive;uniform vec4 uGrown,uReach;
+        head: `uniform mat3 uM;uniform vec3 uSpots[4],uAlive;uniform vec4 uGrown,uReach,uSpread;
 float n3(vec3 p,float s){vec3 a=abs(normalize(p));a*=a*a;a/=a.x+a.y+a.z;p*=s;return nz(p.yz).r*a.x+nz(p.xz+.37).r*a.y+nz(p.xy+.71).r*a.z;}
 // Every place stands on dry land, whatever the noise says
 float land(vec3 p){vec3 w=p+(n3(p,.0011)-.5)*150.,o=normalize(p);float h=n3(w,.0016)*.62+n3(w,.0052)*.26+n3(p,.017)*.12,
@@ -99,7 +103,7 @@ h=mix(h,max(h,.53+(h-.5)*.4),smoothstep(.30,.16,d));return mix(h,max(h,.505+(h-.
 vec3 spin(vec3 p){float a=uTime*.004,s=sin(a),c=cos(a);return vec3(p.x*c-p.z*s,p.y,p.x*s+p.z*c);}
 float sky(vec3 p){p=spin(p);vec3 w=p+(vec3(n3(p,.0021),n3(p+90.,.0021),n3(p-140.,.0021))-.5)*210.;return n3(w,.0044)*.58+n3(w,.0125)*.28+n3(p,.036)*.14;}
 // How much of a place's green has got here. edge: 0 to 1, ragged
-float patch4(float d,float reach,float edge){return smoothstep(reach,reach*.55,d+(edge-.5)*(.05+reach*.55))*step(.001,reach);}`,
+float patch4(float d,float reach,float edge){float r=max(reach,.001);return smoothstep(r,r*.55,d+(edge-.5)*(.05+reach*.55))*step(.001,reach);}`,
         frag: `vec3 V=normalize(cameraPosition-vW),N0=normalize(vN),N=N0,p=vP,o=normalize(p);float h=land(p),e=2.4;vec3 t=normalize(cross(vec3(0.,1.,0.),p)),u=normalize(cross(p,t));
 float hx=land(p+t*e*2.),hy=land(p+u*e*2.),m=n3(p,.012),f=n3(p,.03);N=normalize(N-(uM*t*(hx-h)+uM*u*(hy-h))*5.5);
 float S=.429+uAlive.z*.012,wet=smoothstep(S+.10,S+.005,h);
@@ -108,21 +112,23 @@ vec3 a=mix(vec3(.44,.19,.10),vec3(.74,.40,.21),smoothstep(.42,.58,h));a=mix(a,ve
 float k=abs(n3(p+h*60.,.0042)-.5),d1=distance(o,uSpots[1]);a*=mix(.62,1.,smoothstep(.0,.022,k));
 a=mix(a,vec3(.86,.72,.55),smoothstep(S+.014,S+.002,h)*.6*(1.-uAlive.y));
 float low=max(smoothstep(S+.085,S+.03,h),smoothstep(.26,.16,d1)),river=smoothstep(.0052,.0022,k)*low,bank=smoothstep(.05,.006,k)*low;
-// Green away from the places you planted: first where there is water, last in the far dry middle
-float damp=max(wet,bank),cold=smoothstep(.62,.95,abs(o.y)),g0=smoothstep(.0,.16,uAlive.y*1.34-.62+damp*.52-cold*.30-(n3(p,.0068)-.5)*.9-(m-.5)*.25)*smoothstep(.0,.12,uAlive.y);
+// Green spreads out from the places you have grown and from nowhere else. It gets along quickly where there is water, slowly over dry or cold land
+float damp=max(wet,bank),cold=smoothstep(.62,.95,abs(o.y)),slow=max(.5,1.12-damp*.34+cold*.3+(n3(p,.0068)-.5)*1.1+(m-.5)*.3);
+vec4 off=vec4(distance(o,uSpots[0]),d1,distance(o,uSpots[2]),distance(o,uSpots[3]))*slow,came=smoothstep(uSpread+.001,uSpread*.8,off)*step(.001,uSpread);
+float g0=max(max(came.x,came.y),max(came.z,came.w));
 vec3 green=mix(mix(vec3(.030,.105,.035),vec3(.13,.22,.07),f),vec3(.30,.29,.11),smoothstep(.52,.66,h)*.6);a=mix(a,green,g0*.93);
 // The places themselves
 float v=distance(o,uSpots[0]),z=distance(o,uSpots[2])+(m-.5)*.035,y=distance(o,uSpots[3])+(m-.5)*.09;
 a=mix(a,mix(vec3(.27,.22,.06),vec3(.47,.37,.11),f),patch4(v,uReach.x,m)*.92);
 a=mix(a,mix(vec3(.055,.15,.04),vec3(.17,.27,.07),f),patch4(d1,uReach.y,m)*.93);
-a=mix(a,vec3(.040,.030,.036),smoothstep(.34,.17,z)*.93*(1.-g0*.6));a+=vec3(.26,.15,.09)*smoothstep(.024,.0,abs(z-.15))*(1.-.6*uGrown.z);
+a=mix(a,vec3(.040,.030,.036),smoothstep(.34,.17,z)*.93*(1.-g0*.6*uGrown.z));a+=vec3(.26,.15,.09)*smoothstep(.024,.0,abs(z-.15))*(1.-.6*uGrown.z);
 a=mix(a,mix(vec3(.015,.085,.035),vec3(.055,.17,.05),f),patch4(z,uReach.z,m)*.95);
-{float pk=1.-abs(n3(p,.011)-.5)*3.2,mt=smoothstep(.34,.14,y);a=mix(a,mix(vec3(.25,.26,.29),vec3(.90,.93,.97),smoothstep(.15,.55,pk+(.24-y)*1.6)),mt*.96*(1.-.45*g0));
+{float pk=1.-abs(n3(p,.011)-.5)*3.2,mt=smoothstep(.34,.14,y);a=mix(a,mix(vec3(.25,.26,.29),vec3(.90,.93,.97),smoothstep(.15,.55,pk+(.24-y)*1.6)),mt*.96*(1.-.45*g0*uGrown.w));
 a=mix(a,mix(vec3(.07,.13,.06),vec3(.20,.25,.10),f),patch4(y,uReach.w,m)*.9*smoothstep(.75,.35,pk*.8));N=normalize(N+(uM*t*(n3(p+t*e*2.,.011)-n3(p,.011))+uM*u*(n3(p+u*e*2.,.011)-n3(p,.011)))*9.*mt);}
 // Water: pale over the shallows, darker where it is deep
 float sea=smoothstep(S+.0025,S-.0025,h),deep=clamp((S-h)*13.,0.,1.);river*=1.-sea;
-vec3 blue=mix(mix(vec3(.20,.36,.34),vec3(.10,.42,.44),uAlive.z),mix(vec3(.035,.115,.16),vec3(.012,.085,.20),uAlive.z),sqrt(deep));
-a=mix(a,mix(vec3(.11,.27,.29),vec3(.05,.22,.28),uAlive.z),river*.9);a=mix(a,blue,sea);N=normalize(mix(N,N0,sea));
+vec3 blue=mix(mix(vec3(.24,.33,.43),vec3(.10,.42,.44),uAlive.z),mix(vec3(.035,.095,.18),vec3(.012,.085,.20),uAlive.z),sqrt(deep));
+a=mix(a,mix(vec3(.13,.23,.34),vec3(.05,.22,.28),uAlive.z),river*.9);a=mix(a,blue,sea);N=normalize(mix(N,N0,sea));
 // Ice, on land and on the sea
 float ice=smoothstep(.0,.035,abs(o.y)+(h-.5)*.42+(m-.5)*.10-.815-uAlive.z*.05);a=mix(a,mix(vec3(.80,.87,.92),vec3(.95,.96,.97),smoothstep(.3,.6,f)),ice*.97);
 a=mix(a,vec3(.86,.84,.82),smoothstep(.13,.0,z)*smoothstep(.46,.62,n3(spin(p),.016))*.6);
