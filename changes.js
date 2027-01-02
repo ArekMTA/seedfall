@@ -19,7 +19,7 @@ const CHANGES = [
         'Spring heels and jump jets: jump higher, and in the end onto low cliffs.',
       ],
       Better: [
-        'The Riverlands are on the west shore of the big lake now, across the water from the open desert.',
+        'The Riverlands are inland now, south of the big lake and across it from the open desert.',
         'Stone pines have proper boughs of needles.',
         'Birch, apple and stone pine stand more wind, and so does lupine in the highland.',
         'Engine repair costs 4 inspiration, down from 9.',

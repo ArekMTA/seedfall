@@ -1282,7 +1282,7 @@ const BIOMES = {
     name: 'Riverlands',
     start:
       'Mesas, and a riverbed with nothing in it yet. The air here can learn to hold clouds. Start with living crust, wheat, radish and saltbush',
-    at: [17, -113],
+    at: [-5, -104],
     still: 'The desert kept still. Wind, sand and a good many stars.',
     empty:
       'Nothing grows here yet. Saltbush, wheat, radish and living crust can stand the bare sand. Everything else is waiting for them to go first.',

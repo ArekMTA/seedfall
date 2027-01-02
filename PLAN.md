@@ -21,3 +21,5 @@ Dev only: greenhouse.html (every plant), field.html (land), world24.js (grown te
 Next ideas: more small discoveries, hills and canyons, a real phone and GPU pass.
 
 Plants stand at their own saved points (sim.js: sx, sy, nestle, stand). Patches are a loose scatter (main.js: deal, spots, sow). Three shapes per species (flora.js: SHAPES, warp).
+
+Places to come: a mangrove coast, on the west shore of the big lake at about latitude 17, longitude -113. Keep that spot free.
