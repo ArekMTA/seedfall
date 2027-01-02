@@ -579,7 +579,7 @@ class World {
     if (high < 4) return;
     if (up ? moss[i] <= 30 : moss[i] < 45) vine[i] = Math.max(0, vine[i] - 0.4);
     else if (vine[i] !== 40) vine[i] = Math.min(up ? 100 : 40, vine[i] + (up ? 0.4 : 40 / 200));
-    else if (this.dice() < 0.007 * ((high - 3) / 18) ** 2) vine[i] = 41;
+    else if (this.dice() < 0.007 * (this.bio.vines || 1) * ((high - 3) / 18) ** 2) vine[i] = 41;
   }
   tileOf(c) {
     return ((((c / FW) | 0) / FINE) | 0) * W + (((c % FW) / FINE) | 0);
@@ -1103,8 +1103,11 @@ class World {
       // Ground wetter than it can hold drains to the depths, quickly through sand and slowly through clay. Beside water it stays damp.
       // Broken lava holds next to nothing until there is some soil in it, and lets the rest straight through.
       const full = porous ? 8 + (47 * soil[i]) / (soil[i] + 25) + clay[i] * 0.2 : FULL;
-      if (pool[i] <= POOL && wet[i] > full)
-        wet[i] -= (wet[i] - full) * (porous ? 0.35 : 0.11) * (1 - clay[i] * 0.007) * (1 - seep[i] * 0.006);
+      if (pool[i] <= POOL && wet[i] > full) {
+        const gone = (wet[i] - full) * (porous ? 0.35 : 0.11) * (1 - clay[i] * 0.007) * (1 - seep[i] * 0.006);
+        wet[i] -= gone;
+        if (this.bio.leach) this.nitro[i] *= 1 - Math.min(0.2, this.bio.leach * gone * (1 - this.grip[i] / 110)); // and takes what it can carry, where no roots catch it
+      }
       // The tarn has springs under it, and keeps its level
       if (this.tarn[i]) {
         pool[i] += (this.tarn[i] - elev[i] * DEEP - pool[i]) * 0.2;
@@ -1869,7 +1872,7 @@ class World {
     } = this;
 
     // Water, air, soil
-    const { temp: T0, hum: H0, wash, cold = 0, thirst = 0, sear = 1, dew: most = DEW_MAX } = this.bio,
+    const { temp: T0, hum: H0, wash, cold = 0, thirst = 0, sear = 1, bake = 0, dew: most = DEW_MAX } = this.bio,
       { warmth, chill, snowfall: falling, muddy } = this,
       baseHum = H0 + this.green * 9,
       { warm = 0, dry = 1, damp = 0 } = this.air || {},
@@ -1946,7 +1949,8 @@ class World {
             1.5 * cover -
             0.13 * Math.min(24, hum[i] - H0) -
             0.035 * Math.max(0, water[i] - 10) +
-            (rock[i] - 32) * 0.012;
+            (rock[i] - 32) * 0.012 +
+            bake * (rock[i] / 100) * (1 - sh) * (1 - cover); // bare black rock in the sun
         temp[i] += (heads - temp[i]) * 0.08;
         if (cold) this.settleSnow(i, chill, falling);
         const baseSoil = (2 + this.hollow[i] * 3) * clamp(1.5 - wind[i] / 14) + clamp(-elev[i] - 0.3, 0, 1.5) * 2; // blown dust and litter settle in hollows
@@ -1960,7 +1964,13 @@ class World {
           soil[i] = Math.min(100, soil[i] + gone * 14);
         }
         dead[i] += 0.0075 * litter - rot;
-        soil[i] = clamp(soil[i] + rot + 0.0075 * (baseSoil - soil[i] * (0.88 + 0.16 * moist) * sear), 0, 100);
+        soil[i] = clamp(
+          soil[i] +
+            rot +
+            0.0075 * (baseSoil - soil[i] * (0.88 + 0.16 * moist) * (bake ? 1 + (sear - 1) * (1 - sh) ** 1.5 : sear)),
+          0,
+          100,
+        ); // in the crater, shade keeps soil from burning away
         stone[i] *= 1 - 0.00012 * drink - 0.00008 * Math.min(1, fix / 10) * (fix > 0) - 0.000002 * soil[i];
         if (crack) stone[i] *= 1 - 0.0011 * Math.min(1.6, crack);
         if (wash) {
@@ -2595,6 +2605,7 @@ class World {
       fed: 0,
       cool: 0,
       dewy: 0,
+      hung: 0, // trees with vines on them
       loam: 0,
       grass: 0,
       made: this.made,
@@ -2629,6 +2640,7 @@ class World {
       s.any += Math.max(...seen) / N1;
       if (this.wind[i] < lull && this.bio.wind * (1 + this.vary[i] * PATCHY) * this.lee0[i] >= lull) s.calm += 1 / N1; // only shelter you made, not what the cliffs gave you
       if (this.soil[i] > 14) s.rich += 1 / N1;
+      if (this.vine[i] > 40 && this.sp[2][i]) s.hung++;
       if (this.nitro[i] > 8) s.fed += 1 / N1;
       if (this.temp[i] < this.bio.temp - 3) s.cool += 1 / N1;
       if (this.water[i] > 12 && this.pool[i] < POOL) s.dewy += 1 / N1;
@@ -2804,6 +2816,13 @@ class World {
     } else if (d.sd)
       // Nobody kept track of lost seeds before the seed finder, so the ship tops you up once, as it used to
       w.kinds.forEach((k) => (w.seeds[k] = Math.max(w.seeds[k], Math.min(4, SPECIES[k].seed.start))));
+    // Plants that no longer belong here are gone: nothing would draw them
+    if (d.n)
+      for (let l = 0; l < PLACES.length; l++)
+        for (let i = 0; i < N; i++) {
+          if (w.sp[l][i] && !w.kinds.includes(w.sp[l][i] - 1)) w.sp[l][i] = w.size[l][i] = 0;
+          if (w.dorm[l]?.[i] && !w.kinds.includes(w.dorm[l][i] - 1)) w.dorm[l][i] = 0;
+        }
     w.rand = rng(d.seed + d.week);
     if (d.v >= 3) {
       // Digging up crust used to spoil the hopper, and whatever was poured from it: such ground goes back to how it was

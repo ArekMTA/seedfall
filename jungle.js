@@ -15,6 +15,8 @@
       ]);
     }
     g.tube(P, g.q < 1 ? 6 : 11, bark, { ao: [0.7, 1] });
+    const tip = P[n]; // closed at the top, for when you stand over it
+    if (g.q > 0.2) g.ball(tip[0], tip[1], tip[2], r1 * 1.02, r1 * 1.1, r1 * 1.02, bark(1), { seg: 8 });
     return [
       x + Math.cos(way) * curve,
       top,

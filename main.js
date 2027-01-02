@@ -82,7 +82,7 @@
       pitch = me.pitch;
     let tool = 'plant',
       seed = Math.max(0, data ? kindOf(data.kind || OLD_KINDS[data.seed]) : world.bio.first),
-      inHand = world.awake[seed] ? seed : world.bio.first, // the last seed taken that was awake
+      inHand = world.awake[(seed = world.kinds.includes(seed) ? seed : world.bio.first)] ? seed : world.bio.first, // the last seed taken that was awake
       before = world.bio.first, // and the one before it
       size = 0,
       wanted = 1, // the size you last chose, for the tools that come in it

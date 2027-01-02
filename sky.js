@@ -119,7 +119,7 @@ void main(){
       C = (n) => this.tmp[n].copy(a[n]).lerp(b[n], t),
       night = clamp(h < 12 ? (5.9 - h) / 1.3 : (h - 19) / 1.2);
     // Dust hangs in the desert's air until things grow
-    const pall = +this.pall,
+    const pall = +this.pall * (1 - 0.55 * this.life), // and the crater's steam turns to forest mist
       dust = (1 - night) * mix(1 - this.life, 2.4, pall),
       z = C(1),
       o = C(2),
@@ -140,8 +140,8 @@ void main(){
       .multiplyScalar(0.92 * (1 - storm * 0.15));
     U.uBounce.value
       .copy(g)
-      .lerp(Sky.g, this.life * 0.3 * (1 - night))
-      .multiplyScalar(0.62);
+      .lerp(Sky.g, this.life * (this.pall ? 0.55 : 0.3) * (1 - night))
+      .multiplyScalar(this.pall ? 0.62 + 0.3 * this.life : 0.62);
     U.uFogCol.value
       .copy(f)
       .lerp(Sky.d2, dust * 0.3)
@@ -154,6 +154,12 @@ void main(){
     if (U.uCold.value) sun.lerp(this.tmp[0].setRGB(pale * 0.97, pale, pale * 1.06), 0.62);
     U.uNight.value = night;
     U.uFogK.value = mix(1.25, 0.8, this.life) * this.haze;
+    // A grown crater breathes: green light under the leaves, and mist between the trunks
+    const lush = (U.uSteamy.value = this.pall ? smooth(0.25, 0.85, this.life) : 0);
+    if (lush) {
+      U.uFogK.value += 3.4 * lush * (1 - night * 0.4);
+      U.uFogCol.value.lerp(this.tmp[0].copy(Sky.breath).multiplyScalar(1 - night * 0.85), lush * 0.55);
+    }
     // Winter skies are paler, and when it snows there is no blue left in them
     const snowing = mood?.flurry || 0,
       wan = mood ? U.uBare.value * (1 - night) : 0;
@@ -230,6 +236,7 @@ Sky.d1 = col('#b58f88');
 Sky.d2 = col('#f2b78f');
 Sky.d3 = col('#b79c98');
 Sky.g = col('#6f7a48');
+Sky.breath = col('#a9c3a4');
 Sky.dust = col('#cf9a62');
 Sky.mist = col('#cfdad8');
 Sky.heat = col('#ffcf96');

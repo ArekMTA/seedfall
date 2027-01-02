@@ -2,6 +2,23 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 17,
+    date: '2 January 2027',
+    title: 'The jungle keeps the crater',
+    parts: {
+      New: [
+        'The steamy crater grows into thick, humid jungle: giants overhead, tree ferns and bananas under them, mist between the trunks and green light below.',
+        'Getting there is harder. Bare lava bakes in the sun, heat burns soil away in the open, and rain drains straight through and takes the nitrogen with it. Roots hold on to what the rain would take, and shade keeps the soil.',
+        'Two new goals at the end: close the roof over half the crater, and let vines hang from 30 trees.',
+      ],
+      Better: [
+        'Bananas make way for the big trees as the forest closes.',
+        'Desert lupine and mint no longer grow in the crater. Mint is at home in the highland.',
+        'Tree ferns and bananas look right from close by.',
+      ],
+    },
+  },
+  {
     id: 16,
     date: '2 January 2027',
     title: 'A planet worth looking at',

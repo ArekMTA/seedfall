@@ -1526,7 +1526,7 @@ for (const seed of seeds('crater')) {
   const home = new World(seed);
   let w = new World(seed, false, 'crater');
   assert(
-    w.kinds.every((k) => SPECIES[k].lives.includes('crater')) && w.kinds.filter((k) => home.kinds.includes(k)).length === 3,
+    w.kinds.every((k) => SPECIES[k].lives.includes('crater')) && w.kinds.filter((k) => home.kinds.includes(k)).length === 2,
     'its own plants grow there, and a few that suit both places',
   );
   // Hardly a breath of wind, no river, and vents where nothing can root
@@ -1547,6 +1547,29 @@ for (const seed of seeds('crater')) {
       return avg(q.wet);
     });
     assert(wet[0] < 16 && wet[1] > 32, `soil is what holds the water: ${wet}`);
+  }
+  {
+    // Heat burns soil away in the open, and draining rain takes the nitrogen. Shade and roots keep both.
+    const [open, grown] = [false, true].map((trees) => {
+      const q = new World(seed, false, 'crater');
+      if (trees) for (const l of [0, 1, 2]) (q.sp[l].fill(idx(['swordfern', 'cane', 'breadfruit'][l]) + 1), q.size[l].fill(0.9));
+      q.soil.fill(40);
+      q.nitro.fill(40);
+      for (let t = 0; t < 40; t++) (q.wet.fill(70), q.flow(), q.climate());
+      return [avg(q.soil), avg(q.nitro), avg(q.temp)];
+    });
+    assert(
+      grown[0] > open[0] + 8 && grown[1] > open[1] + 8 && open[2] > grown[2] + 6,
+      `a roof keeps the ground: ${open} against ${grown}`,
+    );
+  }
+  // A save with plants that no longer live here, and a seed from elsewhere in hand
+  {
+    const q = new World(seed, false, 'crater');
+    q.sp[0][9] = idx('mint') + 1;
+    q.size[0][9] = 0.8;
+    const z = World.load(JSON.parse(JSON.stringify(q.save())));
+    assert(!z.sp[0][9] && !z.size[0][9], 'mint has left the crater');
   }
   w.showers ||= 1;
   w.begins('gale');
