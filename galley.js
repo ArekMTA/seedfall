@@ -32,6 +32,38 @@ const FOOD_SHAPES = (() => {
     }
   };
   return {
+    // What the tide leaves: cut stalks, windfall nuts, grapes, and a fruit on its star
+    samphire: (G) => {
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4,
+          x = Math.cos(a) * 0.05,
+          z = Math.sin(a) * 0.05;
+        G.tube(
+          [
+            [x, 0.014 + i * 0.004, z, 0.009],
+            [x + Math.cos(a + 1) * 0.13, 0.03, z + Math.sin(a + 1) * 0.13, 0.007],
+          ],
+          5,
+          col(i % 3 ? '#7cae50' : '#c95a6c'),
+        );
+      }
+    },
+    coconut: (G) => {
+      for (const [x, z, r, c] of [
+        [-0.1, 0.02, 0.1, '#94703a'],
+        [0.13, 0.05, 0.09, '#7f9a3c'],
+      ])
+        G.ball(x, r * 0.9, z, r * 1.15, r, r, col(c), { seg: 10, rough: 0.05, ao: 0.95 });
+    },
+    seagrape: (G) => heap(G, 21, 0.1, (i) => [i % 4 ? '#8a4480' : '#93ac54', 0.018, 0.018]),
+    mangoapple: (G) => {
+      for (const [x, z, r] of [
+        [-0.08, 0.03, 0.062],
+        [0.07, 0.06, 0.056],
+        [0, -0.07, 0.058],
+      ])
+        G.ball(x, r * 0.8, z, r * 1.1, r * 0.85, r * 1.1, col('#86ac4c'), { seg: 9, ao: 0.95 });
+    },
     // Fallen from a baobab
     baobab: (G) => {
       for (const [x, z, r] of [

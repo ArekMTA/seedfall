@@ -1,8 +1,8 @@
 /* A small picture of every plant's seed, drawn after the real ones, for the markers over ripe plants.
    All sit in one texture of COLS by ROWS squares, in the order of SPECIES. */
 const SEED_COLS = 8,
-  SEED_ROWS = 11, // the last four are for foods
-  SEED_FOOD = 56; // the square of the first food
+  SEED_ROWS = 14, // the last five are for foods
+  SEED_FOOD = 72; // the square of the first food
 // What every seed, food and dish is drawn with. All fit a square 134 across, with its middle at 0, 0
 const PEN = (() => {
   const PALE = 'rgba(255,240,205,.92)',
@@ -739,6 +739,164 @@ const SEED_ART = (() => {
       fill(c, p, '#fff3dc', '#c2a2c8');
       line(c, 'M-4-18Q-26 14-10 44M4-18Q26 14 10 44M0-18V46', 'rgba(120,84,132,.45)', 2.5);
       shine(c, -20, 12, 3.5, 9, 0.2);
+    },
+    // ---- the shore
+    // A seed in a coat of hooked hairs
+    glasswort(c) {
+      const h = P(hairs(0, 0, 0, 6.05, 22, 50, 0.3)),
+        p = oval(25, 33, 0, 0, 0.25);
+      rim(c, [h, p]);
+      line(c, hairs(0, 0, 0, 6.05, 22, 50, 0.3), '#ffe9c4', 3.4);
+      fill(c, p, '#e7a06a', '#8a4630');
+      line(c, 'M-10-20Q8 0 4 24', 'rgba(90,34,20,.5)', 3);
+      shine(c, -11, -6, 3.5, 10, 0.25);
+    },
+    // A long pale grain, flat, keeled down one side
+    cordgrass(c) {
+      const p = P('M10-56C26-30 22 8 4 54C-18 30-24-16 10-56Z');
+      rim(c, [p]);
+      fill(c, p, '#f4e6ac', '#b08a4a');
+      line(c, 'M10-50Q10 0 4 46', 'rgba(118,80,32,.7)', 3.5);
+      line(c, 'M0-34Q-10 0-3 30', 'rgba(118,80,32,.4)', 2.5);
+      shine(c, -8, -4, 3, 13, 0.15);
+    },
+    // A velvety wedge
+    goatsfoot(c) {
+      const p = P('M-6-46C28-46 46-16 38 14C30 42-4 48-30 30C-46 18-42 2-34-14C-28-28-22-42-6-46Z');
+      rim(c, [p]);
+      fill(c, p, '#b88a5c', '#4e2c1e');
+      line(c, 'M-4-42Q-2-6-28 26', 'rgba(255,224,170,.4)', 3);
+      line(c, hairs(6, 4, -1.2, 1.6, 8, 32), 'rgba(255,226,180,.28)', 2.4);
+      dot(c, -29, 22, 7, '#2e1710', 5, 0.6);
+      shine(c, 8, -26, 9, 4, 0.5);
+    },
+    // A ribbed little barrel
+    eelgrass(c) {
+      const p = P('M0-50C16-48 24-26 24 0C24 28 16 48 0 50C-16 48-24 28-24 0C-24-26-16-48 0-50Z');
+      c.rotate(0.45);
+      rim(c, [p]);
+      fill(c, p, '#a5c084', '#3c5c40');
+      line(c, 'M-15-34Q-19 0-14 36M-5-44Q-8 0-5 44M6-44Q8 0 6 44M16-34Q19 0 15 36', 'rgba(24,48,30,.55)', 2.6);
+      shine(c, -11, -14, 2.6, 10, 0.1);
+    },
+    // A papery violet funnel with the seed still in it
+    lavender(c) {
+      const f = P('M-7 40C-14 10-26-10-44-26Q-38-44-22-38Q-16-54 0-46Q16-54 22-38Q38-44 44-26C26-10 14 10 7 40Z'),
+        p = P('M0 2C10 16 9 38 0 52C-9 38-10 16 0 2Z');
+      rim(c, [f, p]);
+      fill(c, f, '#ecdcff', '#8f74c8', 0, -34, 66);
+      line(c, 'M-4 20Q-14-10-30-28M0 14V-42M4 20Q14-10 30-28', 'rgba(96,66,150,.5)', 2.6);
+      fill(c, p, '#c98a5a', '#6a3422', -3, 18, 30);
+      shine(c, -18, -30, 6, 3, -0.4);
+    },
+    // A warty bract shaped like a shield
+    purslane(c) {
+      const p = P(
+        'M0 50C-10 40-12 26-20 18C-44 10-46-20-30-34C-24-22-18-30-14-46C-4-36 4-36 14-46C18-30 24-22 30-34C46-20 44 10 20 18C12 26 10 40 0 50Z',
+      );
+      rim(c, [p]);
+      fill(c, p, '#dfe6bf', '#7d9468');
+      for (const [x, y] of [
+        [-16, -10],
+        [14, -12],
+        [0, -24],
+        [-4, 4],
+        [17, 4],
+        [-20, 4],
+      ])
+        dot(c, x, y, 4.2, 'rgba(70,92,52,.5)');
+      line(c, 'M0 40Q0 24 0 14', 'rgba(70,92,52,.6)', 3);
+    },
+    // A ridged stone, pointed at one end
+    seagrape(c) {
+      const p = P('M0-50C26-38 40-10 36 12C30 38 14 46 0 46C-14 46-30 38-36 12C-40-10-26-38 0-50Z');
+      rim(c, [p]);
+      fill(c, p, '#d2a06c', '#5c3220');
+      line(c, 'M0-46V42M-5-40Q-24-4-16 36M5-40Q24-4 16 36', 'rgba(66,28,14,.55)', 3);
+      shine(c, -23, 0, 3.5, 11, 0.1);
+    },
+    // The underside of a frond tip, brown with spores
+    leatherfern(c) {
+      const p = P('M2-58C20-36 24-2 18 30Q12 50 0 54Q-14 48-18 28C-24-4-16-38 2-58Z');
+      c.rotate(-0.3);
+      rim(c, [p]);
+      fill(c, p, '#8fb860', '#37673c');
+      for (let i = 0; i < 26; i++)
+        dot(c, ((i % 4) - 1.5) * 8.4 * (1 - Math.abs(i - 14) / 40), -32 + i * 2.9, 3.6, i % 3 ? '#a8622e' : '#d08a48');
+      line(c, 'M2-50Q3 0 0 50', '#dcd48c', 3.5);
+    },
+    // A plump green bulb-seed that floats
+    spiderlily(c) {
+      const t = P('M26-26Q38-40 34-54'),
+        p = P('M-8-34C22-44 46-20 42 8C38 36 8 48-18 38C-44 28-48 0-36-18C-30-28-20-32-8-34Z');
+      rim(c, [t, p]);
+      line(c, 'M26-26Q38-40 34-54', '#9fd070', 6);
+      fill(c, p, '#cdea9c', '#4f8a44');
+      line(c, 'M26-26Q-2-10-30 16', 'rgba(36,84,38,.35)', 3);
+      shine(c, -18, -12, 6, 10, 0.5);
+    },
+    // A coconut, its three eyes looking at you
+    coconut(c) {
+      const h = P('M-20-38L-28-54M0-44L2-60M20-38L30-52'),
+        p = oval(42, 40, 0, 4);
+      rim(c, [h, p]);
+      line(c, 'M-20-38L-28-54M0-44L2-60M20-38L30-52', '#c99a5c', 5);
+      fill(c, p, '#b07a48', '#4a2716');
+      line(c, 'M-36-8Q-10-22 30-16M-40 10Q-6 0 40 8M-32 28Q0 20 34 26', 'rgba(255,214,150,.28)', 3);
+      for (const [x, y] of [
+        [-12, -4],
+        [12, -4],
+        [0, 15],
+      ])
+        dot(c, x, y, 5.6, '#2a130a', 6.6);
+      shine(c, -25, -10, 4, 9, 0.5);
+    },
+    // A seedling like a dart, already growing when it falls
+    redmangrove(c) {
+      const cap = P('M-16-34C-18-52-6-60 0-60C6-60 18-52 16-34Q0-26-16-34Z'),
+        p = P('M-8-34C-12-4-12 26 0 62C12 26 12-4 8-34Z');
+      c.rotate(0.5);
+      rim(c, [p, cap]);
+      fill(c, p, '#c8dc74', '#54793a', -4, 0, 50);
+      fill(c, cap, '#c98a58', '#6e3a24', -4, -50, 26);
+      line(c, 'M-3-24Q-6 6 0 46', 'rgba(255,255,230,.5)', 3);
+    },
+    // A velvety bean with a root tip
+    blackmangrove(c) {
+      const p = P('M-4-42C26-46 46-18 40 10C34 36 8 44-14 38C-26 44-36 50-44 46C-42 38-38 32-36 26C-48-4-34-38-4-42Z');
+      rim(c, [p]);
+      fill(c, p, '#dfe4b4', '#7f9256');
+      line(c, 'M4-40Q-14-4-34 30', 'rgba(84,100,48,.6)', 3.5);
+      line(c, 'M28-24Q14 4-6 26', 'rgba(84,100,48,.3)', 2.6);
+      shine(c, 16, -22, 8, 4, 0.5);
+    },
+    // A chestnut wedge, angled by its neighbours
+    nipa(c) {
+      const p = P('M0-54C14-50 18-34 30-22C42-6 30 22 18 46Q0 56-18 46C-30 22-42-6-30-22C-18-34-14-50 0-54Z');
+      rim(c, [p]);
+      fill(c, p, '#b8683c', '#4a2014');
+      line(c, 'M0-48Q-4 0-8 46M4-46Q16-6 12 42M-5-44Q-24-14-22 32', 'rgba(255,196,138,.35)', 3);
+      shine(c, -19, -8, 3.5, 10, 0.25);
+    },
+    // A flat green fruit sitting on its star
+    mangroveapple(c) {
+      let d = '';
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * TAU - Math.PI / 2,
+          r = i % 2 ? 31 : 58;
+        d += `${i ? 'L' : 'M'}${Math.cos(a) * r} ${Math.sin(a) * r}`;
+      }
+      const s = P(d + 'Z'),
+        p = oval(33, 32);
+      rim(c, [s, p]);
+      fill(c, s, '#cde08a', '#5f8a3e');
+      fill(c, p, '#b4d878', '#4f7c3c');
+      c.strokeStyle = 'rgba(30,64,28,.55)';
+      c.lineWidth = 2.5;
+      c.stroke(p);
+      line(c, 'M0-4Q8-16 4-28', '#6b4a24', 4);
+      dot(c, 0, -2, 4, '#6b4a24');
+      shine(c, -14, -10, 5, 9, 0.6);
     },
   };
 })();

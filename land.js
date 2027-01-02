@@ -985,6 +985,7 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
       M[o + 1] = Math.min(255, w.soil[i] * 2.55);
       M[o + 2] = Math.min(255, Math.max(w.dead[i] * 14, w.mulch[i] * 255));
       M[o + 3] = clamp((w.wet[i] - 4) / 55) * 255;
+      if (w.bio.sea) M[o + 1] = Math.max(M[o + 1], 110 * smooth(-6, 20, w.flood[i] + w.vary[i] * 8) * (1 - w.cliff[i])); // black mud, as far up as the tide goes
       let c = 0,
         cr = 0;
       for (let l = 0; l < PLACES.length; l++) {

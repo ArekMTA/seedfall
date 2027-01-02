@@ -76,6 +76,14 @@ const SPELLS = [
     weeks: [2, 3],
     odds: (w) => (w.course.length ? 0.9 : 0),
   },
+  {
+    id: 'surge',
+    name: 'Storm tide',
+    note: 'The wind has piled the sea up against the shore. For a while the tide comes much higher, and brings its salt with it',
+    weeks: [60, 90],
+    gust: 1.3,
+    odds: (w) => (w.bio.sea ? 0.8 : 0),
+  },
 ];
 const CALM = [180, 420]; // seconds of play from one spell to the next, five minutes on average, however fast the planet's time goes by
 if (typeof module !== 'undefined') module.exports = { SPELLS, CALM };

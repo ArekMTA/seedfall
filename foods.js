@@ -3,9 +3,9 @@
    To add a dish: an entry in DISHES and a picture in DISH_ART. */
 // Only plants people really eat from, and the part of them they eat. from: the plant, and how many you get each time it is ripe
 const FOODS = [
-  { id: 'grain', name: 'Wheat grain', is: 'floury', from: { wheat: 2 } },
-  { id: 'salt', name: 'Salty leaves', is: 'salty', from: { saltbush: 2 } },
-  { id: 'syrup', name: 'Agave syrup', is: 'sweet and sticky', from: { agave: 3 } },
+  { id: 'grain', name: 'Grain', is: 'floury', from: { wheat: 2, eelgrass: 2 } },
+  { id: 'salt', name: 'Salty leaves', is: 'salty', from: { saltbush: 2, purslane: 2 } },
+  { id: 'syrup', name: 'Syrup', is: 'sweet and sticky', from: { agave: 3, nipa: 3 } },
   { id: 'blossom', name: 'Ocotillo flowers', is: 'that smells of flowers', from: { ocotillo: 3 } },
   { id: 'bean', name: 'Palo verde beans', is: 'small, green and filling', from: { paloverde: 4 } },
   { id: 'pod', name: 'Mesquite pods', is: 'toasty, almost like caramel', from: { mesquite: 4 } },
@@ -38,6 +38,11 @@ const FOODS = [
   // And the riverlands
   { id: 'radish', name: 'Radishes', is: 'crisp and peppery', from: { radish: 2 } },
   { id: 'wolfberry', name: 'Wolfberries', is: 'red and bright, somewhere near a tomato', from: { wolfberry: 3 } },
+  // And the mangrove coast
+  { id: 'samphire', name: 'Samphire', is: 'green that snaps, and tastes like a wave', from: { glasswort: 3 } },
+  { id: 'coconut', name: 'Coconuts', is: 'white and milky, that you need a rock to get at', from: { coconut: 3 } },
+  { id: 'seagrape', name: 'Sea grapes', is: 'purple, with more stone than grape', from: { seagrape: 3 } },
+  { id: 'mangoapple', name: 'Mangrove apples', is: 'green and sour, a little like cheese', from: { mangroveapple: 4 } },
 ];
 // What older pantries held, and what it counts as now
 const SWAPS = { heart: 'syrup', pea: 'bean', seed: 'grain', nut: 'peanut', shoot: 'salt', fern: 'salt', lupini: 'beans' };
@@ -624,6 +629,78 @@ const DISHES = [
     wish: 'the light in the kitchen, late, and a spoon',
     memory: 'The light is still on in the kitchen. I know which drawer the spoons are in.',
   },
+  // Off the coast
+  {
+    id: 'seachips',
+    name: 'Salt and vinegar crisps',
+    need: { samphire: 3, salt: 2 },
+    wish: 'the packet you could hear from the next room',
+    memory: 'You tear the bag down the side and lay it flat, so everyone can reach. Lips stinging. One more. One more.',
+  },
+  {
+    id: 'focaccia',
+    name: 'Focaccia',
+    need: { grain: 3, samphire: 2, salt: 1 },
+    wish: 'the oily bread that came in brown paper',
+    memory: 'The paper has gone see-through. Salt on our fingers, and the ferry still an hour away. Nobody minds.',
+  },
+  {
+    id: 'grapeice',
+    name: 'Grape ice lolly',
+    need: { seagrape: 3, syrup: 2 },
+    wish: 'the purple kind, that stuck to your lip',
+    memory: 'Wet footprints on hot paving. We show each other our tongues. Mine is worse. I have never been so proud.',
+  },
+  {
+    id: 'macaroons',
+    name: 'Coconut macaroons',
+    need: { coconut: 3, syrup: 2 },
+    wish: 'the ones on the top shelf, in the blue tin',
+    memory: 'The blue tin, top shelf. I know which stair creaks. So do you, it turns out.',
+  },
+  {
+    id: 'ricepudding',
+    name: 'Coconut rice pudding',
+    need: { grain: 3, coconut: 2, syrup: 1 },
+    wish: 'whatever you made me when I couldn’t sleep',
+    memory: 'Past midnight, one lamp on. You stir, and you don’t ask. By the time the bowl is empty I have told you.',
+  },
+  {
+    id: 'sourfruit',
+    name: 'Sour fruit with chilli salt',
+    need: { mangoapple: 3, salt: 1, syrup: 1 },
+    wish: 'something from a cart, out of a plastic bag, with a stick',
+    memory: 'The cart by the school gate. It is so sour that we have to hold on to the railings. We go back every day.',
+  },
+  {
+    id: 'greencurry',
+    name: 'Green curry',
+    need: { coconut: 3, samphire: 2, mangoapple: 2 },
+    wish: 'the one you said wasn’t hot',
+    memory: '“It isn’t hot,” you say, watching me. My ears are ringing. You push the water across the table, very slowly.',
+  },
+  {
+    id: 'pbj',
+    name: 'Peanut butter and jelly',
+    need: { peanut: 3, seagrape: 3, grain: 2 },
+    wish: 'something in the lunch box, cut into triangles',
+    memory: 'Triangles, crusts off, and a note folded small under the apple. I read it under the desk. I still have it.',
+  },
+  {
+    id: 'colada',
+    name: 'Piña colada',
+    drink: true,
+    need: { coconut: 2, pineapple: 1, cane: 2 },
+    wish: 'a drink with a tiny umbrella in it',
+    memory: 'You put the umbrella behind my ear. The band knows four songs. They are starting again from the first.',
+  },
+  {
+    id: 'bounty',
+    name: 'Coconut chocolate bar',
+    need: { coconut: 2, cocoa: 2, cane: 2 },
+    wish: 'the last one left in the box at New Year',
+    memory: 'Only these are left in the box. Everybody says they don’t like them. In the morning the box is empty.',
+  },
   // Nobody has ever cooked these. They are not counted, and all the printer gives away is the tell
   {
     id: 'scale',
@@ -683,6 +760,15 @@ const DISHES = [
     tell: 'It has folded you a napkin.',
     memory: 'All those years of it, three times a day. Now it comes with a sprig on top.',
   },
+  {
+    id: 'bottle',
+    name: 'A message in a bottle',
+    secret: true,
+    eat: 'Read it',
+    need: { samphire: 1, coconut: 1, salt: 1 },
+    tell: 'Something in there rustled.',
+    memory: 'It is a shopping list. Milk, eggs, the good bread. It is in my handwriting.',
+  },
 ];
 // What a species gives when it is ripe: [its place in FOODS, how many], or null
 const foodOf = (s) => {
@@ -696,8 +782,8 @@ const FIRST = 'bread'; // the one recipe the ship comes with
 const REAL = DISHES.filter((d) => !d.secret); // the ones that count
 const PARTS = DISHES.map((d) => FOODS.map((f, k) => k).filter((k) => d.need[FOODS[k].id])); // the foods in each dish, as places in FOODS
 const dishOf = (ks) => DISHES.findIndex((d, n) => PARTS[n].length === ks.length && ks.every((k) => PARTS[n].includes(k)));
-// One bit for each food, so there is room for 32 of them
-const maskOf = (ks) => ks.reduce((a, k) => a | (1 << k), 0);
+// One bit for each food, added up as plain numbers, so there is room for 52 of them. The first 31 come out as they always did
+const maskOf = (ks) => ks.reduce((a, k) => a + 2 ** k, 0);
 /* The dish you were nearest to. hidden(n): it is still to be found, and every food in it can be had.
    Returns [its place in DISHES, what it shares with the tray, what it lacks, what doesn't belong], or null */
 function nearest(ks, hidden) {
@@ -751,6 +837,10 @@ const TASTE = {
   radish: ['Too gentle. It wants a cold, peppery bite.', 'It snaps, and then it stings.'],
   wolfberry: ['There is a bright red note missing, halfway to a tomato.', 'Tart, and oddly like ketchup.'],
   juniper: ['There is no outdoors in it. It wants a breath of the woods.', 'Like a hedge.'],
+  samphire: ['It wants something that snaps, and tastes of outdoors by the water.', 'You have swallowed a bit of sea.'],
+  coconut: ['It is thin. Something rich and pale should be going round the edges.', 'It tastes like sun cream.'],
+  seagrape: ['It should stain something. A dark, winey sort of sweet.', 'Purple, and full of stones.'],
+  mangoapple: ['Too friendly. It needs a green sourness that makes your ears move.', 'Sour, with a whiff of the cheese drawer.'],
   pinenut: ['It could be richer. A buttery crunch, now and then.', 'Oily, and it gets between your teeth.'],
 };
 /* What the printer has to say about a tray that made nothing. knew: the foods you had already placed in that dish.

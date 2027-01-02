@@ -148,6 +148,7 @@ EACH.wades = Float64Array.from(SPECIES, (s) => s.needs.flood[2]); // cm of stand
 EACH.lasts = Float64Array.from(SPECIES, (s) => s.wade.hold); // steps it lasts in deeper water
 // Grasses of open country, as they are numbered on the land
 const GRASS = new Set(['wheat', 'galleta', 'oatgrass'].map((id) => kindOf(id) + 1));
+const MANGROVES = new Set(['redmangrove', 'blackmangrove', 'mangroveapple', 'nipa'].map((id) => kindOf(id) + 1));
 const MOOR = new Set(['heather', 'blueberry'].map((id) => SPECIES.findIndex((s) => s.id === id) + 1));
 // Which kinds give food
 const EATEN = SPECIES.map((s) => !!foodOf(s));
@@ -247,7 +248,7 @@ class World {
       ...['wet', 'pool', 'fx', 'fy', 'seep'], // water: see below
       ...['brim'], // the height of the water on a tile, or reaching into its low side from the next one. -99 for none
       ...['flood'], // how deep water usually stands here, in cm. It rises over days, so puddles hardly show
-      ...['salt', 'brine', 'sea'], // salt in the ground and in the water that comes in, in % of sea water, and 1 where the sea stands right now
+      ...['salt', 'brine', 'sea', 'laid'], // salt in the ground and in the water that comes in, in % of sea water, and 1 where the sea stands right now
       ...['lee', 'walls', 'haven'], // wind and shade caused by the lie of the land
       ...['rime'], // snow of this winter in %, on top of what lies all year
       ...['snow', 'sunny', 'tarn'], // snow in %, how much the ground faces the sun (-1..1), and how deep the lake should be
@@ -375,6 +376,7 @@ class World {
     this.goal = 0;
     this.best = {};
     this.storms = [];
+    this.swell = 0; // how much higher a storm has pushed the sea, m
     this.green = 0;
     this.wall = new Uint8Array(N); // stone walls
     // Things buried in the ground, waiting for a spade: [fine cell, depth in metres, which kind, found]
@@ -466,7 +468,13 @@ class World {
   // How high the sea stands, in metres, so many steps from now. The ringed planet pulls it up and lets it go, more in some months than in others
   tide(in_ = 0) {
     const t = ((this.week + in_ + this.part / WEEK.length) / this.bio.tide) * Math.PI * 2;
-    return SEA.mean + SEA.range * Math.sin(t) * (0.84 + 0.16 * Math.sin(t / 7));
+    return SEA.mean + SEA.range * Math.sin(t) * (0.84 + 0.16 * Math.sin(t / 7)) + this.swell;
+  }
+  // How many steps until the tide turns, and whether the next turn is high water
+  turning() {
+    const q = ((this.week / this.bio.tide) % 1) * 4, // it is high at 1 and low at 3
+      high = q < 1 || q >= 3;
+    return { high, left: (((high ? 1 : 3) - q + 4) % 4) * (this.bio.tide / 4) };
   }
   // The tide as it is when you arrive, and the ground as many tides have left it
   fill() {
@@ -492,6 +500,7 @@ class World {
   /* The sea comes in from the east and up the creeks, to every tile it can reach without climbing. Behind a bank you have raised it stays dry.
      Where roots slow it down it drops its mud, so a marsh grows upwards until the tide hardly covers it. */
   tideIn() {
+    this.swell += ((this.spell?.id === 'surge' ? 0.45 : 0) - this.swell) * 0.06;
     const { sea, land, elev, wall, pool, wet, silty, clay, grip, _list: list } = this,
       level = this.tide(),
       floor = (i) => land[i] + elev[i] + wall[i] * WALL_H;
@@ -509,15 +518,16 @@ class World {
       if (i >= W) reach(i - W);
       if (i < N - W) reach(i + W);
     }
-    const top = SEA.mean + SEA.range * 0.8;
+    const top = SEA.mean + SEA.range * 0.3;
     for (let q = 0; q < n; q++) {
       const i = list[q],
         f = floor(i);
       pool[i] += ((level - f) * DEEP - pool[i]) * 0.7;
       wet[i] = 100;
-      const laid = 1.6e-4 * smooth(25, 90, grip[i]) * clamp((top - f) / 0.5) * (1 - this.cliff[i]);
+      const laid = 0.9e-4 * smooth(25, 90, grip[i]) * clamp((top - f) / 0.5) * (1 - this.cliff[i]);
       if (laid > 0 && elev[i] < MAX_H) {
         elev[i] += laid;
+        this.laid[i] += laid;
         silty[i] += (52 - silty[i]) * laid * 2;
         clay[i] += (24 - clay[i]) * laid * 2;
       }
@@ -774,13 +784,13 @@ class World {
   }
   // How fast a plant in water this deep runs out of air: twice as fast once it is right under
   gasp(k, l, i, cm) {
-    return cm > EACH.tall[k] * this.size[l][i] * 100 ? 2 : 1;
+    return !this.bio.sea && cm > EACH.tall[k] * this.size[l][i] * 100 ? 2 : 1;
   }
   // Steps until a plant drowns if the water stays as it is, 0 if it is drowning, and -1 if it is in no danger
   drowns(l, i) {
     const k = this.sp[l][i] - 1;
     if (this.brim[i] < -98) return -1;
-    const cm = this.depth(l, i);
+    const cm = this.bio.sea ? this.flood[i] : this.depth(l, i);
     return cm > EACH.wades[k] ? Math.max(0, ((1 - this.soak[l][i]) * EACH.lasts[k]) / this.gasp(k, l, i, cm)) : -1;
   }
   // How many conditions would kill a seed on this tile: what you would have to fix first. this.limit becomes the last of them
@@ -971,8 +981,9 @@ class World {
   // The month's erosion, in three parts
   erode() {
     const n = this.week % 4;
-    if (!n) this.drift(4 * (this.air?.gust || 1) ** 2);
-    else if (n === 1) {
+    if (!n) {
+      if (!this.bio.sea) this.drift(4 * (this.air?.gust || 1) ** 2); // the sea does this work on a coast
+    } else if (n === 1) {
       this.sync();
       this.creep();
       this.shifted = true;
@@ -1978,7 +1989,18 @@ class World {
     } = this;
 
     // Water, air, soil
-    const { temp: T0, hum: H0, wash, cold = 0, thirst = 0, sear = 1, bake = 0, mire = 0, dew: most = DEW_MAX } = this.bio,
+    const {
+        temp: T0,
+        hum: H0,
+        wash,
+        cold = 0,
+        thirst = 0,
+        sear = 1,
+        bake = 0,
+        mire = 0,
+        dew: most = DEW_MAX,
+        mild = 1,
+      } = this.bio,
       { warmth, chill, snowfall: falling, muddy } = this,
       baseHum = H0 + this.green * 9,
       { warm = 0, dry = 1, damp = 0 } = this.air || {},
@@ -2052,9 +2074,7 @@ class World {
             (warmth ? warmth[i] * 1.5 : 0) +
             warm * (1 - 0.6 * sh) +
             this.vary[i] * 5 -
-            8.5 * sh -
-            1.5 * cover -
-            0.13 * Math.min(24, hum[i] - H0) -
+            mild * (8.5 * sh + 1.5 * cover + 0.13 * Math.min(24, hum[i] - H0)) -
             0.035 * Math.max(0, water[i] - 10) +
             (rock[i] - 32) * 0.012 +
             bake * (rock[i] / 100) * (1 - sh) * (1 - cover); // bare black rock in the sun
@@ -2113,7 +2133,7 @@ class World {
   }
   // A week for the plants in these places of every tile
   growIn(places) {
-    const { rand: r, brim } = this,
+    const { rand: r, brim, bio } = this,
       warm = 1 + this.season * this.bio.swing * 0.025,
       awake = 1 - 0.95 * this.winter, // plants rest under the snow
       bitter = this.winter > 0.3;
@@ -2159,7 +2179,7 @@ class World {
         }
         // Time spent in water deeper than it can take, as a share of what it can stand. On dry ground it recovers three times as fast.
         const held = soak[i] >= 1,
-          cm = brim[i] > -98 ? this.depth(l, i) : 0;
+          cm = bio.sea ? this.flood[i] : brim[i] > -98 ? this.depth(l, i) : 0;
         if (cm > EACH.wades[k]) soak[i] = Math.min(1.2, soak[i] + this.gasp(k, l, i, cm) / EACH.lasts[k]);
         else if (soak[i]) soak[i] = Math.max(0, soak[i] - 3 / EACH.lasts[k]);
         if (held)
@@ -2222,6 +2242,19 @@ class World {
       way === 'water' && this.course.length
         ? this.course.filter((c) => this.pool[c] > POOL && Math.hypot((c % W) - (i % W), ((c / W) | 0) - ((i / W) | 0)) < far)
         : [];
+    if (way === 'tide') {
+      // The tide carries it until it runs aground. What lands on dry sand came down from the tree by itself
+      for (let a = 0; a < n; a++) {
+        const d = r() ** 1.4 * far,
+          t = r() * 6.283,
+          x = Math.round((i % W) + Math.cos(t) * d),
+          y = Math.round(((i / W) | 0) + Math.sin(t) * d);
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const j = y * W + x;
+        this.settle(k, d < 2.5 || (this.flood[j] > 0.5 && this.flood[j] < 70) ? j : i, 1, 0, 1);
+      }
+      return;
+    }
     for (let a = 0; a < n; a++) {
       if (way === 'wind') {
         const d = r() ** 1.6 * far; // most come down close by, a few go a very long way
@@ -2743,6 +2776,9 @@ class World {
       hung: 0, // trees with vines on them
       loam: 0,
       grass: 0,
+      brined: 0, // plants on ground saltier than the sea
+      built: 0, // ground that the tide has raised around roots
+      swamp: 0, // the share of the shore between low and high water that is under mangroves
       made: this.made,
     };
     // Cliffs don't count as land, but they can go green
@@ -2751,6 +2787,7 @@ class World {
       rough = (this.rough ??= this.cliff.reduce((n, c) => n + (c > 0.3), 0));
     if (!rough) s.walls = 1; // old flat planets have none
     const grown = SPECIES.map(() => 0);
+    let tidal = 0;
     const lake = (this.lake ??= this.tarn.reduce((n, v) => n + (v > 0), 0));
     for (let i = 0; i < N; i++) {
       const seen = [0, 0, 0, 0];
@@ -2782,6 +2819,10 @@ class World {
       if (this.water[i] > 12 && this.pool[i] < POOL) s.dewy += 1 / N1;
       if (GRASS.has(this.sp[0][i]) || GRASS.has(this.sp[4][i])) s.grass += 1 / N1;
       if (this.hum[i] > 25) s.humid += 1 / N1;
+      if (this.salt[i] > 104 && seen.some(Boolean)) s.brined++;
+      if (this.laid[i] > 0.1) s.built += 1 / N1;
+      if (MANGROVES.has(this.sp[2][i]) && this.size[2][i] > 0.3) s.swamp++;
+      if (this.bio.sea && this.flood[i] > 1 && this.flood[i] < 55) tidal++;
       if (this.clay[i] > 35 && this.clay0[i] < 30 && this.pool[i] < POOL) s.baked += 1 / N1;
       if (this.plain[i] > 0.5 && this.clay[i] < 35 && this.pool[i] < POOL && seen.some(Boolean)) s.loam++;
       if (this.rock[i] < 65) s.broken += 1 / N1;
@@ -2793,6 +2834,7 @@ class World {
       1,
       this.plain.reduce((n, v, i) => n + (v > 0.5 && this.cliff[i] <= 0.5 && this.gravel[i] <= 0.5), 0),
     );
+    s.swamp /= Math.max(1, tidal);
     s.kinds = grown.filter(Boolean).length;
     for (let i = 0; i < N; i++) this.asleep[i] = Math.max(this.left[0][i], this.left[1][i], this.left[2][i]) * WAIT;
     // The river: how much of its bed is under water, and for how long that has lasted
@@ -2837,6 +2879,7 @@ class World {
     ['vine', 2.5],
     ['snow', 2.5],
     ['salt', 1.8],
+    ['laid', 100],
     ['rime', 2.5],
     ['mulch', 250],
   ];
@@ -2984,7 +3027,7 @@ class World {
       unpack(d.w, w.pool);
     }
     if (d.wd) w.pool.set(unpair(d.wd).map((v) => Math.max(0, v * 100)));
-    w.pool.forEach((v, i) => (w.flood[i] = v * CM));
+    w.pool.forEach((v, i) => (w.flood[i] = w.bio.sea ? w.drowned(i) : v * CM));
     w.brims();
     d.sk?.forEach((a, l) => unpack(a, w.soak[l], 200));
     d.lw?.forEach((a, l) => unpack(a, w.low[l], 250));

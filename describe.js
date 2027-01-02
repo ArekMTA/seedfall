@@ -6,10 +6,14 @@ const phrase = (v, steps) => (steps.find(([t]) => v >= t) || [])[1];
 const listed = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
 
 // How it gets on in standing water
-const wading = ({ wade: { deep, hold } }) =>
-  deep
-    ? `Can live in standing water up to ${Math.round(deep * 100)} cm deep. Drowns in anything deeper after about ${lasting(hold)}.`
-    : `Drowns after about ${lasting(hold)} with its roots under water. Shorter floods do it no harm.`;
+const wading = ({ wade: { deep, hold }, needs, lives }) =>
+  needs.flood[1] > 0
+    ? 'Lives under water, and dies where the tide leaves it dry.'
+    : lives[0] === 'coast'
+      ? `${deep ? `Can live where the sea stands ${Math.round(deep * 100)} cm deep on average over a tide, which is roughly ${deep > 0.4 ? 'two thirds of the time' : deep > 0.25 ? 'half the time' : deep > 0.15 ? 'a third of the time' : 'only at high water'}.` : 'Wants ground above the daily tide.'} Drowns lower down after about ${lasting(hold)}.`
+      : deep
+        ? `Can live in standing water up to ${Math.round(deep * 100)} cm deep. Drowns in anything deeper after about ${lasting(hold)}.`
+        : `Drowns after about ${lasting(hold)} with its roots under water. Shorter floods do it no harm.`;
 function suitedTo(s) {
   const n = s.needs,
     out = [];
@@ -58,6 +62,18 @@ function suitedTo(s) {
             [26, 'soil without too much clay'],
             [0, 'light, free-draining soil'],
           ]),
+    );
+  if (n.salt)
+    out.push(
+      n.salt[1] > 0
+        ? n.salt[2] > 120
+          ? 'salt ground, even saltier than the sea'
+          : n.salt[2] > 90
+            ? 'sea water'
+            : 'water between salt and fresh'
+        : n.salt[2] > 60
+          ? 'fresh or fairly salty ground'
+          : 'fresh or brackish ground',
     );
   if (n.wind)
     out.push(
@@ -237,6 +253,7 @@ const LACKS = {
     high: ['drier ground', 'Too wet', 'Sow higher up the slope, or raise the ground.'],
   },
   flood: {
+    low: ['deeper water', 'Too shallow', 'It dries out here at low tide. Go further out.'],
     high: [
       'shallower water',
       'Under water',
@@ -286,6 +303,15 @@ const LACKS = {
       'sweat',
     ],
     high: ['drier air', 'Air too humid', 'Choose a more open spot.'],
+  },
+  salt: {
+    low: ['salt', 'Too fresh', 'Go towards the sea. Without salt, other plants would crowd it out.'],
+    high: [
+      'less salt',
+      'Too salty',
+      'Go further up the creek, or higher, where rain washes it out. Shade keeps the sun from drying salt onto the ground.',
+      'shade',
+    ],
   },
   temp: {
     high: ['cooler ground', 'Too hot', 'Add shade, or water: damp ground stays cooler.', 'shade'],
@@ -394,7 +420,9 @@ function spreading(s, still) {
           ? `The river carries its ${s.id === 'fanpalm' ? 'fruit' : 'pods'} up to ${m} m along the banks. Away from water they fall close by.`
           : way === 'creep'
             ? 'Creeps outwards by itself, a step at a time.'
-            : 'Drops its seeds close by.',
+            : way === 'tide'
+              ? `The tide carries its seeds up to ${m} m, and leaves them on the mud.`
+              : 'Drops its seeds close by.',
     ];
   if (keep) out.push(`They can sleep in the soil for ${lasting(keep)}, until conditions suit them.`);
   if (guard) out.push(`Holds back most other seedlings within ${guard[1] * T_} m.`);

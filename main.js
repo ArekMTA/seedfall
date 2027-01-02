@@ -725,6 +725,11 @@
         const none = world.load < 0.05;
         chips.push(['', lay()]);
         if (world.plain[i] > 0.5) chips.push(['', 'Flood plain']);
+        if (world.bio.sea)
+          chips.push(
+            ['', `${Math.round(world.salt[i])}% as salty as the sea`],
+            ...(world.flood[i] > 1 ? [['', world.flood[i] > 62 ? 'Always under water' : 'Tidal']] : []),
+          );
         if (world.clay[i] > 28 && world.pool[i] < POOL) chips.push(['poor', `${Math.round(world.clay[i])}% clay`]);
         if (tool in TERRA) chips.push([none && tool === 'raise' ? 'poor' : '', none ? 'Hopper empty' : carrying()]);
         if (world.mulch[i] > 0.1) chips.push(['ok', `${Math.round(world.mulch[i] * 100)}% mulched`]);
@@ -927,6 +932,10 @@
     }
     // The weather where you stand, and across the whole planet
     const whole = { week: -1, world: null, v: [0, 0, 0] };
+    const tideTold = () => {
+      const { high, left } = world.turning();
+      return `<em class="tide">${high ? 'Tide coming in, high' : 'Tide going out, low'} in ${lasting(Math.max(1, left))}</em>`;
+    };
     function climate() {
       const F = [world.temp, world.hum, world.wind],
         mean = (f) => f.reduce((a, b) => a + b, 0) / N;
@@ -947,6 +956,7 @@
             whole.v.map((v, n) => v + gale[n]),
           ) +
           (air ? `<em>${air.name}</em>` : '') +
+          (world.bio.sea ? tideTold() : '') +
           (!world.has('watch') || !world.showers || air
             ? ''
             : `<em class="next">${world.coming ? `${SPELLS.find((s) => s.id === world.coming).name} in about ${Math.max(1, Math.round(world.calm / 60))} min` : 'Nothing on its way yet'}</em>`);
