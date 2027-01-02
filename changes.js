@@ -15,7 +15,7 @@ const CHANGES = [
       Better: [
         'Cattails grow taller, and can stand in water up to about a metre deep.',
         'The six sweet dishes of the Riverlands can be made from what grows there. Recipes you know stay known.',
-        'Planets you began in the Riverlands before this keep their old land and plants. Begin a new planet to see the new one.',
+        'Riverlands you had already planted are bare ground again, with the same hills. Your seeds, food, recipes and workshop ideas are all still with you.',
       ],
     },
   },

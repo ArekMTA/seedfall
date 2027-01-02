@@ -906,7 +906,6 @@ const MOVED = {
   saguaro: 'savanna',
   kapok: 'crater',
 };
-const FORMER = SPECIES.map((s, k) => k); // every kind of that list
 for (const s of SPECIES) s.home = MOVED[s.id] || 'desert';
 for (const [home, plants] of Object.entries({ crater: CRATER, highland: HIGHLAND, savanna: SAVANNA, desert: RIVERSIDE }))
   for (const s of plants) {
@@ -1379,16 +1378,5 @@ for (const id in BIOMES) {
   b.kinds = SPECIES.map((s, k) => k).filter((k) => SPECIES[k].lives.includes(id));
   b.first = SPECIES.findIndex((s) => s.id === b.hand);
 }
-/* Riverlands from before the river decided what grows where. Such planets keep the rules they grew up under */
-const FORMERLY = {
-  ...BIOMES.desert,
-  starters: STARTERS,
-  goals: GOALS,
-  kinds: [...FORMER, kindOf('peanut')],
-  spells: 1,
-  dew: undefined,
-  thirst: 0,
-  mud: 0,
-};
 const FIRST_PLACE = Object.keys(BIOMES)[0]; // where a new planet begins
-if (typeof module !== 'undefined') module.exports = { BIOMES, FORMERLY, FIRST_PLACE };
+if (typeof module !== 'undefined') module.exports = { BIOMES, FIRST_PLACE };

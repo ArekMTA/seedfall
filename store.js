@@ -50,7 +50,9 @@ const Store = {
   open(data) {
     if (!data?.w) return null;
     try {
-      return World.load(data.w);
+      const w = World.load(data.w);
+      // Riverlands from before the river decided what grows where begin again
+      return w?.bio.mud && !data.w.rv ? World.anew(w) : w;
     } catch (e) {
       console.error('This save could not be opened', e);
       return null;

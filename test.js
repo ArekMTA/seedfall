@@ -1037,7 +1037,8 @@ for (const seed of seeds('desert')) {
   // Clay: open desert seals up once it rains, plants and stones prevent it, clay breakers can start in the worst of it,
   // and rubble from a cliff mends it. Planets clogged by the old rules start to heal when they are opened.
   {
-    const p = new World(seed, false, 'desert', true), // as it was before the flood plain
+    BIOMES.still = { ...BIOMES.desert, id: 'still', mud: 0, thirst: 0, spells: 1, dew: undefined }; // the same land without the floods
+    const p = new World(seed, false, 'still'),
       open = Array.from({ length: N }, (_, i) => i).filter((i) => p.cliff[i] < 0.1 && p.gravel[i] < 0.1 && p.clay0[i] < 12),
       mean = (a, on) => on.reduce((t, i) => t + a[i], 0) / on.length,
       [sandy, stony] = [open.filter((i) => p.stone[i] < 0.2), open.filter((i) => p.stone[i] > 0.7)],
@@ -1071,7 +1072,7 @@ for (const seed of seeds('desert')) {
       }
     assert(p.seal(i) > 0.9 && p.seal(kept[0]) < 0.1, 'wild seeds bounce off hard clay');
     // Rubble
-    const young = new World(seed, false, 'desert', true),
+    const young = new World(seed, false, 'still'),
       h = young.hopper;
     let v = 0;
     for (let c = 0; c < FN && v < 3; c++)
@@ -1089,13 +1090,14 @@ for (const seed of seeds('desert')) {
     const old = p.save();
     delete old.cal;
     const q = World.load(JSON.parse(JSON.stringify(old))),
-      full = new World(seed, false, 'desert', true);
+      full = new World(seed, false, 'still');
     full.clay.fill(100);
     full.silty.fill(0);
     const d = full.save();
     delete d.cal;
     const m = World.load(JSON.parse(JSON.stringify(d)));
     assert(mean(m.clay, sandy) < 70 && mean(m.clay, stony) < 25 && q.week === p.week, 'a clogged planet can be worked again');
+    delete BIOMES.still;
     // Ponds of pure clay, floods and all: every number must stay a number
     m.clay.fill(100);
     m.rained = 1;
@@ -1134,14 +1136,16 @@ for (const seed of seeds('desert')) {
     assert(q.hush(idx('willow'), up) > 0.9 && q.hush(idx('willow'), bank) < 0.6, 'trees stand closer on the banks');
     const again = World.load(JSON.parse(JSON.stringify(p.save())));
     assert(again.muddy && again.plain.every((v, i) => v === p.plain[i]), 'the plain is there again');
-    const was = new World(seed, false, 'desert', true),
-      then = World.load(JSON.parse(JSON.stringify(was.save())));
-    for (const o of [was, then])
-      assert(!o.muddy && o.kinds.includes(idx('kapok')) && o.bio.goals.some((g) => g.id === 'saguaro') && o.bio.id === 'desert');
+    // Riverlands from before all this begin again, with everything you carry
+    const was = new World(seed);
+    was.sp[0].fill(idx('kapok') + 1);
+    was.known.bread = was.tech.engine = was.made.bread = 1;
+    was.food[0] = 3;
+    was.seeds.fill(0);
+    const bare = World.anew(World.load(JSON.parse(JSON.stringify(was.save()))));
+    assert(bare.known.bread && bare.made.bread && bare.has('engine') && bare.food[0] === 3 && !bare.sp[0].some((k) => k));
+    assert(bare.muddy && !bare.week && !bare.goal && bare.kinds.every((k) => !bare.awake[k] || bare.seeds[k] > 0));
     assert(!p.kinds.includes(idx('kapok')) && p.kinds.includes(idx('radish')));
-    const unmarked = was.save();
-    delete unmarked.rv;
-    assert(!World.load(JSON.parse(JSON.stringify(unmarked))).muddy, 'saves from before keep the old rules');
   }
 
   // Erosion, one force at a time. Plants are frozen in place so only the ground changes.

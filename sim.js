@@ -222,9 +222,9 @@ const cells = (i) =>
 const SMOOTH = new Set(['fanpalm', 'saguaro', 'banana']); // trunks that nothing can climb
 
 class World {
-  constructor(seed = (Math.random() * 1e9) | 0, flat = false, biome = 'desert', former = false) {
+  constructor(seed = (Math.random() * 1e9) | 0, flat = false, biome = 'desert') {
     this.seed = seed;
-    this.bio = former ? FORMERLY : BIOMES[biome]; // which place this is
+    this.bio = BIOMES[biome]; // which place this is
     this.lean = this.bio.lean ?? 5; // nitrogen in bare ground, %
     this.kinds = this.bio.kinds; // the SPECIES that belong here, by number
     this.flat = flat;
@@ -2749,9 +2749,17 @@ class World {
       p: PLACES.map((_, l) => [bytes(this.sp[l]), pack(this.size[l], 255), pack(this.hp[l], 255), pack(this.age[l], 1 / 32)]),
     };
   }
+  // The same land before anything grew on it, with all that the traveller carries
+  static anew(was) {
+    const w = new World(was.seed, false, was.bio.id),
+      start = w.seeds;
+    w.board(was);
+    w.seeds = w.seeds.map((n, k) => Math.max(n, start[k]));
+    return w;
+  }
   static load(d) {
     if (!d || !(d.v >= 1 && d.v <= 4)) return null;
-    const w = new World(d.seed, !d.t, BIOMES[d.bio] ? d.bio : 'desert', (d.bio || 'desert') === 'desert' && !d.rv),
+    const w = new World(d.seed, !d.t, BIOMES[d.bio] ? d.bio : 'desert'),
       { goals } = w.bio;
     World.F.forEach(([k, m], n) => d.f[n] && unpack(d.f[n], w[k], m));
     if (w.bio.cold) w.temp.forEach((v, i) => (w.temp[i] = v - FROST));
