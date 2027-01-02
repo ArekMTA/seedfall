@@ -154,6 +154,9 @@ EACH.stoop = Float64Array.from(SPECIES, (s) => s.stoop ?? [0.15, 0.4, 0.62][s.la
 EACH.every = Float64Array.from(SPECIES, (s) => s.seed.every);
 EACH.quenched = Float64Array.from(SPECIES, (s) => (s.needs.water ? s.needs.water[2] : 100)); // the water it is happy up to
 // How much of a tile a full-grown plant covers, for each place in it
+const GROUND = [0, 4]; // the places a climber can root in
+const CLIMBS = SPECIES.map((s) => s.climbs && new Set(s.climbs.map((id) => SPECIES.findIndex((h) => h.id === id) + 1))), // the trees a climber can go up
+  STOUT = 0.4; // and how far grown they have to be
 const COVERS = PLACES.map((l) => [0.4, 0.6, 1][l]);
 // How much of a crown's shade reaches the tiles around it: for a tree by steps taken, for a giant by rings
 const UNDER_TREE = [0.95, 0.62, 0.4],
@@ -552,7 +555,8 @@ class World {
   // The share of the map where a seed would live if planted now. Cliffs and walls count as ground it can't use.
   share(k) {
     let n = 0;
-    for (let i = 0; i < N; i++) n += this.cliff[i] <= 0.5 && !this.wall[i] && this.fit(k, i) > 0.3;
+    for (let i = 0; i < N; i++)
+      n += this.cliff[i] <= 0.5 && !this.wall[i] && !(CLIMBS[k] && !this.held(k, i)) && this.fit(k, i) > 0.3;
     return n / N;
   }
   // Lichen wants only slightly humid air. Moss wants more, and shade, which cliffs have of their own. Both spread slowly from where they are.
@@ -705,8 +709,14 @@ class World {
       }
     return bad;
   }
-  // Is the water here too deep for a seedling of this kind? Like a cliff, that is no place to plant, and not something to fix
+  // Is there a tree here for a climber to go up?
+  held(k, i) {
+    return CLIMBS[k].has(this.sp[2][i]) && this.size[2][i] >= STOUT;
+  }
+  // Is the water here too deep for a seedling of this kind, or is there no tree for a climber? Like a cliff, that is no place to plant,
+  // and not something to fix
   under(k, i) {
+    if (CLIMBS[k] && !this.held(k, i)) return true;
     const r = SPECIES[k].young?.flood || SPECIES[k].needs.flood;
     return grade(this.flood[i], r) <= FATAL;
   }
@@ -2125,6 +2135,14 @@ class World {
   }
   // One seed comes down within dx, dy tiles of a point `on` tiles downwind. It comes up, waits in the soil or is lost.
   settle(k, i, dx, on, dy, luck = SPECIES[k].seed.luck) {
+    if (CLIMBS[k]) {
+      // Its seeds only come to something on another trunk
+      const trees = [];
+      nearby(i % W, (i / W) | 0, dx, (j) => void (this.placeIn(k, j, true) >= 0 && trees.push(j)));
+      const j = trees[(this.rand() * trees.length) | 0];
+      if (trees.length && this.rand() < luck && this.fit(k, j) > 0.45) this.place(k, j);
+      return;
+    }
     const r = this.rand,
       s = SPECIES[k],
       x = (i % W) + Math.round(on + (r() * 2 - 1) * (on ? dx * 0.4 + 1 : dx)),
@@ -2471,7 +2489,7 @@ class World {
   kill(l, i) {
     this.deaths += this.sp[l][i] > 0;
     if (this.sown.delete(l * N + i)) this.drop(this.sp[l][i] - 1, this.px(l, i), this.py(l, i));
-    if (l === 2) this.vine[i] = 0;
+    if (l === 2) this.fell(i);
     this.sp[l][i] = 0;
     this.size[l][i] = this.hp[l][i] = this.age[l][i] = this.ripe[l][i] = this.set[l][i] = this.soak[l][i] = 0;
   }
@@ -2482,6 +2500,9 @@ class World {
     const list = placesFor(k);
     let to = -1,
       free = -1;
+    // One climber to a tree. It takes root at the foot of it, whatever grows there
+    if (CLIMBS[k])
+      return !this.held(k, i) || list.some((l) => this.sp[l][i] === k + 1) ? -1 : (list.find((l) => !this.sp[l][i]) ?? list[1]);
     for (const l of list) {
       const o = this.sp[l][i];
       if (!o) {
@@ -2499,7 +2520,7 @@ class World {
   place(k, i, x, y, l = this.placeIn(k, i)) {
     if (l < 0) l = placesFor(k)[0];
     this.put = l;
-    if (l === 2) this.vine[i] = 0;
+    if (l === 2) this.fell(i);
     this.deaths += this.sp[l][i] > 0; // crowded out
     if (this.sown.delete(l * N + i) && this.sp[l][i]) this.drop(this.sp[l][i] - 1, this.px(l, i), this.py(l, i));
     this.births++;
@@ -2508,8 +2529,19 @@ class World {
     this.hp[l][i] = 0.5;
     this.age[l][i] = 0;
     this.low[l][i] = this.vigour[l][i] = this.ripe[l][i] = this.set[l][i] = this.soak[l][i] = 0;
-    if (x === undefined) this.nestle(l, i);
+    if (CLIMBS[k]) this.cling(l, i);
+    else if (x === undefined) this.nestle(l, i);
     else this.stand(l, i, x, y);
+  }
+  // A climber stands where its tree stands
+  cling(l, i) {
+    this.sx[l][i] = this.sx[2][i];
+    this.sy[l][i] = this.sy[2][i];
+  }
+  // When a tree goes, so does everything that hung on it
+  fell(i) {
+    this.vine[i] = 0;
+    for (const l of GROUND) if (CLIMBS[this.sp[l][i] - 1]) this.kill(l, i);
   }
   // x, y: the exact point, in tiles. Without them the plant finds its own place.
   plant(k, i, x, y) {
@@ -2882,6 +2914,18 @@ class World {
     if (d.v < 4) w.goal = GOALS.findIndex((g) => g.id !== 'rain' && !met.has(g.id));
     else w.goal = at;
     if (w.goal < 0) w.goal = goals.length;
+    // Vanilla used to grow on the ground. Where there is no tree for it, the seeds come back
+    for (const l of GROUND)
+      for (let i = 0; i < N; i++) {
+        const k = w.sp[l][i] - 1;
+        if (!CLIMBS[k]) continue;
+        if (w.held(k, i)) w.cling(l, i);
+        else {
+          w.sp[l][i] = w.size[l][i] = 0;
+          w.sown.delete(l * N + i);
+          w.seeds[k] = Math.max(w.seeds[k], Math.min(w.most(k), w.seeds[k] + 1));
+        }
+      }
     for (const l of PLACES.keys()) for (let i = 0; i < N; i++) if (w.hot[i]) w.sp[l][i] = w.size[l][i] = 0; // vents that have opened since
     w.shape();
     if (!d.cal) w.mend();
@@ -2919,4 +2963,4 @@ class World {
 // The parts of a week, in order
 const WEEK = ['begin', 'flow', 'erode', 'climate', 'grow', 'growOn', 'tally'];
 if (typeof module !== 'undefined')
-  module.exports = { World, SALTS, texture, POOL, grade, FATAL, WEEK, ROOM, W, H, N, FINE, FW, FH, FN, CELL };
+  module.exports = { World, CLIMBS, SALTS, texture, POOL, grade, FATAL, WEEK, ROOM, W, H, N, FINE, FW, FH, FN, CELL };

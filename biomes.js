@@ -276,9 +276,10 @@ const CRATER = [
     life: 900,
     roots: 0,
     spread: 0.005,
-    reach: 2,
+    reach: 5,
     mass: 0.7,
-    note: 'An orchid that climbs whatever will hold it. Each flower opens for one morning.',
+    note: 'An orchid that climbs. Plant it against the trunk of a grown kapok, banyan or breadfruit. Each flower opens for one morning.',
+    climbs: ['kapok', 'fig', 'breadfruit'], // it roots at the foot of one of these, and goes up with it
     needs: {
       rock: [_, _, 50, 70],
       water: [20, 28, 92, X],
@@ -1072,9 +1073,9 @@ const CRATER_GOALS = [
   {
     id: 'vanilla',
     gift: 'chocolate',
-    text: 'Grow 40 tiles of vanilla',
-    hint: 'It wants the same deep forest as cocoa, in the darkest and dampest parts of it.',
-    test: (s) => [s.grown.vanilla, 40],
+    text: 'Grow vanilla up 15 trees',
+    hint: 'It is a vine, and only the big trees will do: kapok, banyan and breadfruit. Point at a trunk to plant it. It wants the same dark, damp forest as cocoa.',
+    test: (s) => [s.grown.vanilla, 15],
     unit: '',
   },
   {

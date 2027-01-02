@@ -373,6 +373,7 @@ class PlantGeo extends Geo {
     this.q = q;
     this.shape = shape;
     this.form = v;
+    this.boles = [];
   }
   // form is which of its kind this is, and shape the dice for it. Both are the same at every distance, so a plant keeps its form as you
   // walk up to it. Anything about the build of a plant comes from `of` and `dice`; `r` and `rand` are for small untidiness.
@@ -575,6 +576,7 @@ class PlantGeo extends Geo {
       P.splice(0, P.length, ...S);
     }
     this.tube(P, seg, colour, { kind: 1, sway, ao });
+    return P;
   }
   // One curved blade of grass or strap leaf
   blade(x, y, z, a, h, lean, w, c0, c1, { seg = 3, kind = 4, ao = 0.35, droop = 1 } = {}) {
@@ -793,7 +795,7 @@ class PlantGeo extends Geo {
       R = Math.max(R, Math.hypot(p[i], p[i + 2]));
       T1 = Math.max(T1, p[i + 1]);
     }
-    for (let i = 0; i < p.length; i += 3) {
+    const bent = (p, i) => {
       const x = p[i],
         y = p[i + 1],
         z = p[i + 2],
@@ -806,7 +808,9 @@ class PlantGeo extends Geo {
       p[i] = x * s + Math.cos(e) * m;
       p[i + 2] = z * s + Math.sin(e) * m;
       if (y > 0) p[i + 1] = y * (1 + k * out * Math.sin(q + c) * 0.8);
-    }
+    };
+    for (let i = 0; i < p.length; i += 3) bent(p, i);
+    for (const b of this.boles) for (const q of b) bent(q, 0);
   }
   /* A tree, built differently for every form: stems, limbs and forks each vary in number, height, reach and thickness.
      limbs is how many main limbs there are, each ending in a mass of leaves. wide, top and low say how far out and how high they reach,
@@ -851,13 +855,15 @@ class PlantGeo extends Geo {
           h * (stems > 1 ? this.dice(0.72, 1.22) : this.dice(0.92, 1.1)),
           mid[1] + Math.sin(a) * out,
         ];
-      this.limb([Math.cos(a) * foot, -0.12, Math.sin(a) * foot], e, r * thick, r * 0.58 * thick, bark, {
+      const bole = this.limb([Math.cos(a) * foot, -0.12, Math.sin(a) * foot], e, r * thick, r * 0.58 * thick, bark, {
         seg: 11,
         n: 6,
         flare,
         wob: 0.055,
       });
-      hubs.push([...e, thick, Math.cos(a) * foot, Math.sin(a) * foot]);
+      const up = bole.map((q) => [...q]);
+      this.boles.push(up); // what a climber goes up
+      hubs.push([...e, thick, Math.cos(a) * foot, Math.sin(a) * foot, up]);
       this.ball(e[0], e[1], e[2], r * 0.6 * thick, r * 0.62 * thick, r * 0.6 * thick, shade(1), { kind: 1, seg: 8, ao: 0.8 });
     }
     const late = (t) => shade(0.75 + t * 0.25),
@@ -916,6 +922,14 @@ class PlantGeo extends Geo {
         this.limb(from, elbow, thick, thick * 0.62, late, { ...wood, seg: 6, n: 2 });
         this.limb(elbow, tip, thick * 0.62, thick * 0.22, late, { ...wood, seg: 5, n: 2 });
       } else this.limb(from, tip, thick, thick * 0.22, late, { ...wood, seg: 7 });
+      // Where the trunk ends, a climber goes on up the steepest limb
+      const way = this.q === 1 ? elbow : from.map((v, n) => mix(v, tip[n], 0.5)),
+        slant = Math.hypot(way[0] - hub[0], way[2] - hub[2]) / Math.max(0.01, way[1] - hub[1]);
+      if (t > 0.92 && slant < (hub[6].slant ?? 1.1))
+        Object.assign(hub[6], {
+          slant,
+          on: [[...way, thick * 0.62], from.map((_, n) => mix(way[n], tip[n], 0.6)).concat(thick * 0.4)],
+        });
       mass(x, y, z, R);
       const splits = this.dice(0, 1) < fork,
         b = a + this.dice(0.5, 0.95) * (this.dice(-1, 1) < 0 ? -1 : 1),
@@ -928,6 +942,7 @@ class PlantGeo extends Geo {
         mass(...p, small, false);
       }
     }
+    for (const b of this.boles) if (b.on) b.push(...b.on);
     for (let i = 0; i < snags; i++) {
       const a = turn + 1.1 + i * 2.2 + this.dice(-0.5, 0.5),
         hub = hubs[i % hubs.length],
@@ -1696,12 +1711,21 @@ const FLORA = {
           x = Math.cos(a) * d,
           z = Math.sin(a) * d;
         if (g.q < 0.2 && thick < 0.09) continue;
-        g.limb([x * 0.96, top, z * 0.96], [x, top - (top + 0.1) * drop, z], thick, drop < 1 ? 0.02 : thick * 1.25, bark, {
-          seg: 6,
-          n: 2,
-          wob: 0.05,
-          ao: [0.75, 0.85],
-        });
+        const root = g.limb(
+          [x * 0.96, top, z * 0.96],
+          [x, top - (top + 0.1) * drop, z],
+          thick,
+          drop < 1 ? 0.02 : thick * 1.25,
+          bark,
+          {
+            seg: 6,
+            n: 2,
+            wob: 0.05,
+            ao: [0.75, 0.85],
+          },
+        );
+        // The ones that reach the ground are pillars, and a climber takes those close by
+        if (drop === 1 && d < wide * 0.6) g.boles.push(root.map((q) => [...q]).reverse());
       }
     },
   },
@@ -1864,7 +1888,7 @@ vec3 p=t.rgb/max(t.a,.02);p*=p;float l=dot(p,vec3(.3,.6,.1));p=mix(p,l*mix(vec3(
 if(uScan>.5){alb=mix(alb,vec3(dot(alb,vec3(.33)))*vec3(1.05,1.,.95),.55);alpha*=mix(.45,1.,uFlat);}`,
   });
 }
-function plantMaterial(F, tree) {
+function plantMaterial(F, tree, climbs) {
   return litMaterial({
     vertexColors: true,
     side: THREE.DoubleSide,
@@ -1875,7 +1899,7 @@ function plantMaterial(F, tree) {
       uFall: { value: F.fall || 0 },
       uDrop: { value: F.drop || 0 },
     },
-    head: `attribute vec3 aK;varying vec3 vK,vC;varying float vFade;uniform float uBend;\n${WINDY}${PICKED}${COVERED}`,
+    head: `attribute vec3 aK;varying vec3 vK,vC;varying float vFade;uniform float uBend;\n${WINDY}${climbs ? Climb.HEAD + Climb.place(PICKED) : PICKED}${COVERED}`,
     vert:
       SWAY +
       `
@@ -1952,7 +1976,8 @@ class Plants {
   bring(kinds, gl, winter) {
     const { scene } = this,
       fresh = kinds.filter((k) => !this.kinds[k].lod.length);
-    for (const k of this.here) if (!kinds.includes(k)) this.kinds[k].lod.forEach((m) => showCrowd(m, 0));
+    for (const k of this.here)
+      if (!kinds.includes(k)) for (const m of [...this.kinds[k].lod, ...(this.kinds[k].vines || [])]) showCrowd(m, 0);
     this.here = kinds;
     for (const k of fresh) {
       const { s } = this.kinds[k],
@@ -1967,6 +1992,7 @@ class Plants {
         g.warp(s.id === 'saguaro' ? 0.04 : 0.1);
         const most = far === 2 ? 1500 : far ? 700 : [400, 300, 150][l],
           shape = g.done();
+        shape.boles = g.boles;
         if (g.off) shape.setAttribute('aGone', new THREE.InstancedBufferAttribute(new Float32Array(most), 1));
         return crowd(scene, shape, far ? thin : mat, most, true, {
           customDepthMaterial: depth,
@@ -1982,9 +2008,41 @@ class Plants {
       lod.push(crowd(scene, new THREE.BufferGeometry(), cardMaterial(F, l), N, true, { visible: false }));
       Object.assign(this.kinds[k], { lod, plain: lod.map((m) => m.geometry), coat: [] });
     }
+    for (const k of kinds) if (CLIMBS[k]) this.train(k);
     const due = kinds.filter((k) => fresh.includes(k) || (winter && !this.kinds[k].coat.length));
     if (due.length) this.takePictures(gl, due, winter);
     return fresh;
+  }
+  // Makes the models of a climber for every tree that can hold it
+  train(k) {
+    const hosts = [...CLIMBS[k]].map((h) => this.kinds[h - 1]).filter((h) => h.lod.length);
+    for (const host of hosts) {
+      if (host.vines) continue;
+      const mat = plantMaterial(FLORA[host.s.id], true, true); // it sways as the tree does
+      host.climber = k;
+      host.vines = host.plain.slice(0, SHAPES * 3).map((shape, o) => {
+        const most = [90, 160, 320][o % 3],
+          g = Climb.vine(shape, [1, 0.3, 0.1][o % 3], (o / 3) | 0, k * 41 + host.k);
+        for (const a of ['aGone', 'aGrown']) g.setAttribute(a, new THREE.InstancedBufferAttribute(new Float32Array(most), 1));
+        return crowd(this.scene, g, mat, most, true, { visible: false, receiveShadow: true });
+      });
+    }
+  }
+  // A climber has no picture of its own in the land. Its growth is eased here, and the tree it is on draws it
+  creep(k, world) {
+    for (const l of placesFor(k)) {
+      const show = this.shown[l],
+        size = world.size[l];
+      for (let i = 0; i < N; i++) {
+        if (world.sp[l][i] !== k + 1) continue;
+        if (this.was[l][i] !== k + 1) [this.was[l][i], show[i], this.bare[l][i]] = [k + 1, 0, 1];
+        const t0 = this.born.get(l * N + i);
+        if (t0 > performance.now()) continue; // the seed is still in the air
+        if (t0) this.born.delete(l * N + i);
+        show[i] += (size[i] - show[i]) * 0.3;
+        this.bare[l][i] += (Plants.missing(world, k, l, i) - this.bare[l][i]) * 0.6;
+      }
+    }
   }
   // The model of a kind under snow, made when it is first wanted
   coat(k, o) {
@@ -2036,6 +2094,12 @@ class Plants {
         s.size.tall += f.max.y * mean;
         s.size.wide += ((f.max.x - f.min.x + f.max.z - f.min.z) / 2) * mean;
       }
+      if (CLIMBS[k]) {
+        // As long as the trunks let it be
+        const all = [...CLIMBS[k]].flatMap((h) => this.kinds[h - 1].vines?.filter((_, o) => o % 3 === 0) || []);
+        if (all.length)
+          s.size = { tall: (all.reduce((a, m) => a + m.geometry.tall, 0) / all.length) * Plants.MEAN[2], wide: 1.4 };
+      }
       const R = Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z) * 1.04,
         lo = Math.max(b.min.y, -0.1) * Math.cos(up) - R * Math.sin(up),
         hi = b.max.y * Math.cos(up) + R * Math.sin(up),
@@ -2083,7 +2147,9 @@ class Plants {
   }
   // Each form has three shapes by distance, listed nearest first so what they hide is never painted. Then pictures for all the rest.
   refresh(k, world, ground, eye, q) {
-    const { s, lod, plain, coat } = this.kinds[k],
+    if (CLIMBS[k]) return this.creep(k, world);
+    const { s, lod, plain, coat, vines, climber } = this.kinds[k],
+      vined = vines?.map(() => 0),
       l = s.layer,
       cold = !!world.bio.cold,
       bare = world.winter > 0.02 && FLORA[s.id].drop > 0,
@@ -2212,7 +2278,19 @@ class Plants {
       K[o][j * 3 + 1] = b * (1 - sick * 0.22);
       K[o][j * 3 + 2] = b * (1 - w - sick * 0.5);
       if (G[o]) G[o][j] = this.bare[g][i];
+      if (!vines || o === CARDS) continue;
+      const at1 = placesFor(climber).find((l) => world.sp[l][i] === climber + 1),
+        V1 = vines[o],
+        c1 = vined[o];
+      if (at1 === undefined || c1 >= V1.instanceMatrix.count) continue;
+      const ill = 1 - Math.min(1, world.hp[at1][i] * 1.8);
+      vined[o]++;
+      V1.instanceMatrix.array.set(m.subarray(p, p + 16), c1 * 16);
+      V1.instanceColor.array.set([1 + ill * 0.25, 1 - ill * 0.22, 1 - ill * 0.5], c1 * 3);
+      V1.geometry.attributes.aGone.array[c1] = this.bare[at1][i];
+      V1.geometry.attributes.aGrown.array[c1] = 0.1 + 0.97 * clamp(this.shown[at1][i] / 0.95) ** 0.8;
     }
+    vines?.forEach((m, o) => showCrowd(m, vined[o]));
     let fresh = 0;
     for (let o = 0; cold && o < CARDS; o++) {
       if (!n[o]) continue;

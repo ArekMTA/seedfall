@@ -521,6 +521,9 @@ for (const seed of seeds('desert')) {
             p.sp[l][i] = k + 1;
             p.size[l][i] = p.hp[l][i] = 1;
             p.age[l][i] = 9;
+            // A climber needs the trees it is on, and some to go to
+            if (s.climbs)
+              for (const j of [i, i + 2]) [p.sp[2][j], p.size[2][j], p.hp[2][j], p.age[2][j]] = [idx(s.climbs[0]) + 1, 1, 1, 9];
           }
         p.week++;
         (p.grow(), p.growOn());
@@ -1562,6 +1565,29 @@ for (const seed of seeds('crater')) {
       grown[0] > open[0] + 8 && grown[1] > open[1] + 8 && open[2] > grown[2] + 6,
       `a roof keeps the ground: ${open} against ${grown}`,
     );
+  }
+  // Vanilla goes up the big trees and nowhere else, one to a tree, and goes when the tree goes
+  {
+    const q = new World(seed, false, 'crater'),
+      v = idx('vanilla'),
+      i = 30 * W + 50;
+    q.awake.fill(1);
+    q.seeds[v] = 5;
+    assert(!q.plant(v, i), 'there is nothing to climb');
+    for (const [n, id] of ['kapok', 'fig', 'breadfruit', 'banana'].entries()) {
+      const j = i + n;
+      q.hot[j] = q.cliff[j] = 0;
+      q.place(idx(id), j);
+      assert(!q.room(v, j), 'a seedling is too thin');
+      q.size[2][j] = 0.8;
+      q.sp[0][j] = q.sp[4][j] = idx('fern') + 1;
+      assert.equal(q.plant(v, j), n < 3, id);
+    }
+    assert(!q.room(v, i) && q.px(q.put, i) === q.px(2, i) && q.seeds[v] === 2, 'one to a tree, against its trunk');
+    const z = World.load(JSON.parse(JSON.stringify(q.save())));
+    assert(z.sp[0][i] === v + 1 || z.sp[4][i] === v + 1, 'and it is saved');
+    q.kill(2, i);
+    assert(q.sp[0][i] !== v + 1 && q.sp[4][i] !== v + 1, 'down with its tree');
   }
   // A save with plants that no longer live here, and a seed from elsewhere in hand
   {

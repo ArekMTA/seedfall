@@ -9,6 +9,7 @@ const CHANGES = [
       New: [
         'The steamy crater grows into thick, humid jungle: giants overhead, tree ferns and bananas under them, mist between the trunks and green light below.',
         'Getting there is harder. Bare lava bakes in the sun, heat burns soil away in the open, and rain drains straight through and takes the nitrogen with it. Roots hold on to what the rain would take, and shade keeps the soil.',
+        'Vanilla is a vine now. Plant it against the trunk of a grown kapok, banyan or breadfruit and it climbs as it grows, with flowers and pods all the way up. One to a tree. Vanilla you had away from those trees is gone, and its seeds are back in the vault, as many as fit.',
         'Two new goals at the end: close the roof over half the crater, and let vines hang from 30 trees.',
       ],
       Better: [

@@ -96,7 +96,7 @@ function showCrowd(m, n = m.count) {
   m.count = n;
   m.visible = n > 0;
   if (n)
-    for (const b of [m.instanceMatrix, m.instanceColor, m.geometry.attributes.aGone]) {
+    for (const b of [m.instanceMatrix, m.instanceColor, m.geometry.attributes.aGone, m.geometry.attributes.aGrown]) {
       if (!b) continue; // not every crowd is tinted, or can be picked
       b.clearUpdateRanges();
       b.addUpdateRange(0, n * b.itemSize);

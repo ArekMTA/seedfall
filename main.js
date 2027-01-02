@@ -310,6 +310,8 @@
       if (shares.week !== world.week || shares.world !== world) Object.assign(shares, { week: world.week, world, of: [] });
       return percent((shares.of[k] ??= world.share(k)));
     };
+    // The trees a climber could go up now
+    const trunks = (k) => world.sp[2].reduce((n, v, i) => n + (v > 0 && world.room(k, i) && world.fit(k, i) > 0.3), 0);
     const press = (sel, key, val) =>
       $$(sel).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[key]) === String(val)));
     const said = [];
@@ -553,6 +555,7 @@
       return Math.abs(h) < 0.1 ? 'Level' : `${Math.abs(h).toFixed(2)} m ${h < 0 ? 'deep' : 'high'}`;
     };
     const TALLEST = [2, 1, 5, 0, 4, UNDER]; // places in a tile, tallest first
+    const climbsOn = (s) => listed(s.climbs.map((id) => SPECIES[kindOf(id)].name.toLowerCase())).replace(' and ', ' or ');
     function readout() {
       const e = $('#tag'),
         chips = [];
@@ -603,10 +606,14 @@
         chips.push(['ok', 'Warms and dampens the land around it']);
       } else if (tool === 'plant' && world.cliff[i] > 0.5) t = 'Bare rock. Nothing can root here';
       else if (tool === 'plant') {
-        const l = placesFor(seed).find((l) => world.sp[l][i]) ?? placesFor(seed)[0],
-          o = world.sp[l][i];
+        const l =
+            placesFor(seed).find((l) => (CLIMBS[seed] ? world.sp[l][i] === seed + 1 : world.sp[l][i])) ?? placesFor(seed)[0],
+          o = CLIMBS[seed] && world.sp[l][i] !== seed + 1 ? 0 : world.sp[l][i];
         if (o && !aim.spots.length && world.seeds[seed]) {
-          t = o - 1 === seed ? `${SPECIES[o - 1].name} grows here` : `${SPECIES[o - 1].name} fills this spot`;
+          t =
+            o - 1 === seed
+              ? `${SPECIES[o - 1].name} grows ${CLIMBS[seed] ? 'up this tree' : 'here'}`
+              : `${SPECIES[o - 1].name} fills this spot`;
           progress(o - 1, l, i, world.stature(l, i));
         } else if (toSow().length > 1) {
           const ks = toSow();
@@ -616,7 +623,7 @@
               deep = world.under(k, i);
             chips.push([
               !world.seeds[k] || n || deep ? 'poor' : 'ok',
-              `${SPECIES[k].name}: ${!world.seeds[k] ? 'no seeds left' : deep ? 'water too deep' : n ? `${n} to fix` : 'ready'}`,
+              `${SPECIES[k].name}: ${!world.seeds[k] ? 'no seeds left' : deep ? (CLIMBS[k] ? 'needs a big tree' : 'water too deep') : n ? `${n} to fix` : 'ready'}`,
             ]);
           }
         } else if (!world.seeds[seed]) {
@@ -627,15 +634,20 @@
             n ? `${n} still in the ground${world.has('finder') ? '. Look with Find' : ''}` : 'Only thriving plants set more',
           ]);
         } else {
-          const { fatal, word } = checkup(world, seed, i);
-          t = world.waits(seed, i)
-            ? `${S.name}: sleeps until ${fatal > 1 ? `${fatal} things are` : 'one thing is'} fixed`
-            : `${S.name}: ${fatal ? `${fatal} ${fatal > 1 ? 'things' : 'thing'} to fix here` : word.toLowerCase()}`;
-          if (size && world.seeds[seed] <= aim.spots.length) chips.push(['poor', `Your last ${world.seeds[seed]} seeds`]);
-          if (!S.wade.deep && world.course.includes(i) && world.pool[i] < POOL)
-            chips.push(['poor', 'The river will drown it here']);
-          if (world.hush(seed, i) > 0.3) chips.push(['poor', 'Slowed by the plants around it']);
-          short(seed);
+          if (CLIMBS[seed] && !world.held(seed, i)) {
+            t = `${S.name} climbs`;
+            chips.push(['poor', `Point at the trunk of a grown ${climbsOn(S)}`]);
+          } else {
+            const { fatal, word } = checkup(world, seed, i);
+            t = world.waits(seed, i)
+              ? `${S.name}: sleeps until ${fatal > 1 ? `${fatal} things are` : 'one thing is'} fixed`
+              : `${S.name}: ${fatal ? `${fatal} ${fatal > 1 ? 'things' : 'thing'} to fix here` : word.toLowerCase()}`;
+            if (size && world.seeds[seed] <= aim.spots.length) chips.push(['poor', `Your last ${world.seeds[seed]} seeds`]);
+            if (!S.wade.deep && world.course.includes(i) && world.pool[i] < POOL)
+              chips.push(['poor', 'The river will drown it here']);
+            if (world.hush(seed, i) > 0.3) chips.push(['poor', 'Slowed by the plants around it']);
+            short(seed);
+          }
         }
       } else if (tool === 'gather') {
         const p = sower.nearest(world, aim.x, aim.z),
@@ -681,7 +693,7 @@
         // Empty hands: how the plant you are looking at is doing
         const l = found[0],
           k = world.sp[l][i] - 1;
-        t = here.join(', ');
+        t = here.join(', ') + (CLIMBS[k] && world.sp[2][i] ? ` on a ${SPECIES[world.sp[2][i] - 1].name.toLowerCase()}` : '');
         progress(k, l, i, world.stature(l, i));
       } else if (tool in TERRA && world.cliff[i] > 0.5) {
         t = 'Cliff';
@@ -746,7 +758,7 @@
       const n = living()[seed],
         planted = notes.planted[noted(s)] || 0,
         cell = (a, b) => `<div><b>${a}</b><span>${b}</span></div>`,
-        top = `<h2>${s.name}</h2><p class="fine">${world.bio.stages[s.stage]}${also(s)}</p><div class="facts">${cell(world.seeds[seed], 'seeds left')}${cell(share(seed).replace('under ', '&lt;'), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div><p class="how">${sizes(seed, n)}${n ? ` ${setting(seed) || 'None'} of them setting seed.` : ''}${inGround(seed)}</p>`,
+        top = `<h2>${s.name}</h2><p class="fine">${world.bio.stages[s.stage]}${also(s)}</p><div class="facts">${cell(world.seeds[seed], 'seeds left')}${CLIMBS[seed] ? cell(trunks(seed), 'trees for it') : cell(share(seed).replace('under ', '&lt;'), 'of map')}${notes.late && !planted ? '' : cell(planted, 'planted')}${cell(n, 'growing')}</div><p class="how">${sizes(seed, n)}${n ? ` ${setting(seed) || 'None'} of them setting seed.` : ''}${inGround(seed)}</p>`,
         best = `<div class="chips">${effects(s)
           .slice()
           .sort((a, b) => b.level - a.level)
@@ -866,7 +878,7 @@
                     ? 'Asleep'
                     : eats && meal(k)
                       ? FOODS[meal(k)[0]].name
-                      : (notes.fresh[id] ? 'New, ' : '') + `${share(k)} of map`;
+                      : (notes.fresh[id] ? 'New, ' : '') + (CLIMBS[k] ? `${trunks(k)} trees for it` : `${share(k)} of map`);
                   const n = b.querySelector('b');
                   n.hidden = !had;
                   n.textContent = alive[k];
@@ -2860,7 +2872,15 @@ void main(){
       const find = tool === 'find',
         list = (marks.list = find ? sower.lost(world, seed) : sower.ripe(world)),
         at = (n, a, s) => marks.geometry.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), s));
-      for (const e of list) e.y = ground.at(e.x, e.z) + (find ? 0.42 : [0.55, 1.35, 2.3][PLACES[e.l]]);
+      for (const e of list) {
+        e.y = ground.at(e.x, e.z) + (find ? 0.42 : [0.55, 1.35, 2.3][PLACES[e.l]]);
+        if (find || !CLIMBS[world.sp[e.l][e.i] - 1]) continue;
+        // On your side of the trunk, at the height of your eyes
+        const d = Math.hypot(me.x - e.x, me.z - e.z) || 1;
+        e.x += ((me.x - e.x) / d) * 1.1;
+        e.z += ((me.z - e.z) / d) * 1.1;
+        e.y += 1.2;
+      }
       marks.geometry.dispose();
       at(
         'position',
@@ -2924,6 +2944,23 @@ void main(){
         return d < 0.32 ? 1.55 : 0;
       },
       solid = (x, z) => ground.at(x, z) + stone(x, z);
+    const climberOn = (i) => (world.sp[2][i] ? ([0, 4].find((l) => CLIMBS[world.sp[l][i] - 1]) ?? -1) : -1); // the place of a climber on this tree, if it has one
+    // The nearest trunk in front of you, out of those that will do
+    function trunkAhead(ok) {
+      cam.getWorldDirection(dirV);
+      const f = Math.hypot(dirV.x, dirV.z) || 1;
+      let best = null,
+        least = 9;
+      nearby(toTX(me.x), toTY(me.z), 5, (i) => {
+        if (!ok(i)) return;
+        const x = toX(world.px(2, i)),
+          z = toZ(world.py(2, i)),
+          on = ((x - me.x) * dirV.x + (z - me.z) * dirV.z) / f,
+          off = Math.abs((x - me.x) * dirV.z - (z - me.z) * dirV.x) / f;
+        if (on > 0.2 && on < least && off < 0.95) [least, best] = [on, { x, z, i }];
+      });
+      return best;
+    }
     function look() {
       cam.getWorldDirection(dirV);
       const C1 = cam.position;
@@ -2957,9 +2994,18 @@ void main(){
         x = clamp(C1.x + dirV.x * f, toX(0.5), toX(W - 0.5));
         z = clamp(C1.z + dirV.z * f, toZ(0.5), toZ(H - 0.5));
       }
-      const i0 = hit ? tileAt(x, z) : -1;
+      // A climber is planted on a trunk, so it is the trunk you point at
+      const trunk = tool === 'plant' && !size && !quiet && CLIMBS[seed] && trunkAhead((i) => world.held(seed, i));
+      if (trunk) [hit, x, z] = [1, trunk.x, trunk.z];
+      let i0 = hit ? tileAt(x, z) : -1;
       // Empty hands point at nothing but plants, and leave no circle
-      const to = i0 >= 0 && !tool && layer === 'land' ? sower.nearest(world, x, z) : null;
+      const vined = !tool && !quiet && layer === 'land' && trunkAhead((i) => climberOn(i) >= 0);
+      if (vined) [x, z, i0] = [vined.x, vined.z, vined.i];
+      const to = vined
+        ? { i: vined.i, l: climberOn(vined.i), d: 0 }
+        : i0 >= 0 && !tool && layer === 'land'
+          ? sower.nearest(world, x, z)
+          : null;
       if (i0 < 0 || quiet || to?.d > 1.3) {
         if (aim) unaim();
         marks.visible = tool === 'gather' && !quiet;
@@ -2984,7 +3030,7 @@ void main(){
           const at1 = aim.spots.map((s) => [
             toX(s.x),
             toZ(s.y),
-            [0.3, 0.46, 0.72][SPECIES[s.k ?? seed].layer],
+            CLIMBS[s.k ?? seed] ? 1.35 : [0.3, 0.46, 0.72][SPECIES[s.k ?? seed].layer],
             fitTint(s.i, s.k),
           ]);
           encircle(size ? [] : at1);

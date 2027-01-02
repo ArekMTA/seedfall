@@ -585,7 +585,7 @@
     vanilla: {
       bend: 0.03,
       make(g) {
-        // It climbs an old stump
+        // As it looks in the seed bank. In the land it goes up a tree: see climb.js
         const top = g.of(0.95, 1.25, 0.75, 1.1, 0.85, 1.4),
           [x, , z, at] = trunk(g, top, 0.15, 0.12, 0.08, bark('#4b392d', '#7d6550'));
         g.ball(x, top - 0.1, z, 0.125, 0.03, 0.125, col('#b08f68'), { kind: 1, seg: 9, ao: 1 });

@@ -72,6 +72,16 @@ class Sower {
   }
   // Where the seeds would go from here. A taken tile gives way to the nearest free one beside it.
   spots(world, seed, size, x, z, tries = this.deal(SPECIES[seed].layer, size)) {
+    if (CLIMBS[seed]) {
+      // Trunks, not ground: the one you point at, or all of them within the circle
+      const on = [];
+      nearby(toTX(x), toTY(z), Math.ceil(SPAN[size] / T) + 1, (i) => {
+        if (!world.room(seed, i)) return;
+        const d = this.far(world, 2, i, x, z);
+        if (d < (size ? SPAN[size] : 1.7)) on.push({ i, d, x: world.px(2, i), y: world.py(2, i) });
+      });
+      return on.sort((a, b) => a.d - b.d).slice(0, size ? 99 : 1);
+    }
     const o = [],
       taken = new Set();
     // A single seed finds the nearest gap, within a step of where you point
