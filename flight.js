@@ -16,6 +16,7 @@ class Flight {
     this.grown = new THREE.Vector4();
     this.reach = new THREE.Vector4();
     this.spread = new THREE.Vector4();
+    this.fifth = new THREE.Vector3(); // the coast: how far along it is, and how far its green and the plain green beyond go
     this.life = new THREE.Vector3();
     // The engine: a soft cone of light under the ship, seen in space and on the way down
     this.flame = new THREE.Mesh(
@@ -40,6 +41,7 @@ class Flight {
   // What the planet looks like by now: see planetOf
   paint({ shares, reach, spread, cloud, lush, blue }) {
     this.grown.fromArray(shares);
+    this.fifth.set(shares[4] || 0, reach[4] || 0, spread[4] || 0);
     this.reach.fromArray(reach);
     this.spread.fromArray(spread);
     this.life.set(cloud, lush, blue);
@@ -90,11 +92,12 @@ float band=exp(-b*b*16.)*(m*.7+n*.4);c.rgb=vec3(.010,.013,.032)+vec3(.09,.08,.16
           uM: { value: this.turn },
           uSpots: { value: this.spots },
           uGrown: { value: this.grown },
+          uFifth: { value: this.fifth },
           uReach: { value: this.reach },
           uSpread: { value: this.spread },
           uAlive: { value: this.life },
         },
-        head: `uniform mat3 uM;uniform vec3 uSpots[4],uAlive;uniform vec4 uGrown,uReach,uSpread;
+        head: `uniform mat3 uM;uniform vec3 uSpots[5],uAlive,uFifth;uniform vec4 uGrown,uReach,uSpread;
 float n3(vec3 p,float s){vec3 a=abs(normalize(p));a*=a*a;a/=a.x+a.y+a.z;p*=s;return nz(p.yz).r*a.x+nz(p.xz+.37).r*a.y+nz(p.xy+.71).r*a.z;}
 // Every place stands on dry land, whatever the noise says
 float land(vec3 p){vec3 w=p+(n3(p,.0011)-.5)*150.,o=normalize(p);float h=n3(w,.0016)*.62+n3(w,.0052)*.26+n3(p,.017)*.12,
@@ -115,12 +118,13 @@ float low=max(smoothstep(S+.085,S+.03,h),smoothstep(.26,.16,d1)),river=smoothste
 // Green spreads out from the places you have grown and from nowhere else. It gets along quickly where there is water, slowly over dry or cold land
 float damp=max(wet,bank),cold=smoothstep(.62,.95,abs(o.y)),slow=max(.5,1.12-damp*.34+cold*.3+(n3(p,.0068)-.5)*1.1+(m-.5)*.3);
 vec4 off=vec4(distance(o,uSpots[0]),d1,distance(o,uSpots[2]),distance(o,uSpots[3]))*slow,came=smoothstep(uSpread+.001,uSpread*.8,off)*step(.001,uSpread);
-float g0=max(max(came.x,came.y),max(came.z,came.w));
+float d4=distance(o,uSpots[4]),g0=max(max(max(came.x,came.y),max(came.z,came.w)),smoothstep(uFifth.z+.001,uFifth.z*.8,d4*slow)*step(.001,uFifth.z));
 vec3 green=mix(mix(vec3(.030,.105,.035),vec3(.13,.22,.07),f),vec3(.30,.29,.11),smoothstep(.52,.66,h)*.6);a=mix(a,green,g0*.93);
 // The places themselves
 float v=distance(o,uSpots[0]),z=distance(o,uSpots[2])+(m-.5)*.035,y=distance(o,uSpots[3])+(m-.5)*.09;
 a=mix(a,mix(vec3(.27,.22,.06),vec3(.47,.37,.11),f),patch4(v,uReach.x,m)*.92);
 a=mix(a,mix(vec3(.055,.15,.04),vec3(.17,.27,.07),f),patch4(d1,uReach.y,m)*.93);
+a=mix(a,mix(vec3(.02,.10,.045),vec3(.07,.20,.075),f),patch4(d4,uFifth.y,m)*.94);
 a=mix(a,vec3(.040,.030,.036),smoothstep(.34,.17,z)*.93*(1.-g0*.6*uGrown.z));a+=vec3(.26,.15,.09)*smoothstep(.024,.0,abs(z-.15))*(1.-.6*uGrown.z);
 a=mix(a,mix(vec3(.015,.085,.035),vec3(.055,.17,.05),f),patch4(z,uReach.z,m)*.95);
 {float pk=1.-abs(n3(p,.011)-.5)*3.2,mt=smoothstep(.34,.14,y);a=mix(a,mix(vec3(.25,.26,.29),vec3(.90,.93,.97),smoothstep(.15,.55,pk+(.24-y)*1.6)),mt*.96*(1.-.45*g0*uGrown.w));

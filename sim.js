@@ -31,7 +31,7 @@ const CRUMBLE = 0.004, // how fast clay left by water crumbles again: the share 
 const CHIP = 2; // metres a cliff can be cut down
 const RUBBLE = { swell: 1.5, rock: 0.35, clay: 2, silt: 6 }; // broken cliff takes up more room than it did, and is stones and sand
 const VENTS = 12; // steam vents in the crater
-const LANDS = { savanna: Savanna, crater: Crater, highland: Highland }; // the lie of the land, where it isn't mesas and a river
+const LANDS = { savanna: Savanna, crater: Crater, highland: Highland, coast: Coast }; // the lie of the land, where it isn't mesas and a river
 // Cold places. Snow lies where the ground is colder than this, in °C, and is gone where it is warmer than that. In between, patches
 const SNOW = [-5, 0],
   BARE = 25, // %, under which the ground counts as free of snow, and a pool as free of ice
@@ -247,6 +247,7 @@ class World {
       ...['wet', 'pool', 'fx', 'fy', 'seep'], // water: see below
       ...['brim'], // the height of the water on a tile, or reaching into its low side from the next one. -99 for none
       ...['flood'], // how deep water usually stands here, in cm. It rises over days, so puddles hardly show
+      ...['salt', 'brine', 'sea'], // salt in the ground and in the water that comes in, in % of sea water, and 1 where the sea stands right now
       ...['lee', 'walls', 'haven'], // wind and shade caused by the lie of the land
       ...['rime'], // snow of this winter in %, on top of what lies all year
       ...['snow', 'sunny', 'tarn'], // snow in %, how much the ground faces the sun (-1..1), and how deep the lake should be
@@ -358,6 +359,7 @@ class World {
     if (this.bio.id === 'crater') this.harden();
     if (this.bio.arid) this.pave();
     if (this.bio.cold) this.scour();
+    if (this.bio.sea) this.shoal();
     this.week = this.bio.begins || 0;
     // Rain has to be earned. `brew` is how close the air over each tile is to forming cloud, %. Once enough of the land is there it rains,
     // and from then on the planet has weather. `rained` is the week that happened, `showers` counts the rains since.
@@ -394,6 +396,7 @@ class World {
     this.shape();
     this.lee0 = this.lee.slice();
     if (this.bio.cold) this.freeze();
+    if (this.bio.sea) this.fill();
     this.climate();
     this.measure();
     this.rouse(this.kinds.length);
@@ -440,6 +443,86 @@ class World {
       this.clay0[i] = this.clay[i] = Math.min(12, this.clay[i]);
       this.rock[i] = this.stone[i] * (100 - this.soil[i]);
     }
+  }
+  // Ground the sea has laid down: sand on the rise, and the lower you go the finer and blacker the mud
+  shoal() {
+    const { terrain: t, land } = this;
+    for (let i = 0; i < N; i++) {
+      const x = ((i % W) + 0.5) * 2 - W,
+        z = (((i / W) | 0) + 0.5) * 2 - H,
+        low = t ? smooth(SEA.mean + SEA.range + 0.5, SEA.mean + SEA.range - 0.25, land[i]) : 0;
+      this.stone0[i] = this.stone[i] = clamp(0.05 + this.cliff[i] * 0.85 + this.stone0[i] * 0.12 * (1 - low), 0.03, 0.95);
+      this.clay0[i] = this.clay[i] = 4 + 24 * low + this.vary[i] * 8;
+      this.silty[i] = 14 + 38 * low;
+      this.soil[i] = 1.5 + 4 * low * (0.6 + this.hollow[i]);
+      this.nitro[i] = 4 + 4 * low;
+      this.rock[i] = this.stone[i] * (100 - this.soil[i]);
+      // Water in the creek gets fresher the further in it is
+      this.brine[i] = t ? 14 + 86 * smooth(-88, 34, t.out(x, z)) : 0;
+      this.ground0[i] = 60 * (1 - smooth(-0.2, 1.3, land[i]));
+    }
+    this.ground.set(this.ground0);
+  }
+  // How high the sea stands, in metres, so many steps from now. The ringed planet pulls it up and lets it go, more in some months than in others
+  tide(in_ = 0) {
+    const t = ((this.week + in_ + this.part / WEEK.length) / this.bio.tide) * Math.PI * 2;
+    return SEA.mean + SEA.range * Math.sin(t) * (0.84 + 0.16 * Math.sin(t / 7));
+  }
+  // The tide as it is when you arrive, and the ground as many tides have left it
+  fill() {
+    for (let i = 0; i < N; i++) {
+      this.salt[i] = this.salty(i);
+      this.flood[i] = this.drowned(i);
+    }
+    this.flow();
+  }
+  // The salt a tile settles at. What the sea covers is as salt as the water. Just above its reach the sun dries what the last high tide left, and that
+  // is saltier than the sea. Higher up, rain has washed it out.
+  salty(i) {
+    const up = this.land[i] + this.elev[i] - SEA.mean - SEA.range * 0.86,
+      pan = smooth(-0.22, 0.02, up) * (0.42 * (1 - this.shade[i] * 0.008));
+    return this.brine[i] * (1 + pan) * smooth(0.75, 0.12, up);
+  }
+  // How deep the sea stands on a tile, averaged over a whole tide, in cm
+  drowned(i) {
+    const d = (SEA.mean - this.land[i] - this.elev[i]) / SEA.range,
+      a = clamp(d, -1, 1);
+    return d >= 1 ? d * SEA.range * 100 : ((a * (Math.PI / 2 + Math.asin(a)) + Math.sqrt(1 - a * a)) / Math.PI) * SEA.range * 100;
+  }
+  /* The sea comes in from the east and up the creeks, to every tile it can reach without climbing. Behind a bank you have raised it stays dry.
+     Where roots slow it down it drops its mud, so a marsh grows upwards until the tide hardly covers it. */
+  tideIn() {
+    const { sea, land, elev, wall, pool, wet, silty, clay, grip, _list: list } = this,
+      level = this.tide(),
+      floor = (i) => land[i] + elev[i] + wall[i] * WALL_H;
+    sea.fill(0);
+    let n = 0;
+    const reach = (i) => {
+      if (!sea[i] && floor(i) < level) ((sea[i] = 1), (list[n++] = i));
+    };
+    for (let y = 0; y < H; y++) reach(y * W + W - 1);
+    for (let q = 0; q < n; q++) {
+      const i = list[q],
+        x = i % W;
+      if (x) reach(i - 1);
+      if (x < W - 1) reach(i + 1);
+      if (i >= W) reach(i - W);
+      if (i < N - W) reach(i + W);
+    }
+    const top = SEA.mean + SEA.range * 0.8;
+    for (let q = 0; q < n; q++) {
+      const i = list[q],
+        f = floor(i);
+      pool[i] += ((level - f) * DEEP - pool[i]) * 0.7;
+      wet[i] = 100;
+      const laid = 1.6e-4 * smooth(25, 90, grip[i]) * clamp((top - f) / 0.5) * (1 - this.cliff[i]);
+      if (laid > 0 && elev[i] < MAX_H) {
+        elev[i] += laid;
+        silty[i] += (52 - silty[i]) * laid * 2;
+        clay[i] += (24 - clay[i]) * laid * 2;
+      }
+    }
+    for (let i = 0; i < N; i++) this.salt[i] += (this.salty(i) - this.salt[i]) * (sea[i] ? 0.02 : 0.004);
   }
   // Ground the ice has scraped over: rubble and gravel, a little moss-thin soil in the dips, and the tarn
   scour() {
@@ -1095,7 +1178,8 @@ class World {
     }
     this.surge *= 0.55;
     this.table *= 0.997;
-    this.swash(STEPS_W, true);
+    if (this.bio.sea) this.tideIn();
+    this.swash(STEPS_W, !this.bio.sea);
     for (let i = 0; i < N; i++) {
       if (silt[i] > 0) {
         const s = Math.min(MAX_H - elev[i], pool[i] > 5 ? silt[i] * 0.3 : silt[i]);
@@ -1130,7 +1214,7 @@ class World {
         pool[i] = 0;
         continue;
       }
-      if (this.tarn[i]) continue;
+      if (this.tarn[i] || this.sea[i]) continue;
       const open = Math.max(0.01, 1 - clay[i] * 0.0096 - Math.max(0, clay[i] - 55) * 0.0046) ** 1.5 * (1 - silty[i] * 0.002); // what the clay still lets through
       // It soaks in, and once the ground is full it sinks on through to the depths, unless clay is in the way
       const soak = Math.min(pool[i], (1.35 - rock[i] * 0.008 + soil[i] * 0.03 + this.holds(i) * 2) * open);
@@ -1167,6 +1251,10 @@ class World {
     }
     this.brims();
     for (let i = 0; i < N; i++) {
+      if (this.bio.sea) {
+        this.flood[i] += (Math.max(this.drowned(i), this.sea[i] ? 0 : pool[i] * CM) - this.flood[i]) * 0.02;
+        continue;
+      }
       const d = pool[i] * CM - this.flood[i];
       if (d) this.flood[i] += d * (d > 0 ? 0.04 : 0.15);
     }
@@ -2748,6 +2836,7 @@ class World {
     ['silty', 2.5],
     ['vine', 2.5],
     ['snow', 2.5],
+    ['salt', 1.8],
     ['rime', 2.5],
     ['mulch', 250],
   ];

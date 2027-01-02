@@ -1,5 +1,5 @@
-/* How alive the whole planet looks from space. Each place counts for the share of its goals that are met, so four finished
-   places add up to 4. The stages below say what the planet has become by then, and it drifts from one into the next.
+/* How alive the whole planet looks from space. Each place counts for the share of its goals that are met, so five finished
+   places add up to 5. The stages below say what the planet has become by then, and it drifts from one into the next.
    cloud: how much of the sky they fill. lush: how far past its own land the green of each place has
    spread. All green starts at a place you have grown, and there is none before that.
    blue: thicker air, deeper seas and smaller ice caps. */
@@ -9,8 +9,8 @@ const PLANET = [
   { at: 0.8, name: 'Taking hold', say: 'The patch has edges now, and they move.', cloud: 0.12, lush: 0.03, blue: 0.16 },
   { at: 1.4, name: 'First clouds', say: 'Something white drifts over the seas.', cloud: 0.24, lush: 0.1, blue: 0.34 },
   { at: 2.1, name: 'Green shores', say: 'The green follows the coasts and rivers outward.', cloud: 0.34, lush: 0.2, blue: 0.55 },
-  { at: 3, name: 'Living world', say: 'The green patches have found each other.', cloud: 0.42, lush: 0.38, blue: 0.78 },
-  { at: 4, name: 'Lush', say: 'From up here you would think it had always been like this.', cloud: 0.48, lush: 1, blue: 1 },
+  { at: 3.3, name: 'Living world', say: 'The green patches have found each other.', cloud: 0.42, lush: 0.38, blue: 0.78 },
+  { at: 5, name: 'Lush', say: 'From up here you would think it had always been like this.', cloud: 0.48, lush: 1, blue: 1 },
 ];
 // How many of its goals a place has met, 0 to 1. goal: the one it is on, by its number or by its name as in a save
 const goalShare = (bio, goal) => {

@@ -614,6 +614,18 @@ const FACTORS = [
     high: 'over your head',
     about: 'how deep it usually stands, so a passing puddle hardly counts',
   },
+  {
+    id: 'salt',
+    name: 'Salt',
+    unit: '%',
+    min: 0,
+    max: 130,
+    ramp: ['#3d7a5a', '#a9c98a', '#f1e3b4', '#e29a8b', '#a5486f'],
+    low: 'fresh',
+    high: 'saltier than the sea',
+    about: 'compared with sea water, which is 100%',
+    only: 'sea',
+  },
 ];
 /* The ground as a whole, mixed into one colour: rock, fine earth, organic matter. */
 const MIX = {

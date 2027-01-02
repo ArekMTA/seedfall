@@ -260,7 +260,7 @@ ${RING}`.replace('uniform', 'uniform'),
           `uniform sampler2D uStream;
 float ripple(vec2 p){float s=0.;for(int i=0;i<2;i++){vec2 q=p*(1.3+float(i)*.7)+float(i)*7.3,c=floor(q);float h=fract(sin(dot(c,vec2(12.98,78.2)))*43758.5),t=fract(uTime*.9+h);vec2 o=fract(q)-.5-(vec2(h,fract(h*7.))-.5)*.4;float r=length(o);s+=sin((r-t*.45)*55.)*smoothstep(.06,0.,abs(r-t*.45))*(1.-t);}return s;}`,
         frag: `{vec3 f=normalize(cross(dFdx(vW),dFdy(vW)));if(abs(f.y)<.94)discard;} // water lies nearly level, or it isn't there
-float dep=${outer ? 'vUv.x' : 'vW.y-high(vW.xz)'};if(dep<-.02)discard;vec2 q=vW.xz;float t=uTime;vec4 a=nz(q*.09+vec2(-t*.011,t*.006)),b=nz(q*.23+vec2(-t*.022,-t*.013)),c2=nz(q*.71+vec2(-t*.05,t*.03));
+${outer === 'sea' ? 'if(abs(vW.x)<uSize.x*.5-1.&&abs(vW.z)<uSize.y*.5-1.)discard;' : ''}float dep=${outer === 'sea' ? 'vW.y-vUv.x' : outer ? 'vUv.x' : 'vW.y-high(vW.xz)'};if(dep<-.02)discard;vec2 q=vW.xz;float t=uTime;vec4 a=nz(q*.09+vec2(-t*.011,t*.006)),b=nz(q*.23+vec2(-t*.022,-t*.013)),c2=nz(q*.71+vec2(-t*.05,t*.03));
 float wv=.35+.65*texture2D(uWind,vW.xz/uSize+.5).r;vec2 e=(vec2(a.r-a.g,b.r-b.g)*.35+vec2(b.g-.5,c2.r-.5)*.16)*wv*.42;e+=vec2(ripple(q),ripple(q+3.1))*.10*uStorm;
 // A current carries its own ripples along. Two sets take turns, so they never stretch.
 vec4 st=texture2D(uStream,q/uSize+.5);vec2 fv=(st.rg-.502)*2.;float sp=length(fv),p1=fract(t*.3),p2=fract(t*.3+.5),turn=abs(p1*2.-1.);
@@ -295,6 +295,15 @@ gl_FragColor=vec4(air(col,vW),clamp(smoothstep(-.01,.05,dep)*mix(.62,.94,max(d,s
       scene.add(m);
       return m;
     });
+    // The sea outside the plot, out to the horizon. uv.x holds how high the ground is under each point
+    const M = 150;
+    this.ocean = new THREE.Mesh(grid(M, M), null);
+    this.ocean.frustumCulled = false;
+    this.ocean.renderOrder = 2;
+    this.ocean.visible = false;
+    this.ocean.userData.mat = () => material('sea');
+    this.ocean.userData.M = M;
+    scene.add(this.ocean);
     this.level = new Float32Array(N);
     this.goal = new Float32Array(N); // where each point of the surface is heading
     this.low = new Float32Array(N); // lowest point of each tile
@@ -875,6 +884,12 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
   }
   // Eases the surface towards its level, every frame, so floods rise instead of jumping
   ripple(dt) {
+    if (this.world.bio.sea) {
+      this.offshore();
+      const y = this.world.tide();
+      this.ocean.position.y +=
+        (y - this.ocean.position.y) * (Math.abs(y - this.ocean.position.y) > 0.3 ? 1 : Math.min(1, dt * 3.2));
+    } else this.ocean.visible = false;
     if (!this.wetNow && !this.moving) return;
     const p = this.water.geometry.attributes.position,
       n = this.water.geometry.attributes.normal,
@@ -892,6 +907,32 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
     p.needsUpdate = true;
     this.moving = this.wetNow;
     this.reaches();
+  }
+  // Lays the sea around a coast, closely near the plot and in ever larger steps further out
+  offshore() {
+    const o = this.ocean,
+      w = this.world;
+    o.visible = !!w.bio.sea && !w.flat;
+    if (!o.visible || o.userData.for === w) return;
+    o.userData.for = w;
+    o.material = this.seaMat ||= o.userData.mat();
+    const { M } = o.userData,
+      { position: p, normal: n, uv } = o.geometry.attributes,
+      step = (k, half) => {
+        const u = (k / (M - 1)) * 2 - 1,
+          a = Math.abs(u);
+        return Math.sign(u) * (a < 0.7 ? (a / 0.7) * (half + 4) : half + 4 + ((a - 0.7) / 0.3) ** 3 * 1100);
+      };
+    for (let b = 0; b < M; b++)
+      for (let a = 0; a < M; a++) {
+        const x = step(a, (W * T) / 2),
+          z = step(b, (H * T) / 2),
+          i = b * M + a;
+        p.setXYZ(i, x, 0, z);
+        n.setXYZ(i, 0, 1, 0);
+        uv.setXY(i, this.at(x, z), 0);
+      }
+    p.needsUpdate = n.needsUpdate = uv.needsUpdate = true;
   }
   // Keeps the river outside the plot level with the river inside it
   reaches() {

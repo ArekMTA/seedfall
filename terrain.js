@@ -299,4 +299,69 @@ class Highland extends Terrain {
     return h;
   }
 }
-if (typeof module !== 'undefined') module.exports = { Terrain, Savanna, Crater, Highland, rng, clamp, smooth };
+/* Where the land runs out. From west to east: a sandy rise, a brackish lagoon, the flat top of a salt marsh, mud that the tide covers and uncovers, and the sea.
+   A creek winds all the way in, and smaller ones branch off it. Heights are metres, and the sea stands at SEA.mean on average. */
+const SEA = { mean: -1, range: 0.62 }; // it goes this far up, and as far down
+class Coast extends Terrain {
+  constructor(seed) {
+    super(seed);
+    // Stacks of old reef, out in the water
+    const r = rng(seed ^ 0x5ea);
+    this.spires = [];
+    for (let n = 0; n < 200 && this.spires.length < 9; n++) {
+      const near = this.spires.length < 2,
+        x = near ? 62 + r() * 24 : 130 + r() * 330,
+        z = near ? (r() - 0.5) * 104 : (r() - 0.5) * 620;
+      if (Math.abs(z - this.wash(x)) < 15 || this.spires.some((s) => Math.hypot(s.x - x, s.z - z) < (near ? 34 : 70))) continue;
+      this.spires.push({ x, z, r: near ? 3 + r() * 2 : 9 + r() * 13, h: near ? 4 + r() * 2.5 : 14 + r() * 24, s: r() * 99 });
+    }
+  }
+  bed() {
+    return 0; // nothing runs out of the hills here
+  }
+  // The middle of the creek. It leaves room for the ship
+  wash(x) {
+    return this.side * (this.off * 0.8 + 1) + this.n(x * 0.012, 7.7) * 20 + this.n(x * 0.036, 3.1) * 17;
+  }
+  // How far along from the land to the sea, in metres: the shore is not a straight line
+  out(x, z) {
+    return x + this.n(x * 0.012 + 3, z * 0.017) * 34 + this.n(x * 0.045, z * 0.045 + 8) * 11;
+  }
+  h(x, z) {
+    const n = (a, b) => this.n(a, b),
+      d = Math.hypot(x, z),
+      s = this.out(x, z),
+      far = Math.max(0, x - 96);
+    let h =
+      0.12 +
+      1.5 * smooth(-70, -98, s) - // the rise behind
+      1.12 * smooth(-16, -34, s) * smooth(-84, -64, s) - // the lagoon, where the creek brings brackish water
+      0.34 * smooth(-30, -8, s) -
+      1.05 * smooth(2, 44, s) -
+      1.5 * smooth(42, 92, s) -
+      6 * smooth(20, 220, far);
+    h += n(x * 0.03, z * 0.03) * 0.34 + n(x * 0.1, z * 0.1) * 0.16;
+    // Hammocks: low islands that stay dry
+    h += 0.75 * smooth(0.26, 0.44, n(x * 0.03 + 70, z * 0.03)) * smooth(70, 40, s);
+    // The creeks, widest at the sea. Small ones drain the mud between tides
+    const wet = smooth(-96, 96, x),
+      k = Math.abs(z - this.wash(x)) + n(x * 0.13, z * 0.13) * 2.2,
+      w = 2.6 + 6.4 * wet * wet + 30 * smooth(0, 120, far),
+      bed = -1.45 - 1.5 * wet,
+      main = 1 - smooth(w * 0.35, w + 2.4, k),
+      vein = Math.abs(n(x * 0.026 + 20, z * 0.026)) * 12 + Math.abs(n(x * 0.1, z * 0.1 + 31)) * 1.4,
+      side = (1 - smooth(0.25, 1.15, vein)) * smooth(-88, -70, s) * smooth(64, 36, s) * smooth(13, 20, d);
+    h += (Math.min(h, h * 0.4 - 1) - h) * side * 0.8;
+    if (x > -150) h += (Math.min(h, bed) - h) * main;
+    // Inland the ground climbs into low hills
+    const back = Math.max(0, -x - 100) + Math.max(0, Math.abs(z) - 90) * smooth(20, -60, s);
+    if (back > 0) h += smooth(0, 220, back) * (11 + n(x * 0.013, z * 0.013) * 22 + n(x * 0.04, z * 0.04) * 5);
+    for (const q of this.spires) {
+      const e = Math.hypot(x - q.x, z - q.z) / q.r + n(x * 0.22 + q.s, z * 0.22) * 0.4;
+      // Undercut at the waterline, as the sea does
+      if (e < 1.5) h += (q.h - h) * (1 - smooth(0.78, 1.02, e)) * (0.9 + n(x * 0.3, z * 0.3 + q.s) * 0.35);
+    }
+    return d < 17 ? h * smooth(8, 17, d) : h; // the ship stands on a flat of its own
+  }
+}
+if (typeof module !== 'undefined') module.exports = { Terrain, Savanna, Crater, Highland, Coast, SEA, rng, clamp, smooth };

@@ -891,11 +891,12 @@ const RIVERSIDE = [
 // Where else a plant can grow, because its minerals are found there too
 const ALSO = {
   wheat: ['savanna'],
-  saltbush: ['savanna'],
+  saltbush: ['savanna', 'coast'],
   lupine: ['savanna', 'highland'],
   fern: ['crater'],
   fig: ['crater'],
-  crust: ['savanna', 'highland'],
+  crust: ['savanna', 'highland', 'coast'],
+  cattail: ['coast'],
 };
 // Plants of the first list that the riverlands no longer have
 const MOVED = {
@@ -1235,6 +1236,16 @@ const RIVER_GOALS = GOALS.map((g) =>
       }
     : { ...g, hint: RIVER_HINTS[g.id] || g.hint },
 );
+// The first few only, until its own plants are in
+const COAST_GOALS = [
+  {
+    id: 'pioneers',
+    text: 'Establish pioneers on 2% of the land',
+    hint: 'High on the marsh, where the tide hardly reaches.',
+    test: (s) => [s.cover[0] * 100, 2],
+    unit: '%',
+  },
+];
 const BIOMES = {
   // Where every planet begins. The key of the next one is still `desert`, from when it was the first: saves are full of it
   savanna: {
@@ -1406,6 +1417,45 @@ const BIOMES = {
       map: [176, 170, 160],
       crag: [140, 142, 150],
       sky: ['#5f8fc4', '#c9dbea', '#a9c2dc'],
+    },
+  },
+  coast: {
+    name: 'Mangrove coast',
+    start:
+      'The tide comes up over the mud and goes down again, and takes anything loose with it. Look where the water reaches before you plant',
+    at: [17, -113],
+    still: 'The coast kept still. Water going out through the creeks, and a light far off on the sea.',
+    empty: 'Nothing grows here yet. Salt and water decide everything: how long the tide stays, and how far up the creek you are.',
+    line: 'Mud, salt and a slow tide. Half of it is land, half of the time.',
+    survey: ['Sea salt, shell lime, black mud.', 'mud'],
+    hand: 'saltbush',
+    starters: ['crust', 'saltbush', 'cattail'],
+    goals: COAST_GOALS,
+    stages: ['Pioneers', 'Builders', 'Mangrove', 'Old mangrove'],
+    sea: true,
+    tide: 256, // weeks from one high water to the next
+    temp: 28.5,
+    swing: 2,
+    hum: 46,
+    wind: 6.4,
+    rains: 1.1,
+    wash: 0,
+    sweat: 0.7,
+    silt: 1,
+    pan: 0,
+    span: { hum: [40, 90], water: [0, 100] },
+    whole: 'Coast',
+    moss: [54, 62],
+    vines: 1.2,
+    odds: { dust: 0, heat: 0.4, flood: 0, mist: 1.6 },
+    look: {
+      ash: 0,
+      haze: 0.7,
+      ground: '#b9a07e',
+      rock: '#8c8478',
+      map: [196, 172, 138],
+      crag: [150, 142, 128],
+      sky: ['#7fa9bd', '#f3d3b2', '#a9c1c4'],
     },
   },
 };

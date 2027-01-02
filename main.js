@@ -140,9 +140,9 @@
     };
     // Only the layers and orders that mean something in this place
     function choices() {
-      const { cold, arid } = world.bio;
+      const { arid } = world.bio;
       for (const b of $$('#layers button')) {
-        b.hidden = (b.classList.contains('cold') && !cold) || (b.dataset.l === 'brew' && !!arid);
+        b.hidden = (b.dataset.where && !world.bio[b.dataset.where]) || (b.dataset.l === 'brew' && !!arid);
         if (b.dataset.l === 'moss') b.textContent = MOSS.name;
       }
       for (const o of $$('#sorts option'))
@@ -288,8 +288,12 @@
       ([p, n]) => `<button data-part="${p}"><s class="${p}"></s>${n}<small></small></button>`,
     ).join('');
     $('#speeds').innerHTML = SPEEDS.map(([v, n, p]) => `<button data-v="${v}" aria-label="${n}">${I(p)}</button>`).join('');
-    $('#layers').innerHTML = [['land', 'Land'], ['fit', 'Seed fit'], ...LAYERS.map((l) => [l.id, l.name, l.cold])]
-      .map(([i, n, cold]) => `<button data-l="${i}"${cold ? ' class="cold"' : ''}>${n}</button>`)
+    $('#layers').innerHTML = [
+      ['land', 'Land'],
+      ['fit', 'Seed fit'],
+      ...LAYERS.map((l) => [l.id, l.name, l.cold ? 'cold' : l.only]),
+    ]
+      .map(([i, n, cold]) => `<button data-l="${i}"${cold ? ` data-where="${cold}"` : ''}>${n}</button>`)
       .join('');
     $('#sorts').innerHTML =
       `<button data-sort="stage">All</button><button data-only="ready">Ready here</button><button data-only="none">Not planted</button>` +

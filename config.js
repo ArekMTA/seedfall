@@ -171,6 +171,10 @@ const FROM_ABOVE = { near: [0, 0, 0], mid: [0, 0, 40], far: [999, 999, 999] };
 const sketch = (sky, body) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient><radialGradient id="m"><stop stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><path fill="url(#s)" d="M0 0h320v180H0z"/>${body}</svg>`)}`;
 const SKETCH = {
+  coast: sketch(
+    ['#7fb3c6', '#f6dcb4'],
+    '<circle cx="92" cy="74" r="15" fill="#fff2cd"/><path fill="#5f9fae" d="M0 104h320v76H0z"/><path fill="#8cc0c4" d="M58 112h70v3H58zm96 9h58v3h-58zM30 128h44v3H30z"/><path fill="#3f6b4a" d="M196 108q6-34 34-32 12-20 38-12 30-6 52 18v26z"/><path stroke="#5d4a3e" stroke-width="4" fill="none" d="M214 104l-10 30m22-30v32m14-32l8 32m14-32l-4 34m18-34l12 32m10-32l2 34"/><path fill="#a58a6a" d="M320 130q-60-6-110 8t-210 14v28h320z"/>',
+  ),
   savanna: sketch(
     ['#8fb3c4', '#f8cf94'],
     '<circle cx="86" cy="70" r="17" fill="#fff0c4"/><path fill="#c9906a" d="M0 108h34l8-9h46l7 9h94l9-13h58l8 13h56v72H0z"/><path fill="#cf9559" d="M0 116q160-10 320 0v64H0z"/><path fill="#dfae63" d="M0 136q150-16 320 2v42H0z"/><g fill="#5c4a34"><path d="M228 132l3-34-20-14 2-2 20 12 14-14 2 2-14 17 1 33z"/><ellipse cx="232" cy="80" rx="42" ry="7"/><ellipse cx="216" cy="74" rx="24" ry="5"/></g>',
