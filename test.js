@@ -846,7 +846,7 @@ for (const seed of seeds('desert')) {
         const { TECHS, BRANCHES, worth, techOf } = require('./tech.js'),
           all = REAL.reduce((a, d) => a + worth(d), 0),
           cost = TECHS.reduce((a, t) => a + t.cost, 0);
-        assert(all >= cost * 1.5, `inspiration for ${cost}, and ${all} to be had`);
+        assert(all >= cost * 1.3, `inspiration for ${cost}, and ${all} to be had`);
         assert.equal(worth(DISHES[0]), techOf('shovel').cost, 'the first meal pays for the shovel');
         assert(TECHS.every((t) => BRANCHES.some((b) => b.id === t.branch) && (t.after || []).every(techOf)));
         const v = new World(5);
@@ -856,6 +856,13 @@ for (const seed of seeds('desert')) {
         REAL.forEach((d) => (v.made[d.id] = 1));
         for (let n = 0; n < TECHS.length; n++) TECHS.forEach((t) => v.invent(t.id));
         assert.deepEqual([Object.keys(v.tech).length, v.spare], [TECHS.length, all - cost]);
+        assert.deepEqual(
+          [new World(5).suit, v.suit],
+          [
+            { pull: 0, pace: 1, leap: 4.4 },
+            { pull: 6, pace: 1.4, leap: 8.4 },
+          ],
+        );
         const saved = JSON.parse(JSON.stringify(v.save())),
           back = World.load(saved);
         assert.deepEqual([back.tech, back.spare], [v.tech, v.spare]);

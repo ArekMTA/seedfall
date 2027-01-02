@@ -6,6 +6,7 @@ const BRANCHES = [
   { id: 'planting', name: 'Planting' },
   { id: 'water', name: 'Water' },
   { id: 'ship', name: 'Ship' },
+  { id: 'suit', name: 'Suit' },
 ];
 const TECHS = [
   {
@@ -160,6 +161,57 @@ const TECHS = [
     cost: 5,
     does: 'The printer says more about a mix that goes wrong: everything that has no business in there, and what it is missing.',
     icon: '<path d="M5 3.500h11l3 3v14H5zM8.500 9h7M8.500 12.500h7M8.500 16h4"/>',
+  },
+  {
+    id: 'magnet',
+    branch: 'suit',
+    name: 'Seed magnet',
+    cost: 3,
+    does: 'Ripe seeds and food within three metres come to you as you walk past. What you have no room for stays on the plant.',
+    icon: '<path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4M12 21v.01M5 20v.01M19 20v.01"/>',
+  },
+  {
+    id: 'magnet2',
+    branch: 'suit',
+    name: 'Strong magnet',
+    cost: 6,
+    after: ['magnet'],
+    does: 'The magnet reaches twice as far: six metres all around you.',
+    icon: '<path d="M8 6v6a4 4 0 0 0 8 0V6h-2.700v6a1.300 1.300 0 0 1-2.600 0V6zM4.500 5c-2 4-2 9 1 12.500M19.500 5c2 4 2 9-1 12.500M12 20.500v.01"/>',
+  },
+  {
+    id: 'boots',
+    branch: 'suit',
+    name: 'Light boots',
+    cost: 2,
+    does: 'Walk and run a fifth faster.',
+    icon: '<path d="M8 4h6v8l5 3v4H6v-4l2-3zM6 19h13M2.500 9H5M2.500 13H4"/>',
+  },
+  {
+    id: 'boots2',
+    branch: 'suit',
+    name: 'Long stride',
+    cost: 5,
+    after: ['boots'],
+    does: 'Walk and run twice as much faster again, so the far side of the map is not so far.',
+    icon: '<path d="M10 4h5v7l5 3v4H8v-4l2-3zM8 18h12M2 6h5M3 10h4M2 14h3.500"/>',
+  },
+  {
+    id: 'spring',
+    branch: 'suit',
+    name: 'Spring heels',
+    cost: 2,
+    does: 'Jump twice as high.',
+    icon: '<path d="M7 20h10M8 17l8-2M8 14l8-2M12 9V3M9 6l3-3 3 3"/>',
+  },
+  {
+    id: 'spring2',
+    branch: 'suit',
+    name: 'Jump jets',
+    cost: 5,
+    after: ['spring'],
+    does: 'A puff of hydrogen under each heel. High enough to hop up onto low cliffs.',
+    icon: '<path d="M8 3v8M16 3v8M6 11h4l-.500 3h-3zM14 11h4l-.500 3h-3zM8 17v4M16 17v4M5.500 17.500l-1 2M18.500 17.500l1 2"/>',
   },
 ];
 const techOf = (id) => TECHS.find((t) => t.id === id);

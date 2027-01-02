@@ -137,7 +137,8 @@ A slow first-person game about bringing a dead desert planet back to life with s
 
 ## Food
 
-- `tech.js`: the workshop. The first bite of every dish is worth `worth(dish)` inspiration (1 to 3, and 1 for a secret one), and `TECHS` cost it. `World.tech` holds what has been made and what it took. Inspiration is never stored: `World.spare` adds it up from the dishes made. Everything can be had in the end, and `test.js` checks that there is half as much again as the tree costs.
+- `tech.js`: the workshop. The first bite of every dish is worth `worth(dish)` inspiration (1 to 3, and 1 for a secret one), and `TECHS` cost it. `World.tech` holds what has been made and what it took. Inspiration is never stored: `World.spare` adds it up from the dishes made. Everything can be had in the end, and `test.js` checks that there is nearly a third more than the tree costs.
+- The suit has two levels each of magnet, boots and heels, added up in `World.suit`. `attract` in `main.js` is the magnet (`prefs.magnet` turns it off), `walk` uses the pace and lets you onto a ledge you have jumped above, and `jump` the push.
 - Numbers ask the world: `hold` (the hopper), `most(k)` (a seed pouch), `larder` (the pantry). Tool sizes are in `widths` in `main.js`. Planets saved before the workshop get `KEPT` for nothing.
 - `World.pour(..., part)` pours one part of the hopper (the sieve), or `mulch`: a cover that slows drying and turns to soil. `World.call` is cloud seeding. `World.coming` is the next weather, settled `AHEAD` of time so that the weather watch tells the truth.
 - The story: years in space on printed rations. The ship's printer can make real food from what you grow.

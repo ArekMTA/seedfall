@@ -67,6 +67,12 @@ const HOW = {
   mulch: ['Made. Hold Pour, and press B until it says Mulch', 'Made. Hold Pour, and choose Mulch above the tools'],
   clouds: ['Made. Press V where you want the rain', 'Made. Tap Shower where you want the rain'],
   basket: ['Made. Press R with Gather in hand', 'Made. Tap the size button with Gather in hand'],
+  magnet: ['Made, and on. Settings can turn it off', 'Made, and on. Settings can turn it off'],
+  magnet2: ['Made, and on. Settings can turn it off', 'Made, and on. Settings can turn it off'],
+  spring2: [
+    'Made. Press Space at the foot of a low cliff, and keep walking',
+    'Made. Tap Jump at the foot of a low cliff, and keep walking',
+  ],
   watch: ['Made. Look under the climate, top left', 'Made. Look under the climate, top left'],
 };
 const ACTS = [

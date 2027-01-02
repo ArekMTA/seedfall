@@ -2,6 +2,19 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 18,
+    date: '2 January 2027',
+    title: 'A better suit',
+    parts: {
+      New: [
+        'The workshop has a new branch, Suit, with two levels of everything in it.',
+        'Seed magnet: ripe seeds and food near you come to you as you walk. Settings can turn it off.',
+        'Boots: walk and run faster.',
+        'Spring heels and jump jets: jump higher, and in the end onto low cliffs.',
+      ],
+    },
+  },
+  {
     id: 17,
     date: '2 January 2027',
     title: 'The jungle keeps the crater',

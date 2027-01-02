@@ -2339,6 +2339,11 @@ class World {
   most(k) {
     return SPECIES[k].seed.most * (this.has('pouches') ? 2 : 1);
   }
+  // What the suit can do: how far ripe things come from, how fast you go, and how hard you push off
+  get suit() {
+    const level = (id) => this.has(id) + this.has(id + '2');
+    return { pull: [0, 3, 6][level('magnet')], pace: [1, 1.2, 1.4][level('boots')], leap: [4.4, 6.3, 8.4][level('spring')] };
+  }
   get larder() {
     return PANTRY * (this.has('larder') ? 2 : 1);
   }

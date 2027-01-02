@@ -21,6 +21,7 @@
       look: 1,
       text: '1',
       colours: 'usual',
+      magnet: 'on',
       ills: true, // whether the maps mark struggling plants
       ...Store.read(PREFS),
     };
@@ -1504,10 +1505,13 @@
       $('#tree').replaceChildren(
         ...BRANCHES.map((b) => {
           const list = TECHS.filter((t) => t.branch === b.id),
-            e = el('div', world.has(list[0].id) && list[1].after ? 'lit' : list[1].after ? 'stem' : '', el('h3', '', b.name));
+            e = el('div', '', el('h3', '', b.name));
           for (const t of list) {
             const own = world.has(t.id),
-              n = el('button', own ? 'own' : can(t) ? 'can' : open(t) ? 'open' : 'shut');
+              n = el('button', own ? 'own' : can(t) ? 'can' : open(t) ? 'open' : 'shut'),
+              root = t.after?.find((a) => techOf(a).branch === b.id);
+            if (root) n.classList.add('stem'); // it hangs from the idea before it
+            n.classList.toggle('lit', !!root && world.has(root));
             n.dataset.tech = t.id;
             n.ariaPressed = t.id === idea;
             n.innerHTML = `<i>${I(t.icon)}</i><span>${t.name}</span><small>${own ? 'Made' : world.price(t) || 'Free'}</small>`;
@@ -2191,7 +2195,9 @@
         $(`#mix [for=s-${k}] b`).textContent = prefs[k] ? Math.round(prefs[k] * 100) + '%' : 'Off';
     };
     function settings() {
-      for (const k of ['controls', 'quality', 'fps', 'nights', 'text', 'colours']) press(`#s-${k} button`, 's', prefs[k]);
+      for (const k of ['controls', 'quality', 'fps', 'nights', 'text', 'colours', 'magnet'])
+        press(`#s-${k} button`, 's', prefs[k]);
+      $('#s-magnet').parentNode.hidden = !world.has('magnet');
       for (const k of ['music', 'sound', 'look']) $('#s-' + k).value = prefs[k];
       levels();
       $('#keys').innerHTML = HELP[touch ? 'touch' : 'keys'].map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('');
@@ -3321,6 +3327,18 @@ void main(){
       marks.week = -1;
       if (aim) aim.week = -1;
     }
+    // The suit's magnet: whatever is ripe close by comes to you, if there is room for it. It is quiet when there is nothing
+    function attract(now) {
+      const { pull } = world.suit;
+      if (!pull || prefs.magnet === 'off' || !every('magnet', 350, now)) return;
+      const list = [];
+      nearby(toTX(me.x), toTY(me.z), Math.ceil(pull / T) + 1, (i) => {
+        for (let l = 0; l < PLACES.length; l++)
+          if (world.sp[l][i] && world.offers(l, i) && Math.hypot(toX(world.px(l, i)) - me.x, toZ(world.py(l, i)) - me.z) < pull)
+            list.push({ l, i, y: ground.at(toX(world.px(l, i)), toZ(world.py(l, i))) + [0.4, 1.1, 1.7][PLACES[l]] });
+      });
+      if (list.length) reap(now, list);
+    }
     // Ripe seeds hop from the plants into your hand
     function reap(now, list = aim.ripe.filter((e) => e.on)) {
       const by = {},
@@ -3450,7 +3468,7 @@ void main(){
       save();
     }
     function jump() {
-      if (screen === 'play' && me.y <= ground.at(me.x, me.z) + 0.05) me.vy = 4.4;
+      if (screen === 'play' && me.y <= ground.at(me.x, me.z) + 0.05) me.vy = world.suit.leap;
     }
     const spot = () => clamp(toTY(me.z) | 0, 0, H - 1) * W + clamp(toTX(me.x) | 0, 0, W - 1),
       // Ice thick enough to walk on
@@ -3485,8 +3503,9 @@ void main(){
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || (touch && l > 0.95),
         i = spot(),
         wade = 1 - 0.5 * (1 - icy) * smooth(0.12, 0.9, ground.surface(me.x, me.z) - ground.at(me.x, me.z)),
+        { pace } = world.suit,
         rise = ground.at(me.x + me.gx * 0.09, me.z + me.gz * 0.09) - ground.at(me.x, me.z),
-        v = ((run ? 8 : 4.1) * wade) / (1 + Math.max(0, rise - 0.22) * 4),
+        v = ((run ? 8 : 4.1) * pace * wade) / (1 + Math.max(0, rise - 0.22) * 4),
         c = Math.cos(yaw),
         s = Math.sin(yaw),
         ease = Math.min(1, dt * (l > 0.01 ? 7 : 9));
@@ -3505,7 +3524,9 @@ void main(){
           sx = (H1(X1 + e, Z1) - H1(X1 - e, Z1)) / (2 * e),
           sz = (H1(X1, Z1 + e) - H1(X1, Z1 - e)) / (2 * e),
           sl = Math.hypot(sx, sz);
-        if (sl > 1.15) {
+        // Unless you are in the air, and already higher than what is ahead
+        const over = (d) => me.y > H1(X1 + (sx / sl) * d, Z1 + (sz / sl) * d) + 0.05;
+        if (sl > 1.15 && !(me.y > H1(me.x, me.z) + 0.05 && over(0.5) && over(1.6))) {
           const ux = sx / sl,
             uz = sz / sl,
             into = me.gx * ux + me.gz * uz;
@@ -3556,7 +3577,7 @@ void main(){
       }
       const sp = Math.hypot(me.gx, me.gz),
         was = Math.floor(me.step / Math.PI);
-      me.step += sp * dt * (run ? 1.35 : 1.75);
+      me.step += (sp * dt * (run ? 1.35 : 1.75)) / Math.sqrt(pace); // longer steps, and a few more of them
       tracks.walk(me.x, me.z, yaw, !air && surface(i) === 'snow');
       const foot = Math.floor(me.step / Math.PI);
       if (foot !== was && sp > 0.6 && !air) {
@@ -4061,6 +4082,7 @@ void main(){
       U.uAutumn.value = smooth(0.66, 0.78, when) * (1 - smooth(0.95, 1, when));
       if (screen === 'play' || screen === 'rest') {
         walk(dt);
+        if (screen === 'play' && !glide) attract(now);
         if (glide) {
           glide.t += dt / (still ? 0.01 : 4.2);
           const t = smooth(0, 1, glide.t);
