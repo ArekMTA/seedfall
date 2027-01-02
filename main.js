@@ -10,6 +10,11 @@
     const fresh = !world,
       unread = fresh && !!data;
     world ||= new World(undefined, false, FIRST_PLACE);
+    try {
+      Store.tidy();
+    } catch {
+      /* no storage at all */
+    }
     let away = Store.read(Store.AWAY) || {}; // the other places on this planet, as they were left
     const prefs = {
       controls: 'auto',
@@ -1790,6 +1795,15 @@
          Planets from before there was an order had them all open at once, and keep that. */
       stopBefore = (id) => Object.keys(BIOMES)[Object.keys(BIOMES).indexOf(id) - 1],
       open = (id) => canFly() && (been(id) || !stopBefore(id) || !!notes.seen.roam || !been(FIRST_PLACE) || been(stopBefore(id)));
+    // Why the ship isn't leaving, said on the card: messages on the ground are out of sight from here
+    const stay = (why) => {
+      const e = el('p', 'why', why);
+      e.setAttribute('role', 'alert');
+      $('#spot .why')?.remove();
+      $('#spot').append(e);
+      e.scrollIntoView({ block: 'nearest' });
+      sound.note('close');
+    };
     function fly(id) {
       if (id === world.bio.id || !BIOMES[id] || !open(id) || flight.on) return;
       if (!been(FIRST_PLACE)) notes.seen.roam = 1;
@@ -1797,7 +1811,7 @@
       const from = world,
         old = away[id],
         w = old ? Store.open(old) : new World(undefined, false, id);
-      if (!w) return toast("That place can't be opened", 'It is kept as it is');
+      if (!w) return stay("That place can't be opened. It is kept as it is.");
       const packed = {
           ...away,
           [from.bio.id]: {
@@ -1814,7 +1828,7 @@
           (Store.drop(Store.AWAY_ALBUM), put());
       // With no storage at all there is nothing to lose by going
       if (!safe && Store.read(KEY))
-        return toast("There isn't room to store this place", 'Free some browser storage, then try again', 8000);
+        return stay("There isn't room in this browser to store the place you are leaving. Free some storage, then try again.");
       w.board(from);
       const pics = Store.read(Store.AWAY_ALBUM) || {},
         theirs = pics[id];

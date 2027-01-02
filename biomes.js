@@ -1208,7 +1208,8 @@ const HIGHLAND_GOALS = [
    lean: how much nitrogen bare ground has, in %, if not 5.
    arid: it never rains, whatever you grow. dew: the most water a night leaves. thirst: how much faster ground dries under plants. sear: how
    much faster the sun burns organic matter away. gale: how much of the wind over open ground plants can never
-   stop, 0-1 (only `World.haven`, the shelter of the land itself, lets them). mire: how much water low thawed ground holds on to. lull: m/s, under which the wind counts as calm.
+   stop, 0-1 (only `World.haven`, the shelter of the land itself, lets them). crouch: kinds
+   that grow lower here than elsewhere, and the share of the wind they feel. mire: how much water low thawed ground holds on to. lull: m/s, under which the wind counts as calm.
    look: colours of the ground, the map and the dusty sky; ash swaps sandstone for a stone of the colour dye. */
 // The riverlands' goals: those it always had, in its own plants, with the clay in place of the cactus
 const RIVER_HINTS = {
@@ -1281,7 +1282,7 @@ const BIOMES = {
     name: 'Riverlands',
     start:
       'Mesas, and a riverbed with nothing in it yet. The air here can learn to hold clouds. Start with living crust, wheat, radish and saltbush',
-    at: [14, -24],
+    at: [17, -113],
     still: 'The desert kept still. Wind, sand and a good many stars.',
     empty:
       'Nothing grows here yet. Saltbush, wheat, radish and living crust can stand the bare sand. Everything else is waiting for them to go first.',
@@ -1377,6 +1378,7 @@ const BIOMES = {
     swing: 3,
     hum: 32,
     wind: 16,
+    crouch: { lupine: 0.66 },
     gale: 0.42, // the share of their shelter plants can give on open ground, where the land itself does not help
     mire: 5, // how much water a week gathers in low ground over old ice, once it thaws
     lull: 9.4, // m/s: calmer ground than this counts as sheltered here

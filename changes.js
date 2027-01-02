@@ -19,12 +19,16 @@ const CHANGES = [
         'Spring heels and jump jets: jump higher, and in the end onto low cliffs.',
       ],
       Better: [
+        'The Riverlands are on the west shore of the big lake now, across the water from the open desert.',
         'Stone pines have proper boughs of needles.',
-        'Desert lupine, birch, apple and pine stand more wind.',
+        'Birch, apple and stone pine stand more wind, and so does lupine in the highland.',
         'Engine repair costs 4 inspiration, down from 9.',
         'The northern lights are seen from the highland only. The other places are too far from the pole.',
       ],
-      Fixed: ['Some goals read “You undefined 20% of the land” when you met them.'],
+      Fixed: [
+        'Fly there could do nothing at all when the browser had no room left for the place you were leaving. Places now take up a fifth of the space, and if the ship can’t leave it tells you why.',
+        'Some goals read “You undefined 20% of the land” when you met them.',
+      ],
     },
   },
   {

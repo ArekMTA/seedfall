@@ -18,6 +18,7 @@ const W = 96,
   N = W * H;
 const FKEYS = FACTORS.map((f) => f.id); // order used by packed needs
 const SHADE = FKEYS.indexOf('shade'),
+  WIND = FKEYS.indexOf('wind'),
   WATER = FKEYS.indexOf('water'),
   FLOOD = FKEYS.indexOf('flood');
 const WAIT = 8 / ONE_DAY; // days in one count of a sleeping seed's patience
@@ -774,7 +775,8 @@ class World {
   // The value a given species experiences: roots reach groundwater, and shade counts only what is above it.
   value(f, i, k) {
     if (f === WATER) return this.sip(i, k);
-    if (f !== SHADE) return this.felt[f][i];
+    if (f !== SHADE)
+      return f === WIND && this.bio.crouch ? this.felt[f][i] * (this.bio.crouch[SPECIES[k].id] ?? 1) : this.felt[f][i];
     const l = EACH.layer[k];
     return l === 0 ? this.shade[i] : l === 1 ? this.shadeTree[i] : this.shadeNext(i);
   }

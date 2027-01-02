@@ -26,7 +26,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - Rain is earned. `RAIN` in `species.js` sets the share of land, humidity and temperature that bring the first storm; until then plants live on dew (`DEW` in `sim.js`).
 - Every seed is aboard, but sleeps until `ROOM` tiles suit it (`World.rouse`, `World.awake`). `waiting()` in `describe.js` says what is missing.
 - `World.lichen` and `World.moss` spread with humidity (`World.creepers`). The ground, stone and bark shaders paint them; `moss.js` adds ferns, hanging plants and cushions.
-- `main.js` is split up: `config.js` (numbers and buttons), `effects.js` (dust, seeds, clods), `studio.js` (plant portraits), `sowing.js` (where seeds go), `minimap.js`, `store.js` (safe saving).
+- `main.js` is split up: `config.js` (numbers and buttons), `effects.js` (dust, seeds, clods), `studio.js` (plant portraits), `sowing.js` (where seeds go), `minimap.js`, `store.js` (safe saving), `pack.js` (makes the saves of places you are not in about a fifth of the size).
 - A week runs in seven parts, one or two per frame (`World.step`). Plants grow in two of them, `grow` and `growOn`. `tick` runs a whole week for tests.
 
 ## Speed and comfort

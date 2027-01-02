@@ -1866,6 +1866,18 @@ for (const seed of seeds('highland')) {
   assert(Math.abs(snowy(z) - snowy(w)) < 0.02 && Math.abs(avg(z.temp) - avg(w.temp)) < 0.2, 'with its snow and its warmth');
   for (const a of [w.temp, w.hum, w.water, w.soil, w.nitro, w.elev, w.snow]) assert(a.every(Number.isFinite));
 }
+// A packed save comes out as it went in, and much smaller
+{
+  const { Pack } = require('./pack.js'),
+    w = new World(1, false, 'savanna');
+  for (let t = 0; t < 40; t++) w.tick();
+  const s = JSON.stringify(w.save()),
+    p = Pack.pack(s);
+  assert(Pack.unpack(p) === s && p.length * 2.5 < s.length, `${s.length} packed into ${p.length}`);
+  assert(!/[\ud800-\udfff]/.test(p), 'nothing storage could mangle');
+  const long = JSON.stringify(Array.from({ length: 90000 }, () => w.rand()).concat('“é', 'aaaaaaa'));
+  assert.deepEqual(JSON.parse(Pack.unpack(Pack.pack(long))), JSON.parse(long), 'with a full book, and with other letters');
+}
 // Every goal can be put in the past: "You cooled 20% of the land"
 {
   const done = new Set(

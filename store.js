@@ -10,6 +10,14 @@ const Store = {
   AWAY_LAST: KEY + '-last-away',
   AWAY_ALBUM: KEY + '-away-album',
   AWAY_ALBUM_LAST: KEY + '-last-away-album',
+  PACKED: ['-last', '-away', '-last-away'].map((k) => KEY + k),
+  // Packs what an earlier version stored at full size
+  tidy() {
+    for (const key of Store.PACKED) {
+      const s = localStorage.getItem(key);
+      if (s && !s.startsWith(Pack.MARK)) Store.write(key, Store.read(key));
+    }
+  },
   // Everything that belongs to a planet changes places with everything that belongs to the last one
   swap() {
     const pairs = [
@@ -26,14 +34,17 @@ const Store = {
   },
   read(key) {
     try {
-      return JSON.parse(localStorage.getItem(key));
+      const s = localStorage.getItem(key);
+      return JSON.parse(s?.startsWith(Pack.MARK) ? Pack.unpack(s) : s);
     } catch {
       return null;
     }
   },
   write(key, value) {
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      const s = JSON.stringify(value);
+      // Places you are not in are packed small. The one you are in is saved too often for that, and pictures don't get any smaller
+      localStorage.setItem(key, Store.PACKED.includes(key) ? Pack.pack(s) : s);
       return true;
     } catch {
       return false;

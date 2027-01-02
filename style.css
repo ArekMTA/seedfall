@@ -2120,6 +2120,9 @@ body.free #acts [data-do='size'] {
 #spot p {
   margin: 0 0 8px;
 }
+#spot .why {
+  color: var(--sun);
+}
 #spot .big {
   position: sticky; /* always within reach, however short the window */
   bottom: 0;
