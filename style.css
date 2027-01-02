@@ -441,6 +441,32 @@ body.quiet #hud {
     sans-serif;
   margin-top: 4px;
 }
+/* A recipe that has come back to you */
+#toast.recipe {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 18px;
+  width: max-content;
+  max-width: min(460px, 86vw);
+  padding: 12px 26px 12px 14px;
+  border-radius: 20px;
+  background: rgba(16, 42, 46, 0.92);
+  text-align: left;
+}
+#toast.recipe > :first-child {
+  grid-row: 1 / span 3;
+  width: 96px;
+  height: 96px;
+}
+#toast.recipe b {
+  font: 700 calc(15px * var(--fs)) var(--sans);
+  color: var(--sun);
+}
+#toast.recipe small {
+  margin-top: 0;
+  color: var(--dim);
+}
 #dock {
   position: absolute;
   left: 0;

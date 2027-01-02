@@ -20,6 +20,7 @@ class Sky {
     this.life = 0;
     this.brew = 0; // 0 a sky that never held a cloud, 1 a planet with weather
     this.tmp = Array.from({ length: 8 }, () => new THREE.Color());
+    this.tip = new THREE.Vector3();
     this.sun = new THREE.DirectionalLight('#fff', 1);
     const s = this.sun.shadow;
     s.camera.near = 1;
@@ -33,6 +34,8 @@ class Sky {
       uCover: { value: 0.4 },
       uPlanet: { value: new THREE.Vector3(-0.62, 0.36, -0.7).normalize() },
       uAurora: { value: 0 },
+      uTail: { value: new THREE.Vector4(0, 1, 0, 0) }, // a shooting star: where its tail ends and how bright it is, and where it is now
+      uHead: { value: new THREE.Vector3(0, 1, 0) },
       uBow: { value: 0 },
     };
     this.dome = new THREE.Mesh(
@@ -43,7 +46,7 @@ class Sky {
         uniforms: Object.assign({}, U, this.uni),
         vertexShader:
           'varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
-        fragmentShader: `varying vec3 vD;uniform vec3 uMoon,uPlanet;uniform float uCover,uAurora,uBow;\n${GLSL}
+        fragmentShader: `varying vec3 vD;uniform vec3 uMoon,uPlanet;uniform float uCover,uAurora,uBow;uniform vec4 uTail;uniform vec3 uHead;\n${GLSL}
 float cloudAt(vec2 p){vec4 a=nz(p*.045+uDrift*.00055),b=nz(p*.13-uDrift*.0004+a.g*.05),c=nz(p*.41+a.r*.06);return a.r*.62+b.g*.28+c.r*.13;}
 // Distant mesas: flat tops and broken shoulders, drawn as soft layers of haze
 float mesa(float u,float s,float k){float a=textureLod(uNoise,vec2(u*k,s*.37),0.).r,b=textureLod(uNoise,vec2(u*k*4.,s*.7),0.).g,c=textureLod(uNoise,vec2(u*k*14.,s),0.).r;float top=smoothstep(.53,.575,a)*.55+smoothstep(.66,.69,a)*.42;return top*(.86+b*.2)+b*.24+c*.03;}
@@ -62,6 +65,8 @@ void main(){
       float body=smoothstep(-.10,.10,e)*exp(-max(e,0.)*(4.2-k*.6));float str=.35+.65*smoothstep(.25,.8,nz(vec2(az*7.+fold*.5+k,uTime*.012+k*.3)).b);
       float ht=clamp(e*1.7+up*.35,0.,1.);sum+=mix(mix(vec3(.10,.95,.52),vec3(.16,.62,.85),smoothstep(.1,.45,ht)),vec3(.78,.28,.80),smoothstep(.35,.95,ht))*body*str*(1.-.22*k);}
     c+=sum*big*uNight*smoothstep(.03,.22,up)*(.55+.18*uAurora)*.8;}}
+  // A shooting star
+  if(uTail.w>.0){vec3 l=uHead-uTail.xyz;float t=clamp(dot(d-uTail.xyz,l)/max(dot(l,l),1e-6),0.,1.),r=length(d-uTail.xyz-l*t);c+=mix(vec3(.45,.7,1.),vec3(1.,.96,.85),t)*(t*t*exp(-r*r*5.e5)*2.6+t*t*t*t*exp(-r*r*4.e4)*.35)*uTail.w*uNight;}
   // The ringed planet
   {vec3 z=uPlanet,x=normalize(cross(vec3(.28,1.,.1),z)),y=cross(z,x);vec2 q=vec2(dot(d,x),dot(d,y))/max(dot(d,z),.001)/.17;float r=length(q);
    if(dot(d,z)>.7&&r<3.){vec3 L=normalize(vec3(dot(uSunDir,x),dot(uSunDir,y),dot(uSunDir,z)*-1.)+vec3(0.,0.,.35));float disc=smoothstep(1.,.985,r);vec3 n=vec3(q,sqrt(max(0.,1.-r*r)));float lit=smoothstep(-.12,.75,dot(n,L));
@@ -90,6 +95,35 @@ void main(){
     scene.add(this.dome);
   }
   /* hour 0-24; life 0-1 clears the dust from the air; storm 0-1 is rain overhead */
+  /* Shooting stars, in every place. One every few minutes of the night, mostly in the part of the sky you are looking at (`facing`, set by
+     main.js), and one night in fifteen there are dozens. `onStar` is told about each. */
+  streak(dt, dark) {
+    const { uTail, uHead } = this.uni,
+      s = this.star;
+    uTail.value.w = 0;
+    if (!dt) return;
+    if (dark < 0.01) this.shower = Math.random() < 1 / 15; // tonight's
+    if (!s) {
+      if (dark < 0.7 || Math.random() > dt / (this.shower ? 5 : 150)) return;
+      const a = (this.facing || 0) + (Math.random() - 0.5) * 1.5,
+        up = 0.3 + Math.random() * 0.45,
+        from = new THREE.Vector3(-Math.sin(a) * Math.cos(up), Math.sin(up), -Math.cos(a) * Math.cos(up)),
+        side = Math.random() < 0.5 ? 1 : -1,
+        way = new THREE.Vector3(Math.cos(a) * side, -0.25 - Math.random() * 0.6, -Math.sin(a) * side).normalize();
+      this.star = { from, way, t: 0, long: 0.7 + Math.random() * 0.7, far: 0.35 + Math.random() * 0.4 };
+      return this.onStar?.();
+    }
+    s.t += dt / s.long;
+    if (s.t >= 1) return (this.star = null);
+    const at = (v, t) =>
+      v
+        .copy(s.from)
+        .addScaledVector(s.way, s.far * t)
+        .normalize();
+    at(uHead.value, s.t);
+    const tail = at(this.tip, Math.max(0, s.t - 0.45));
+    uTail.value.set(tail.x, tail.y, tail.z, Math.sin(Math.PI * Math.min(1, s.t * 1.05)) ** 0.7 * dark);
+  }
   /* Where the ringed planet hangs for somebody at this latitude. It stands over the equator, so the nearer the pole you are, the lower it is.
      South of the equator it is in the other half of the sky. */
   hang(lat) {
@@ -197,17 +231,17 @@ void main(){
     );
     // Snow clouds come whether or not it has ever rained here
     this.uni.uCover.value = clamp(Math.max(this.uni.uCover.value + wan * 0.12, wan * 0.42, snowing * 1.05));
-    // Northern lights. Each night has its own: mostly faint, and now and then the whole sky. Best where it is cold. They swell and fade
+    this.streak(dt, night * (1 - storm));
+    // Northern lights, near the pole only. Each night has its own: mostly faint, and now and then the whole sky. They swell and fade
     if (dt && h > 9 && h < 17) this.lights = 0;
     else if (dt && !this.lights) {
-      const cold = U.uCold.value;
-      this.lights =
-        Math.random() < 0.13 + 0.17 * cold ? 2.3 + Math.random() * 0.9 : 0.15 + 0.85 * Math.random() ** (cold ? 1.2 : 2);
+      this.lights = Math.random() < 0.3 ? 2.3 + Math.random() * 0.9 : 0.15 + 0.85 * Math.random() ** 1.2;
     }
     const lit =
       (this.lights || 0) *
       (0.72 + 0.28 * Math.sin(U.uTime.value * 0.05)) *
-      Math.max(smooth(0.25, 0.8, this.life), U.uCold.value * 0.6);
+      U.uCold.value *
+      Math.max(smooth(0.25, 0.8, this.life), 0.6);
     this.uni.uAurora.value = lit * (1 - storm * 0.7);
     // A strong one lights the land too
     const glow = smooth(0.9, 2.6, lit) * night * (1 - storm);

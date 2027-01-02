@@ -4,14 +4,27 @@ const CHANGES = [
   {
     id: 18,
     date: '2 January 2027',
-    title: 'A better suit',
+    title: 'Open moor, and a better suit',
     parts: {
       New: [
+        'The cold highland no longer ends up as forest. The wind blows straight over open ground however much you plant, so that stays moor: purple with heather at the end of summer, scarlet with blueberry in autumn.',
+        'Woodland only grows where the land gives shelter: in hollows, and on the east side of cliffs and ridges. You can raise a ridge to make your own.',
+        'Low ground around the tarn turns to bog as it thaws, white with cottongrass. Pour earth on it to plant anything else there.',
+        'Two new highland goals at the end: 150 tiles of cottongrass, and heather and blueberry over 45% of the land.',
+        'When a goal teaches you a recipe, it pops up with its picture and name.',
+        'Keep an eye on the sky at night, wherever you are.',
         'The workshop has a new branch, Suit, with two levels of everything in it.',
         'Seed magnet: ripe seeds and food near you come to you as you walk. Settings can turn it off.',
         'Boots: walk and run faster.',
         'Spring heels and jump jets: jump higher, and in the end onto low cliffs.',
       ],
+      Better: [
+        'Stone pines have proper boughs of needles.',
+        'Desert lupine, birch, apple and pine stand more wind.',
+        'Engine repair costs 4 inspiration, down from 9.',
+        'The northern lights are seen from the highland only. The other places are too far from the pole.',
+      ],
+      Fixed: ['Some goals read “You undefined 20% of the land” when you met them.'],
     },
   },
   {

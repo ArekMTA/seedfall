@@ -965,7 +965,7 @@ const ring = (n, f) => {
   for (let i = 0; i < n; i++) f(i * 2.39996, Math.sqrt((i + 0.5) / n), i);
 };
 
-/* bend: how far it leans in the wind. fall: how much it colours in autumn. drop: how many of its leaves it loses where there is a winter. */
+/* bend: how far it leans in the wind. fall: how much it colours in autumn. scarlet: it turns red, not gold. fine: how big its pillows of snow are. drop: how many of its leaves it loses where there is a winter. */
 const FLORA = {
   crust: {
     bend: 0,
@@ -1844,13 +1844,14 @@ function farPlantMaterial(F, tree) {
       uAtlas: { value: atlas },
       uBend: { value: F.bend },
       uFall: { value: F.fall || 0 },
+      uFallen: { value: new THREE.Color(...(F.scarlet ? [2.7, 0.2, 0.16] : [2.6, 0.9, 0.28])) },
       uDrop: { value: F.drop || 0 },
     },
-    head: `attribute vec3 aK;varying vec3 vK;uniform float uBend,uFall;\n${WINDY}${PICKED}${COVERED}`,
+    head: `attribute vec3 aK;varying vec3 vK;uniform float uBend,uFall;uniform vec3 uFallen;\n${WINDY}${PICKED}${COVERED}`,
     vert:
       SWAY +
       `ao=aK.z;bool cardy=aK.x<.5||(aK.x>2.5&&aK.x<3.5);through=cardy?.62:aK.x>3.5&&aK.x<4.5?.85:0.;soft=cardy||aK.x>3.5?.55:.1;if(aK.x>.5&&aK.x<1.5){vC*=.9;${tree ? 'float mo=texture2D(uLive,w.xz/uSize+.5).g*step(w.y,300.);vC=mix(vC,mossy(vec3(.13,.20,.05),.55,.5),smoothstep(.3,.8,mo)*(uCold>.5?.5:.75));' : ''}}if(aK.x>6.5&&aK.x<7.5)vC*=.8;
-if(uFall>0.&&aK.x<.5){float q=nz(w.xz*.013+w.y*.02).r;float f=smoothstep(q*.7,q*.7+.35,uAutumn*uFall);float l=dot(vC,vec3(.3,.6,.1));vC=mix(vC,l*mix(vec3(2.5,1.4,.3),vec3(2.6,.9,.28),nz(w.xz*.05).g),f*.9);}
+if(uFall>0.&&aK.x<.5){float q=nz(w.xz*.013+w.y*.02).r;float f=smoothstep(q*.7,q*.7+.35,uAutumn*uFall);float l=dot(vC,vec3(.3,.6,.1));vC=mix(vC,l*mix(mix(vec3(2.5,1.4,.3),uFallen,step(uFallen.g,.5)*.8),uFallen,nz(w.xz*.05).g),f*.9);}
 if(uCold>.5&&(aK.x<5.||aK.x>6.)&&aK.x<7.5)vC=mix(vC,SNOW,smoothstep(.1,.7,wn.y+.2*position.y)*smoothstep(.25,.9,snowAt(w.xyz))*.75);
 if(uScan>.5)vC=mix(vC,vec3(dot(vC,vec3(.33)))*vec3(1.05,1.,.95),.55);${tree ? '' : BURY}`,
     fhead: 'varying vec3 vK;uniform sampler2D uAtlas;uniform float uScan,uFlat;',
@@ -1865,7 +1866,13 @@ function cardMaterial(F, l) {
   return farMaterial({
     side: THREE.DoubleSide,
     alphaToCoverage: true,
-    uniforms: { uPic: { value: null }, uFall: { value: F.fall || 0 }, uDrop: { value: F.drop || 0 }, uRows: { value: 2 } }, // rows: two more where there is a winter
+    uniforms: {
+      uPic: { value: null },
+      uFall: { value: F.fall || 0 },
+      uFallen: { value: new THREE.Color(...(F.scarlet ? [2.7, 0.2, 0.16] : [2.6, 0.9, 0.28])) },
+      uDrop: { value: F.drop || 0 },
+      uRows: { value: 2 },
+    }, // rows: two more where there is a winter
     head: 'varying float vFall,vMoss,vSnow;varying vec3 vMossy;varying vec2 vCell;uniform float uFall,uDrop;\n' + COVERED,
     vert: `vC=vec3(1.);
 #ifdef USE_INSTANCING_COLOR
@@ -1880,11 +1887,11 @@ wn=normalize(rt*(uv.x-.5)*1.5*flip+vec3(d.x,0.,d.y)*.55+vec3(0.,.25+uv.y*.6,0.))
 ao=.55+.35*uv.y;through=${['.5', '.5', '.55'][l]};soft=.5;vSnow=max(smoothstep(.14,.85,snowAt(M[3].xyz)),uBare*step(.9,uDrop));vFall=0.;vMossy=mossy(vec3(.10,.155,.04),.5,.5);vMoss=${l === 2 ? 'smoothstep(.3,.8,texture2D(uLive,M[3].xz/uSize+.5).g)*(uCold>.5?.45:.75)' : '0.'};
 if(uFall>0.){float q=nz(w.xz*.013).r;vFall=smoothstep(q*.7,q*.7+.35,uAutumn*uFall)*.9;}${l < 2 ? BURY : ''}`,
     fhead:
-      'varying float vFall,vMoss,vSnow;varying vec3 vMossy;varying vec2 vCell;uniform sampler2D uPic,uNoise;uniform float uScan,uFlat,uRows;',
+      'varying float vFall,vMoss,vSnow;varying vec3 vMossy;varying vec2 vCell;uniform sampler2D uPic,uNoise;uniform float uScan,uFlat,uRows;uniform vec3 uFallen;',
     frag: `${SHEER}vec2 cl=floor(vCell+.5),pu=clamp(vUv,.006,.994);vec4 t=texture2D(uPic,(cl+pu)/vec2(3.,uRows));
 // The picture of it under snow comes through patch by patch
 float white=0.;if(vSnow>.01&&uRows>3.){white=smoothstep(0.,.3,vSnow*1.3-texture2D(uNoise,vUv*.09+cl*.17).r);t=mix(t,texture2D(uPic,(cl+vec2(0.,2.)+pu)/vec2(3.,uRows)),white);}float px=length(fwidth(vUv))*${CARD}.;alpha=clamp((t.a*(1.+clamp(px-1.,0.,6.)*.03)-.5)/max(fwidth(t.a),.25)+.5,0.,1.);if(alpha<.1)discard;
-vec3 p=t.rgb/max(t.a,.02);p*=p;float l=dot(p,vec3(.3,.6,.1));p=mix(p,l*mix(vec3(2.5,1.4,.3),vec3(2.6,.9,.28),fract(vC.r*37.)),vFall*(1.-white)*smoothstep(.0,.03,p.g-p.r*.9));p=mix(p,vMossy,vMoss*(1.-smoothstep(-.02,.01,p.g-p.r*.9)));alb=mix(alb,vec3(1.),white)*p;
+vec3 p=t.rgb/max(t.a,.02);p*=p;float l=dot(p,vec3(.3,.6,.1));p=mix(p,l*mix(mix(vec3(2.5,1.4,.3),uFallen,step(uFallen.g,.5)*.8),uFallen,fract(vC.r*37.)),vFall*(1.-white)*smoothstep(.0,.03,p.g-p.r*.9));p=mix(p,vMossy,vMoss*(1.-smoothstep(-.02,.01,p.g-p.r*.9)));alb=mix(alb,vec3(1.),white)*p;
 if(uScan>.5){alb=mix(alb,vec3(dot(alb,vec3(.33)))*vec3(1.05,1.,.95),.55);alpha*=mix(.45,1.,uFlat);}`,
   });
 }
@@ -1897,6 +1904,7 @@ function plantMaterial(F, tree, climbs) {
       uAtlas: { value: atlas },
       uBend: { value: F.bend },
       uFall: { value: F.fall || 0 },
+      uFallen: { value: new THREE.Color(...(F.scarlet ? [2.7, 0.2, 0.16] : [2.6, 0.9, 0.28])) },
       uDrop: { value: F.drop || 0 },
     },
     head: `attribute vec3 aK;varying vec3 vK,vC;varying float vFade;uniform float uBend;\n${WINDY}${climbs ? Climb.HEAD + Climb.place(PICKED) : PICKED}${COVERED}`,
@@ -1909,12 +1917,12 @@ function plantMaterial(F, tree, climbs) {
  vec2 bq=w.xz-uEye.xz;float bl=length(bq);w.xz+=bq/(bl+.01)*smoothstep(1.2,.25,bl)*.42*clamp(w.y-root.y,0.,.9)*step(.01,aK.y);}
 #endif
 ${tree ? '' : BURY}`,
-    fhead: `varying vec3 vK,vC;uniform sampler2D uAtlas;uniform float uFall;`,
+    fhead: `varying vec3 vK,vC;uniform sampler2D uAtlas;uniform float uFall;uniform vec3 uFallen;`,
     frag: `${SHEER}float kind=floor(vK.x+.5);alb=vC;ao=vK.z;bool cardy=kind<.5||(kind>2.5&&kind<3.5);
 if(cardy){vec4 t=texture2D(uAtlas,vUv);alb*=t.rgb*t.rgb*1.18;float px=length(fwidth(vUv))*512.;float a=t.a*(1.+clamp(px-1.,0.,4.)*.22);
  vec3 fn=normalize(cross(dFdx(vW),dFdy(vW)));float edge=kind<.5?smoothstep(.06,.34,abs(dot(fn,V))):1.;float dist=length(cameraPosition-vW);a*=edge*smoothstep(.5,1.7,dist);alpha=clamp((a-.45)/max(fwidth(a),.04)+.5,0.,1.);if(alpha<.02)discard;
  through=kind<.5?.75:.55;soft=kind<.5?.55:.7;if(kind>2.5)alb*=1.12;
- if(uFall>0.&&kind<.5){float q=nz(vW.xz*.013+vW.y*.02).r;float f=smoothstep(q*.7,q*.7+.35,uAutumn*uFall);float l=dot(alb,vec3(.3,.6,.1));alb=mix(alb,l*mix(vec3(2.5,1.4,.3),vec3(2.6,.9,.28),nz(vW.xz*.05).g),f*.9);}}
+ if(uFall>0.&&kind<.5){float q=nz(vW.xz*.013+vW.y*.02).r;float f=smoothstep(q*.7,q*.7+.35,uAutumn*uFall);float l=dot(alb,vec3(.3,.6,.1));alb=mix(alb,l*mix(mix(vec3(2.5,1.4,.3),uFallen,step(uFallen.g,.5)*.8),uFallen,nz(vW.xz*.05).g),f*.9);}}
 else if(kind<1.5){float a=atan(vL.z,vL.x);vec4 b=nz(vec2(a*.55+vL.x*.9+vL.z*.7,vL.y*.16)),b2=nz(vec2(vL.x+vL.z,vL.y*.35)*1.7);float cr=b.r*.6+b2.g*.4;alb*=.58+.8*cr;{float near=smoothstep(7.,1.5,length(cameraPosition-vW));vec2 q=vec2(vL.x*2.6+vL.z*2.1+b.g*.22,vL.y*.42);float rg=nz(q).r,r2=nz(q+vec2(.012,.004)).r;float crack=smoothstep(.40,.56,rg);alb*=mix(1.,.52+.68*crack,near);ao*=mix(1.,.72+.34*crack,near);N=normalize(N+vec3((rg-r2)*5.,0.,(r2-rg)*4.)*near);}ao*=.7+.45*cr;N=normalize(N+vec3(b.g-.5,0.,b2.r-.5)*.5);
 ${
   tree
@@ -2048,6 +2056,7 @@ class Plants {
   coat(k, o) {
     const { s, plain, coat } = this.kinds[k];
     return (coat[o] ||= winterCoat(plain[o], {
+      fine: FLORA[s.id].fine,
       l: s.layer,
       q: [1, 0.3, 0.1][o % 3],
       drop: FLORA[s.id].drop,

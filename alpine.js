@@ -31,6 +31,29 @@
         { kind: 3, sway: 0.5 },
       );
     });
+  // A branch of needles: flat sprays to both sides and over the top, longest in the middle, dipping under their own weight
+  const bough = (g, x, y, z, a, L, rise, c) => {
+    const n = g.q === 1 ? 26 : 7,
+      big = g.q === 1 ? 1 : 1.45;
+    for (let i = 0; i < n; i++) {
+      const t = mix(0.28, 1, i / (n - 1)),
+        side = i === n - 1 ? 0 : i % 3 === 2 ? 0 : i % 3 ? 1 : -1,
+        d = L * t * 0.8,
+        len = (g.q === 1 ? 0.78 : 1) * (0.55 + 0.42 * L) * (1.12 - 0.5 * t) * g.rand(0.85, 1.15) * Math.sqrt(big);
+      g.stand(
+        x + Math.cos(a) * d,
+        y + rise * t - 0.12 * t * t * L + (side ? 0 : 0.07),
+        z + Math.sin(a) * d,
+        a + side * g.rand(0.75, 1.15),
+        len,
+        len * 0.6 * big,
+        side ? g.rand(1.2, 1.5) : g.rand(0.85, 1.25),
+        CELLS.frond,
+        ramp3(c, clamp(0.18 + t * 0.45 + g.rand(-0.14, 0.18))),
+        { droop: 0.55, sway: 0.5, ao: mix(0.45, 0.85, t), seg: 2 },
+      );
+    }
+  };
   // Berries over the outside of a low mound. Too small to see from further off
   const berries = (g, n, wide, tall, r, cs) => {
     if (g.q === 1)
@@ -248,6 +271,7 @@
     blueberry: {
       bend: 0.06,
       fall: 1.25,
+      scarlet: true,
       drop: 0.5,
       make(g) {
         const c = C('#3b6a3c', '#639a4b', '#a3c96a'),
@@ -373,6 +397,7 @@
     },
     stonepine: {
       bend: 0.016,
+      fine: 0.55,
       make(g) {
         const top = g.of(14.5, 17, 11.5, 13, 18.5, 9.5),
           wide = g.of(2.5, 2.1, 2.7, 3, 2, 2.6),
@@ -413,12 +438,9 @@
               Y = y + g.dice(-0.25, 0.3);
             if (g.q > 0.2)
               g.limb([cx, y - 0.25, cz], [x, Y, z], 0.1 * (1.1 - u * 0.7), 0.02, wood(0.7), { seg: 5, n: 2, sag: -0.1 });
-            g.crown(x, Y, z, r, r * 0.66, r, 40, 0.46, CELLS.needle, c, {
-              core: g.q < 1 ? 0 : 0.5,
-              flat: -0.6,
-              up: 0.5,
-              sway: 0.5,
-            });
+            if (g.q < 0.2)
+              g.crown(x, Y, z, r, r * 0.66, r, 40, 0.46, CELLS.needle, c, { core: 0, flat: -0.6, up: 0.5, sway: 0.5 });
+            else bough(g, cx, y - 0.1, cz, a, d + r * 0.55, Y - y + r * 0.1, c);
             // Cones sit upright, purple and sticky
             if (g.q === 1 && u > 0.45 && i % 2 === 0)
               g.crop(x, Y + r * 0.6, z, () =>
@@ -427,7 +449,14 @@
           }
         }
         const [tx, tz] = at(top);
-        g.crown(tx, top, tz, 0.5, 0.75, 0.5, 26, 0.42, CELLS.needle, c, { core: 0.4, up: 0.5, sway: 0.5 });
+        if (g.q < 0.2) g.crown(tx, top, tz, 0.5, 0.75, 0.5, 26, 0.42, CELLS.needle, c, { core: 0, up: 0.5, sway: 0.5 });
+        else
+          for (let i = 0; i < 9; i++)
+            g.stand(tx, top - 0.5 + i * 0.07, tz, way + i * 2.4, 0.95, 0.5, 0.95 - i * 0.1, CELLS.frond, c[1 + (i % 2)], {
+              droop: 0.3,
+              sway: 0.5,
+              ao: 0.8,
+            });
         // Snapped lower limbs, from before it was this tall
         if (g.q > 0.2)
           for (let i = 0; i < g.of(2, 4, 0, 3, 5, 1); i++) {

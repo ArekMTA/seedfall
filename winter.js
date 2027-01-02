@@ -12,7 +12,7 @@ float laid(vec3 root,float from){return from<.001||uCold<.5?1.:smoothstep(from,f
 const LEAFLESS = (place) =>
   `if(uBare*uDrop>.01&&(aK.x<.5||aK.x>2.5&&aK.x<3.5||aK.x>6.5&&aK.x<7.5)&&uBare*uDrop>(aK.x>6.5?.4:fract(dot(color,vec3(91.7,37.3,53.1))*7.)))${place};`;
 
-function winterCoat(shape, { l, q, drop = 0, seed = 1 }) {
+function winterCoat(shape, { l, q, drop = 0, seed = 1, fine = 1 }) {
   const r = rng(seed),
     from = Object.fromEntries(['position', 'normal', 'color', 'uv', 'aK', 'aAt'].map((n) => [n, shape.attributes[n]?.array])),
     { position: P, normal: Nn, aK: K } = from,
@@ -79,8 +79,8 @@ function winterCoat(shape, { l, q, drop = 0, seed = 1 }) {
 
   // Pillows: the land over the leaves is cut into blocks, and each block open to the sky carries one
   if (drop < 1) {
-    const most = q === 1 ? [26, 40, 170][l] : q > 0.2 ? [9, 15, 55][l] : [4, 6, 20][l];
-    let g = [0.15, 0.19, 0.46][l] * coarse,
+    const most = q === 1 ? [26, 40, 170][l] : q > 0.2 ? [9, 15, 55][l] : [4, 6, 20][l] / fine;
+    let g = [0.15, 0.19, 0.46][l] * coarse * fine,
       picks;
     do {
       const columns = new Map();
@@ -126,7 +126,7 @@ function winterCoat(shape, { l, q, drop = 0, seed = 1 }) {
         z = b.z / b.n,
         y = b.top * 0.55 + (b.y / b.n) * 0.45,
         R = g * b.k * (0.66 + r() * 0.3),
-        h = R * (0.42 + r() * 0.16),
+        h = R * (0.42 + r() * 0.16) * fine,
         when = 0.13 + r() * 0.42,
         sway = (b.sway / b.n) * 0.5,
         home = [x, y - h * 0.7, z],

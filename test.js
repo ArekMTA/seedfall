@@ -930,9 +930,12 @@ for (const seed of seeds('desert')) {
         gifts = Object.values(BIOMES).flatMap((o) => o.goals.map((e) => e.gift).filter(Boolean));
       assert(gifts.length > 8 && gifts.every((id) => REAL.some((d) => d.id === id)) && new Set(gifts).size === gifts.length);
       g.reward({ gift: 'cake' });
-      assert(g.known.cake && g.gift === 'cake');
+      assert(g.known.cake && g.gifts.join() === 'cake');
       g.reward({ gift: 'cake' });
-      assert(g.gift !== 'cake' && g.known[g.gift] && Object.keys(g.known).length === 3, 'another one instead');
+      assert(
+        g.gifts.length === 2 && g.gifts[1] !== 'cake' && g.known[g.gifts[1]] && Object.keys(g.known).length === 3,
+        'another one instead',
+      );
     }
     // Paths fade once nobody walks them
     p.tread.fill(9);
@@ -1453,7 +1456,7 @@ for (const seed of seeds('savanna')) {
       v.made[d.id] = 1;
       for (let n = 0; n < 3; n++) for (const t of TECHS) if (t !== engine) v.invent(t.id);
     }
-    assert(v.spare < engine.cost && v.invent('engine') && v.spare >= 0, 'and can still be mended');
+    assert(v.invent('engine') && v.spare >= 0, 'and can still be mended');
     const back = World.load(JSON.parse(JSON.stringify(v.save()))),
       next = new World(seed);
     next.board(back);
@@ -1808,6 +1811,23 @@ for (const seed of seeds('highland')) {
     'everything can grow there: ' + w.kinds.map((k) => SPECIES[k].id).filter((id) => !ever.has(id)),
   );
   assert(w.goal >= HIGH.goals.length - 2, 'and the last goals are within reach');
+  // Plants alone can't stop the wind out in the open. Low ground that has thawed is a bog
+  {
+    const mean = (a, f) => {
+        const on = [...a].filter((_, i) => w.cliff[i] < 0.3 && !w.tarn[i] && f(i));
+        return on.length > 20 ? avg(on) : NaN;
+      },
+      grown = (i) => w.size[2][i] > 0.5 || w.size[1][i] > 0.5,
+      open = mean(w.wind, (i) => w.haven[i] < 0.2 && grown(i)),
+      lee = mean(w.wind, (i) => w.haven[i] > 0.6 && grown(i)),
+      low = mean(w.water, (i) => w.ground[i] > 75 && w.snow[i] < 20),
+      dry = mean(w.water, (i) => w.ground[i] < 30 && w.snow[i] < 20);
+    console.log(
+      `   wind among plants ${open.toFixed(1)} in the open, ${lee.toFixed(1)} in shelter; water ${low.toFixed(0)}% low, ${dry.toFixed(0)}% high`,
+    );
+    assert(!(open < lee * 1.5) && !(open < 4), 'the open stays windy');
+    assert(!(low < dry + 10), 'and the low ground wet');
+  }
   // Cold wind keeps plants low. Shelter lets them grow, and nothing ever gets shorter
   {
     const q = new World(seed, false, 'highland'),
@@ -1845,6 +1865,16 @@ for (const seed of seeds('highland')) {
   );
   assert(Math.abs(snowy(z) - snowy(w)) < 0.02 && Math.abs(avg(z.temp) - avg(w.temp)) < 0.2, 'with its snow and its warmth');
   for (const a of [w.temp, w.hum, w.water, w.soil, w.nitro, w.elev, w.snow]) assert(a.every(Number.isFinite));
+}
+// Every goal can be put in the past: "You cooled 20% of the land"
+{
+  const done = new Set(
+    require('fs')
+      .readFileSync(__dirname + '/config.js', 'utf8')
+      .match(/const DONE = \{([^}]*)\}/)[1]
+      .match(/\w+(?=:)/g),
+  );
+  for (const b of Object.values(BIOMES)) for (const g of b.goals) assert(done.has(g.text.split(' ')[0]), g.text);
 }
 // The planet from space: barren with nothing done, lush with everything done, and every goal shows
 {

@@ -147,6 +147,7 @@ EACH.wades = Float64Array.from(SPECIES, (s) => s.needs.flood[2]); // cm of stand
 EACH.lasts = Float64Array.from(SPECIES, (s) => s.wade.hold); // steps it lasts in deeper water
 // Grasses of open country, as they are numbered on the land
 const GRASS = new Set(['wheat', 'galleta', 'oatgrass'].map((id) => kindOf(id) + 1));
+const MOOR = new Set(['heather', 'blueberry'].map((id) => SPECIES.findIndex((s) => s.id === id) + 1));
 // Which kinds give food
 const EATEN = SPECIES.map((s) => !!foodOf(s));
 // How much of its height a plant gives up where it grows in a hard, cold wind
@@ -245,7 +246,7 @@ class World {
       ...['wet', 'pool', 'fx', 'fy', 'seep'], // water: see below
       ...['brim'], // the height of the water on a tile, or reaching into its low side from the next one. -99 for none
       ...['flood'], // how deep water usually stands here, in cm. It rises over days, so puddles hardly show
-      ...['lee', 'walls'], // wind and shade caused by the lie of the land
+      ...['lee', 'walls', 'haven'], // wind and shade caused by the lie of the land
       ...['rime'], // snow of this winter in %, on top of what lies all year
       ...['snow', 'sunny', 'tarn'], // snow in %, how much the ground faces the sun (-1..1), and how deep the lake should be
       ...['lichen', 'moss', 'vine'], // these come by themselves, 0..100. A vine under 40 is only moss getting older
@@ -335,7 +336,7 @@ class World {
     this.called = -SALTS; // the week you last called down a shower
     this.sips = {}; // how often you have been near a dish you don't know, by id
     this.tried = new Set(); // every mix that came to nothing
-    this.gift = null; // the recipe the last goal brought back, until the game has shown it
+    this.gifts = []; // the recipes that goals have brought back, until the game has shown them
     this.breeze = this.bio.wind; // the wind over the whole place, m/s
     this.vents = []; // steam vents, [x, y] in tiles, and the tiles they take up, where nothing can root
     this.hot = new Uint8Array(N);
@@ -1763,6 +1764,10 @@ class World {
         lee[i] = (1 - clamp((s[i] - e[i]) / 1.1) * 0.8) * (1 + clamp((e[i] - sum / n) * 0.28, 0, 0.35));
         lofty[i] = this.flat ? 1 : 0.12;
         if (!this.flat) lee[i] *= (1 - clamp((u[i] - land[i]) / 4.5) * 0.62) * (1 + clamp((land[i] - 3) / 14) * 0.22);
+        // How well plants can shelter this spot. On open ground in a strong wind it gets over and through them; behind a ridge, under a cliff or in a hollow it does not
+        this.haven[i] = this.bio.gale
+          ? clamp((u[i] - land[i]) / 2.2 + (s[i] - e[i]) / 0.5 + this.hollow[i] * 2 + smooth(0, -1, land[i]) * 0.6)
+          : 1;
         this.ground[i] = this.ground0[i] > 0 ? clamp(this.ground0[i] - (e[i] - this.elev0[i]) * 14, 0, 100) : 0;
         // The sun stands in the south, which is towards you on the map
         if (this.bio.cold) {
@@ -1826,7 +1831,8 @@ class World {
   }
 
   blow() {
-    const { sp, size, wind, _t, lee, week } = this,
+    const { sp, size, wind, _t, lee, week, haven } = this,
+      { gale = 1 } = this.bio,
       // The wind over the whole planet has its breezy and its quieter days. Nothing you grow slows it: plants only shelter the land close by
       sway =
         (this.air?.gust || 1) *
@@ -1849,7 +1855,7 @@ class World {
           if (k) block = 1 - (1 - block) * (1 - EACH.block[k - 1] * leaf(size[l][i]));
         }
         _t[i] = Math.max(up, 1 - (1 - up * 0.92) * (1 - block * 0.8));
-        wind[i] = this.breeze * (1 + this.vary[i] * PATCHY) * (1 - _t[i] * 0.92) * lee[i];
+        wind[i] = this.breeze * (1 + this.vary[i] * PATCHY) * (1 - _t[i] * 0.92 * (gale + (1 - gale) * haven[i])) * lee[i];
       }
   }
 
@@ -1882,7 +1888,7 @@ class World {
     } = this;
 
     // Water, air, soil
-    const { temp: T0, hum: H0, wash, cold = 0, thirst = 0, sear = 1, bake = 0, dew: most = DEW_MAX } = this.bio,
+    const { temp: T0, hum: H0, wash, cold = 0, thirst = 0, sear = 1, bake = 0, mire = 0, dew: most = DEW_MAX } = this.bio,
       { warmth, chill, snowfall: falling, muddy } = this,
       baseHum = H0 + this.green * 9,
       { warm = 0, dry = 1, damp = 0 } = this.air || {},
@@ -1932,7 +1938,8 @@ class World {
           Math.min(most, DEW * hum[i]) +
           ground[i] * 0.0016 +
           this.seep[i] * 0.007 +
-          risen[i] * ground[i] * 0.01 * clamp((34 - wet[i]) / 12) -
+          risen[i] * ground[i] * 0.01 * clamp((34 - wet[i]) / 12) +
+          mire * smooth(50, 85, ground[i]) * (1 - this.snow[i] / 100) * clamp((97 - wet[i]) / 4) -
           wet[i] * (evap + thirst * (muddy ? 1.2 - this.plain[i] : 1) * cover + 0.011 * drink * (1 - (hum[i] - H0) * 0.01));
         water[i] += (wet[i] - water[i]) * 0.05;
         const wetness = Math.min(1, (water[i] + ground[i] * 0.3) / 30);
@@ -2381,7 +2388,7 @@ class World {
     const id = !this.known[gift] ? gift : DISHES.find((d, n) => !d.secret && !this.known[d.id] && this.local(n))?.id;
     if (!id) return;
     this.learn(id);
-    this.gift = id;
+    this.gifts.push(id);
   }
   /* Puts one of each of these foods (places in FOODS) in the printer. can(k): whether you have been where that food grows.
      Returns { dish, fresh } if they make a dish, and otherwise { say, near }: what the printer thinks of it, and the dish that is about */
@@ -2636,6 +2643,7 @@ class World {
       broken: 0,
       held: 0,
       roofed: 0,
+      moor: 0, // heather and blueberry
       baked: 0,
       thawed: 0,
       tarn: 0,
@@ -2672,6 +2680,7 @@ class World {
         grown[k - 1]++;
         if (l === 2) s.trees++;
       }
+      if (MOOR.has(this.sp[1][i]) || MOOR.has(this.sp[5][i])) s.moor += 1 / N1;
       for (let t = 0; t < 4; t++) s.cover[t] += seen[t] / N1;
       if (this.elev[i] - this.elev0[i] < -0.7 && this.water[i] > 18) s.catch++;
       s.any += Math.max(...seen) / N1;

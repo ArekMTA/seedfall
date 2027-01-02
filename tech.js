@@ -118,7 +118,7 @@ const TECHS = [
     id: 'engine',
     branch: 'ship',
     name: 'Engine repair',
-    cost: 9,
+    cost: 4,
     does: 'The engine has been silent since the landing. Put it right, and the ship can take you to other places on this planet.',
     icon: '<path d="M9 3.500h6l1.500 6.500h-9zM7.500 10h9l2.500 5H5zM9 18v2.500M12 17.500v3.500M15 18v2.500"/>',
   },

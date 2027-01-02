@@ -529,7 +529,7 @@ const HIGHLAND = [
       water: [10, 16, 82, 96],
       soil: [6, 11, X, X],
       nitro: [5, 9, X, X],
-      wind: [_, _, 11.8, 16],
+      wind: [_, _, 9, 12.4],
       shade: [_, _, 55, 85],
       temp: [-4, -1, 14, 21],
     },
@@ -567,7 +567,7 @@ const HIGHLAND = [
       water: [8, 13, 76, 92],
       soil: [7, 12, X, X],
       nitro: [4, 8, X, X],
-      wind: [_, _, 14, 19],
+      wind: [_, _, 13, 17],
       shade: [_, _, 62, 90],
       temp: [-5, -2, 13, 20],
     },
@@ -652,7 +652,7 @@ const HIGHLAND = [
       water: [13, 20, 78, 92],
       soil: [15, 22, X, X],
       nitro: [9, 15, X, X],
-      wind: [_, _, 6.4, 9.2],
+      wind: [_, _, 7.2, 10.2],
       shade: [_, _, 48, 78],
       temp: [1, 4, 20, 27],
     },
@@ -1113,9 +1113,9 @@ const HIGHLAND_GOALS = [
   {
     id: 'lee',
     gift: 'jacket',
-    text: 'Shelter 8% of the open land from the wind',
-    hint: 'Warmth only stays where the air is still. Plant juniper in lines running north to south, or raise ridges. The wind blows east, so shelter forms on the east side.',
-    test: (s) => [s.calm * 100, 8],
+    text: 'Shelter 3% of the open land from the wind',
+    hint: 'On open ground the wind blows straight over plants, however many there are. It can only be stopped where the land helps: in hollows, and on the east side of cliffs and ridges. Plant juniper there, or raise a ridge of your own.',
+    test: (s) => [s.calm * 100, 3],
     unit: '%',
   },
   {
@@ -1146,16 +1146,16 @@ const HIGHLAND_GOALS = [
     id: 'timber',
     gift: 'rosti',
     text: 'Raise 25 established trees',
-    hint: 'Stone pine stands the wind, and birch follows in behind it. In the open they grow low and crooked. Out of the wind they grow tall.',
+    hint: 'Look for hollows and the east side of cliffs. Out of the wind, birch and stone pine grow tall. A few pines hold on in the open, low and crooked.',
     test: (s) => [s.trees, 25],
     unit: '',
   },
   {
     id: 'tarn',
     gift: 'berries',
-    text: 'Thaw half of the tarn',
+    text: 'Thaw 40% of the tarn',
     hint: 'The ice goes when the wind over it drops. Plant pines along the west shore, and more on the banks around it.',
-    test: (s) => [s.tarn * 100, 50],
+    test: (s) => [s.tarn * 100, 40],
     unit: '%',
   },
   {
@@ -1182,6 +1182,20 @@ const HIGHLAND_GOALS = [
     test: (s) => [+('crumble' in s.made), 1],
     unit: '',
   },
+  {
+    id: 'bog',
+    text: 'Grow 150 tiles of cottongrass',
+    hint: 'Low ground over old ice turns to bog when it thaws, too wet for anything else. Let cottongrass have it. To plant something else there, pour earth on it until it stands clear.',
+    test: (s) => [s.grown.cottongrass, 150],
+    unit: '',
+  },
+  {
+    id: 'moor',
+    text: 'Cover 45% of the land with heather and blueberry',
+    hint: 'This is what the open highland turns into if you let it: purple at the end of summer, scarlet in autumn. It needs no shelter, only soil and company.',
+    test: (s) => [s.moor * 100, 45],
+    unit: '%',
+  },
 ];
 
 /* temp, hum, wind: what the open land has when nothing grows. temp is the average over a year, and swing is how many °C hotter it is at
@@ -1193,7 +1207,8 @@ const HIGHLAND_GOALS = [
    odds: how the chances of each kind of weather differ. cold: snow lies here, and so many °C are added where warmth dries the ground.
    lean: how much nitrogen bare ground has, in %, if not 5.
    arid: it never rains, whatever you grow. dew: the most water a night leaves. thirst: how much faster ground dries under plants. sear: how
-   much faster the sun burns organic matter away. lull: m/s, under which the wind counts as calm.
+   much faster the sun burns organic matter away. gale: how much of the wind over open ground plants can never
+   stop, 0-1 (only `World.haven`, the shelter of the land itself, lets them). mire: how much water low thawed ground holds on to. lull: m/s, under which the wind counts as calm.
    look: colours of the ground, the map and the dusty sky; ash swaps sandstone for a stone of the colour dye. */
 // The riverlands' goals: those it always had, in its own plants, with the clay in place of the cactus
 const RIVER_HINTS = {
@@ -1362,7 +1377,9 @@ const BIOMES = {
     swing: 3,
     hum: 32,
     wind: 16,
-    lull: 8.4, // m/s: calmer ground than this counts as sheltered here
+    gale: 0.42, // the share of their shelter plants can give on open ground, where the land itself does not help
+    mire: 5, // how much water a week gathers in low ground over old ice, once it thaws
+    lull: 9.4, // m/s: calmer ground than this counts as sheltered here
     bite: 0.2, // how much harder it blows in the middle of winter
     cold: 19,
     winter: 17, // how many °C colder it is in the middle of winter

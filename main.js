@@ -316,10 +316,11 @@
     const press = (sel, key, val) =>
       $$(sel).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[key]) === String(val)));
     const said = [];
-    const toast = (t, sub = '', long = 4200) => {
+    // dish: shows a recipe that has come back, with its picture
+    const toast = (t, sub = '', long = 4200, dish) => {
         if (said.some((q) => q.t === t)) return;
         if (said.length > 3) said.splice(1, 1); // old news
-        said.push({ t, sub, long });
+        said.push({ t, sub, long, dish });
         if (said.length === 1) speak();
       },
       speak = () => {
@@ -327,6 +328,11 @@
         if (!q) return;
         const e = $('#toast');
         e.textContent = q.t;
+        e.classList.toggle('recipe', !!q.dish);
+        if (q.dish) {
+          e.prepend(picture(DISH_ART[q.dish.id], 220), el('b', '', 'New recipe learnt'));
+          sound.note('memory');
+        }
         if (q.sub) e.append(el('small', '', q.sub));
         e.classList.add('on');
         setTimeout(() => {
@@ -963,14 +969,18 @@
         ? `${G.hint}${G.gift ? ' It brings back a recipe, too.' : ''} So far: ${n(a)}${G.unit}.`
         : 'Every goal is met. Wander, rest, and see how far the green will spread.';
       if (world.goal > goalSeen) {
-        const back = DISHES.find((d) => d.id === world.gift);
-        world.gift = null;
         toast(
           goals[world.goal - 1].text.replace(/^\w+/, (m) => 'You ' + DONE[m]),
-          (back ? `You remember how to make ${lower(back)}. ` : '') +
-            (G ? 'Next: ' + G.text.toLowerCase() : 'Every goal here is met. This land is alive again.'),
-          back ? 8000 : 6000,
+          G ? 'Next: ' + G.text.toLowerCase() : 'Every goal here is met. This land is alive again.',
+          6000,
         );
+        for (const id of world.gifts.splice(0))
+          toast(
+            DISHES.find((d) => d.id === id).name,
+            'The ship can make it now',
+            6000,
+            DISHES.find((d) => d.id === id),
+          );
         sound.note('goal');
         hint();
       }
@@ -2968,6 +2978,8 @@ void main(){
       });
       return best;
     }
+    sky.onStar = () =>
+      screen === 'play' && once('star', 'A shooting star', 'You have been out there. It looked slower from the inside');
     function look() {
       cam.getWorldDirection(dirV);
       const C1 = cam.position;
@@ -4200,6 +4212,7 @@ void main(){
       } else {
         if (!cover) shadowBox(quality.reach);
         sky.update(dt, E, cover && fresh ? 17.7 : hour, g, life.here, quality.reach * 2, life.mood, life.flash);
+        sky.facing = yaw;
         sky.uni.uBow.value = world.bio.cold ? 0 : life.bow * (1 - life.here);
       }
       if (sound.x) {

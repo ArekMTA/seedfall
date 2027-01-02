@@ -192,7 +192,11 @@ const SKETCH = {
 const DONE = {
   Break: 'broke',
   Bring: 'brought',
+  Close: 'closed',
+  Cool: 'cooled',
+  Cover: 'covered',
   Establish: 'established',
+  Feed: 'fed',
   Grow: 'grew',
   Hold: 'held',
   Keep: 'kept',
