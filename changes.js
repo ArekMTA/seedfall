@@ -2,6 +2,23 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 19,
+    date: '2 January 2027',
+    title: 'The mangrove coast',
+    parts: {
+      New: [
+        'A fifth place to fly to, on the west shore of the big lake: the mangrove coast.',
+        'The tide comes in and goes out. At high water the sea covers most of the land and runs up the creeks, at low water it leaves bare mud. The panel in the corner says which way it is going.',
+        'Salt: open sea on one side, nearly fresh water up the creek on the other. There is a map layer for it. Just above the tide the sun leaves ground saltier than the sea.',
+        'Fourteen new plants: eelgrass under the water, cordgrass, glasswort and sea lavender on the salt marsh, purslane on the salt pans, red and black mangroves, nipa palms and mangrove apples up the creek, coconuts and sea grapes on the dry sand, and more.',
+        'Roots catch mud. Every tide leaves a little where plants slow the water down, and new land rises out of the sea.',
+        'Storm tides push the sea higher for a while.',
+        'Four new foods and eleven new recipes. One of them is a secret.',
+        'Twelve goals, and the coast shows on the planet as it turns green.',
+      ],
+    },
+  },
+  {
     id: 18,
     date: '2 January 2027',
     title: 'Open moor, and a better suit',

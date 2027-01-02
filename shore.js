@@ -550,12 +550,12 @@
           low: g.of(4.2, 5, 3.3, 4.1, 3.5, 5.6),
           blob: g.of(1.45, 1.4, 1.5, 1.4, 1.35, 1.3),
           flat: 0.78,
-          n: 42,
-          size: 0.62,
-          cell: CELLS.long,
+          n: 60,
+          size: 0.74,
+          cell: CELLS.broad,
           cols: C('#3f5f48', '#6a8a5e', '#a9b98c'),
           bloom: { n: 6, size: 0.14, cell: CELLS.bloom, cols: C('#fff8e0', '#f6e6b0') },
-          o: { core: 0.55 },
+          o: { core: 0.24 },
         });
         fingers(
           g,

@@ -45,7 +45,7 @@ const verbose = process.argv.includes('-v');
 
 // node test.js 2 crater: only that planet, and only that part. The parts can run side by side
 const picked = process.argv.slice(2).map(Number).filter(Boolean),
-  parts = ['savanna', 'desert', 'crater', 'highland'].filter((p) => process.argv.includes(p)),
+  parts = ['savanna', 'desert', 'crater', 'highland', 'coast'].filter((p) => process.argv.includes(p)),
   seeds = (part) => (parts.length && !parts.includes(part) ? [] : picked.length ? picked : [1, 2, 3]);
 for (const seed of seeds('desert')) {
   // 1. Untouched desert stays desert; late species find no home in it
@@ -361,8 +361,8 @@ for (const seed of seeds('desert')) {
     }
     assert.equal(
       Object.keys(seen).length,
-      SPELLS.length - 3,
-      'every kind of weather comes, but for what belongs to the crater and the highland: ' + JSON.stringify(seen),
+      SPELLS.length - 4,
+      'every kind of weather comes, but for what belongs to the crater, the highland and the coast: ' + JSON.stringify(seen),
     );
     const under = (id, f) => {
       const [a, b] = [0, 1].map((on) => {
@@ -1866,6 +1866,122 @@ for (const seed of seeds('highland')) {
   assert(Math.abs(snowy(z) - snowy(w)) < 0.02 && Math.abs(avg(z.temp) - avg(w.temp)) < 0.2, 'with its snow and its warmth');
   for (const a of [w.temp, w.hum, w.water, w.soil, w.nitro, w.elev, w.snow]) assert(a.every(Number.isFinite));
 }
+// The mangrove coast: a tide that comes and goes, salt that runs from the sea to the creek, and plants that build land
+for (const seed of seeds('coast')) {
+  const SHORE = BIOMES.coast,
+    w = new World(seed, false, 'coast'),
+    mean = (a, f) => {
+      const on = [...a].filter((_, i) => f(i));
+      return on.length ? avg(on) : NaN;
+    },
+    id = (s) => idx(s),
+    tiles = [...w.elev.keys()];
+  assert(w.kinds.length >= 14 && w.kinds.every((k) => SPECIES[k].lives.includes('coast')));
+  for (const b in BIOMES) {
+    const q = new World(seed, false, b);
+    assert.equal(SPELLS.find((s) => s.id === 'surge').odds(q) > 0, b === 'coast', 'storm tides in ' + b);
+    if (b !== 'coast') assert(q.salt.every((v) => !v) && !q.sea.some(Boolean), 'no salt and no sea in ' + b);
+  }
+  // One whole tide: mud that is covered at high water and bare at low
+  {
+    const q = new World(seed, false, 'coast'),
+      wet = [];
+    let high = -9,
+      low = 9;
+    for (let t = 0; t < SHORE.tide; t++) {
+      q.tick();
+      const now = q.turning(),
+        level = q.tide();
+      q.week++;
+      assert(
+        q.tide() > level === now.high || now.left < 4 || now.left > SHORE.tide / 2 - 4,
+        'it says which way the tide is going',
+      );
+      q.week--;
+      ((high = Math.max(high, level)), (low = Math.min(low, level)));
+      wet.push(q.sea.reduce((a, v) => a + v, 0) / q.sea.length);
+    }
+    const [most, least] = [Math.max(...wet), Math.min(...wet)];
+    console.log(
+      `coast ${seed}: sea between ${low.toFixed(2)} and ${high.toFixed(2)} m, over ${(least * 100).toFixed(0)} to ${(most * 100).toFixed(0)}% of the land`,
+    );
+    assert(high - low > 0.9 && most > least + 0.25 && least > 0.1, 'the tide comes and goes');
+    // A storm pushes it higher, and it drops back after
+    const calm = q.tide();
+    q.spell = { id: 'surge', left: 1e9 };
+    for (let t = 0; t < SHORE.tide; t++) q.tick();
+    assert(q.swell > 0.4 && Math.abs(q.tide() - calm) < 0.75, 'a storm tide');
+    q.spell = null;
+    for (let t = 0; t < SHORE.tide; t++) q.tick();
+    assert(q.swell < 0.01);
+  }
+  // Salt falls off up the creek. What lives in the sea can't live up there, and the other way round
+  {
+    const tidal = (i) => w.flood[i] > 6 && w.flood[i] < 50,
+      [sea, creek] = [mean(w.salt, (i) => tidal(i) && i % W > 66), mean(w.salt, (i) => tidal(i) && i % W < 26)];
+    assert(sea > 88 && creek < 45, `salt ${sea} by the sea and ${creek} up the creek`);
+    const spots = (k, f) => tiles.filter((i) => f(i) && w.fit(k, i) > 0).length,
+      salty = (i) => w.salt[i] > 90,
+      fresh = (i) => w.salt[i] < 19;
+    assert(spots(id('cordgrass'), salty) > 40 && !spots(id('cordgrass'), fresh), 'cordgrass keeps to the sea');
+    assert(
+      spots(id('eelgrass'), (i) => w.flood[i] > 70) > 100 && !spots(id('eelgrass'), (i) => w.flood[i] < 20),
+      'eelgrass under it',
+    );
+    assert(!spots(id('nipa'), salty) && !spots(id('cattail'), salty), 'nipa and cattail stay away from it');
+  }
+  // Played for a year
+  const ever = new Set(),
+    bare = Float32Array.from(w.elev);
+  let salty = 0;
+  for (let t = 0; t < 11 * 400 || (t < 15 * 400 && w.goal < SHORE.goals.length); t++) {
+    rescue(w, t);
+    if (t % 4 === 0) {
+      for (let n = 0, got = 0; n < 160 && got < 12; n++) {
+        const i = (w.rand() * W * H) | 0;
+        for (let l = 0; l < w.sp.length; l++) if (w.gather(l, i)) got++;
+      }
+      for (let n = 0; n < 22; n++) {
+        const i = (w.rand() * W * H) | 0;
+        let pick = -1,
+          score = 0.5;
+        for (const k of w.kinds) {
+          const s = SPECIES[k],
+            q = w.fit(k, i);
+          if (q <= 0.45 || !w.seeds[k] || !w.room(k, i) || (s.layer === 2 && (i + ((i / W) | 0)) % 2)) continue;
+          const now = s.stage * 0.4 + q + w.rand() * 1.5;
+          if (now > score) ((score = now), (pick = k));
+        }
+        if (pick >= 0) w.plant(pick, i);
+      }
+      w.make(DISHES.find((d) => d.id === 'macaroons'));
+    }
+    w.wait(1 / 1.6);
+    w.tick();
+    if (t % 48 === 0) for (const g in w.stats.grown) if (w.stats.grown[g] > 2) ever.add(g);
+    salty = Math.max(salty, w.stats.brined);
+  }
+  console.log(
+    `   goal ${w.goal} of ${SHORE.goals.length}, grown ${ever.size} of ${w.kinds.length}, built ${(w.stats.built * 100).toFixed(0)}%, mangroves over ${(w.stats.swamp * 100).toFixed(0)}% of the tidal land, ${salty} on brine`,
+  );
+  assert(w.goal >= SHORE.goals.length - 1, 'the goals are within reach');
+  assert(ever.size >= w.kinds.length - 1, 'missing: ' + w.kinds.map((k) => SPECIES[k].id).filter((g) => !ever.has(g)));
+  assert(
+    tiles.some((i) => w.elev[i] > bare[i] + 0.1),
+    'mud has settled between the plants',
+  );
+  const where = (s, a) => mean(a, (i) => w.sp[SPECIES[id(s)].layer][i] === id(s) + 1);
+  assert(where('cordgrass', w.salt) > where('redmangrove', w.salt) + 20, 'marsh by the sea, mangroves further in');
+  assert(where('redmangrove', w.salt) > where('mangroveapple', w.salt) + 4, 'and the apples furthest up');
+  const z = World.load(JSON.parse(JSON.stringify(w.save())));
+  assert(z.bio === SHORE && z.goal === w.goal);
+  assert(Math.abs(avg(z.salt) - avg(w.salt)) < 0.6 && Math.abs(avg(z.flood) - avg(w.flood)) < 2, 'with its salt and its tide');
+  assert(
+    tiles.every((i) => Math.abs(z.mud[i] - w.mud[i]) < 0.02),
+    'and the land it has built',
+  );
+  for (const a of [w.temp, w.hum, w.water, w.soil, w.nitro, w.elev, w.salt]) assert(a.every(Number.isFinite));
+}
 // A packed save comes out as it went in, and much smaller
 {
   const { Pack } = require('./pack.js'),
@@ -1893,10 +2009,10 @@ for (const seed of seeds('highland')) {
   const { PLANET, planetOf, goalShare } = require('./planet.js'),
     bios = Object.values(BIOMES),
     all = bios.flatMap((b, n) => b.goals.map((_, g) => bios.map((_, m) => (m < n ? 1 : m === n ? (g + 1) / b.goals.length : 0))));
-  let was = planetOf([0, 0, 0, 0]);
+  let was = planetOf(bios.map(() => 0));
   assert(was.stage === 0 && !was.cloud && !was.lush && [...was.reach, ...was.spread].every((r) => !r));
   // Green only ever comes from a place that has been grown
-  for (let n = 0; n < 4; n++) assert(planetOf([0, 1, 2, 3].map((m) => +(m !== n))).spread[n] === 0);
+  bios.forEach((_, n) => assert(planetOf(bios.map((_, m) => +(m !== n))).spread[n] === 0));
   for (const shares of all) {
     const now = planetOf(shares);
     for (const k of ['stage', 'cloud', 'lush', 'blue']) assert(now[k] >= was[k], `${k} never goes back`);

@@ -129,9 +129,16 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - Travel is a workshop idea, `engine` in `tech.js`, paid for with inspiration. `World.price` makes sure it can always be earned in the place you are. After that, each place opens once you have been to the one before it (`open` in `main.js`). `home.cells` are lights that come on when the engine is mended.
 - Its sensors decide what the vault opens: only plants whose minerals are in the ground (`bio.survey`). That is why places share a few plants and not all.
 
+## The mangrove coast
+
+- `bio.sea` turns it on. `Coast` in `terrain.js` is the shore, and `SEA` how high the tide goes. `World.tide` is the level now, `turning` which way it is going, `tideIn` floods every tile the sea can reach (`sea`) and lays mud where roots `grip` (`mud`, `s.built`).
+- Here `flood` is not the water of the moment but the mean depth over a whole tide (`drowned`), so what a plant needs does not change twice a day.
+- `salt` is in % of sea water. It settles to `salty(i)`: `brine` falls off up the creek, and a pan just above high water is saltier than the sea. It is a factor like the others, `only` in places with a sea.
+- A storm tide (`surge` in `weather.js`) raises `swell`. The shapes of the plants are in `shore.js`, the sea beyond the plot is `offshore` in `land.js`.
+
 ## The planet from space
 
-- `planet.js` decides how alive it looks. `goalShare` is the share of its goals a place has met, and `planetOf` turns the four shares into a stage (`PLANET`), how far the green of each place goes (`reach` in its own colours, `spread` beyond that), clouds and blue. All green starts at a place that has been grown; there is none before that. Values drift between the stages, so every goal shows a little.
+- `planet.js` decides how alive it looks. `goalShare` is the share of its goals a place has met, and `planetOf` turns the shares of all places into a stage (`PLANET`), how far the green of each place goes (`reach` in its own colours, `spread` beyond that), clouds and blue. All green starts at a place that has been grown; there is none before that. Values drift between the stages, so every goal shows a little.
 - The planet itself is one shader in `flight.js` (`paint` feeds it): seas below a level, rivers in the low canyons, ice at the poles. `land()` in it keeps every place on dry ground.
 - Opening the travel page starts from how you last saw it (`notes.planet`) and grows into how it is now (`greened` in `main.js`).
 

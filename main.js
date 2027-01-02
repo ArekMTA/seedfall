@@ -1947,7 +1947,7 @@
         return b === world.bio ? goalShare(b, world.goal) : w && !(b.mud && !w.rv) ? goalShare(b, w.goal) : 0;
       });
     /* Opening the travel page shows the planet as you last saw it, and then what has changed since */
-    const turnt = { from: [0, 0, 0, 0], to: [0, 0, 0, 0], t: 1 };
+    const turnt = { from: [], to: [], t: 1 };
     function greened() {
       turnt.to = progress();
       turnt.from = turnt.to.map((v, n) => Math.min(v, notes.planet?.[n] ?? 0));
@@ -3919,6 +3919,17 @@ void main(){
       });
       return clamp(most);
     }
+    // How close the sea is, and how much of it there is
+    function surf() {
+      if (!world.bio.sea || world.flat) return 0;
+      const x = toTX(me.x),
+        y = toTY(me.z);
+      let near = 0;
+      nearby(x, y, 11, (j, a, b) => {
+        if (world.sea[j]) near += Math.max(0, 1 - Math.hypot(a + 0.5 - x, b + 0.5 - y) / 12);
+      });
+      return 0.12 + 0.88 * clamp(near / 60) * (0.55 + 0.45 * smooth(-40, 80, me.x));
+    }
     // What rests on the ground follows it
     function rest() {
       ground.pools();
@@ -4253,7 +4264,8 @@ void main(){
           slip: Math.max(slipping, flight.power * 0.9),
           tool: now - dugAt < 130 ? 1 : 0,
           tone: work.tone || 500,
-          pool: babble(),
+          pool: world.bio.sea ? 0 : babble(),
+          surf: surf(),
           steam: screen === 'menu' ? hiss * 0.5 : hiss,
           life: smooth(0.02, 0.6, g),
           night: U.uNight.value,

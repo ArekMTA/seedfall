@@ -150,6 +150,7 @@ const U = {
   uDamp: { value: 0 },
   uEye: { value: new THREE.Vector3() },
   uFlat: { value: 0 },
+  uSea: { value: 0 }, // 1 where there is open sea to the east
   uGold: { value: 0 }, // 1 where the grass is straw, not green
   uAsh: { value: 0 }, // 1 where the land isn't sandstone, and uDye is the colour it is instead
   uDye: { value: new THREE.Vector3(0.17, 0.18, 0.2) },
@@ -158,7 +159,7 @@ const U = {
   uSoft: { value: 1 },
 };
 const GLSL = `
-uniform sampler2D uQuilt,uTrack;uniform float uQuilted,uPack;uniform vec3 uWork,uNear;uniform float uTime,uFogK,uNight,uCloudy,uLife,uStorm,uScan,uAutumn,uDamp,uFlat,uAsh,uGold,uCold,uBare;uniform vec3 uDye;
+uniform sampler2D uQuilt,uTrack;uniform float uQuilted,uPack;uniform vec3 uWork,uNear;uniform float uTime,uFogK,uNight,uCloudy,uLife,uStorm,uScan,uAutumn,uDamp,uFlat,uAsh,uGold,uCold,uBare,uSea;uniform vec3 uDye;
 uniform sampler2D uNoise,uWind,uLive; uniform vec2 uSize,uDrift; uniform vec3 uSunDir,uSunCol,uSkyCol,uBounce,uFogCol,uFogSun,uZenith,uHorizon,uLampCol,uEye; uniform vec4 uLampA,uLampB;
 vec4 nz(vec2 p){return texture2D(uNoise,p);}
 // What grows as moss elsewhere is red lichen where it is cold: crimson and rust, with pale grey-green crusts between. a, b: two noises

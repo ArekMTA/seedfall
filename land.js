@@ -64,7 +64,7 @@ vec3 sand=mix(vec3(.60,.325,.190),vec3(.76,.500,.330),smoothstep(.25,.75,A.r*.6+
 // Silt is paler and greyer. Clay is brick red, and splits into plates when it dries
 sand=mix(sand,vec3(.56,.44,.33),smoothstep(.15,.6,lv.a)*.4);float cl=smoothstep(.16,.55,lv.b+(D.r-.5)*.10);sand=mix(sand,mix(vec3(.44,.205,.135),vec3(.56,.30,.205),B.g*.6+D.g*.4),cl*.8);
 vec3 rocky=mix(vec3(.33,.205,.155),vec3(.50,.345,.26),B.g);vec3 soil=mix(vec3(.105,.062,.038),vec3(.21,.13,.078),D.g*.7+B.r*.3);
-sand=mix(ash(sand),vec3(.25,.105,.065),uAsh*(1.-uCold)*smoothstep(.56,.74,A.b)*.55);rocky=ash(rocky);
+sand=mix(ash(sand),vec3(.25,.105,.065),step(.95,uAsh)*(1.-uCold)*smoothstep(.56,.74,A.b)*.55);rocky=ash(rocky);
 if(uGold>.5)rocky=mix(rocky,mix(vec3(.235,.125,.085),vec3(.47,.285,.19),D.g*.6+B.r*.4),.75);alb=mix(sand,rocky,smoothstep(.12,mix(.85,.58,uGold),mx.r+(D.r-.5)*.35+(B.g-.5)*.3*uGold)*.8);alb=mix(alb,soil,smoothstep(.05,.85,org+(D.g-.5)*.45*org));
 alb=mix(alb,mix(vec3(.24,.185,.17),vec3(.33,.31,.2),D.r),smoothstep(.35,.8,cv.g+(D.g-.5)*.5)*.7);
 vec3 moss=mix(vec3(.085,.155,.045),vec3(.245,.355,.105),B.r*.55+D.r*.45);moss=mix(moss,vec3(.42,.40,.16),smoothstep(.5,.2,mx.a*2.2+B.g*.4)*.55);moss=mix(moss,mix(vec3(.36,.27,.105),vec3(.62,.47,.20),B.r*.5+D.r*.5),uGold*.9);alb=mix(alb,moss,grass*(.9-.25*uGold));
@@ -1002,7 +1002,8 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
       this.live[o + 1] = w.moss[i] * 2.55;
       this.live[o + 2] = w.clay[i] * 2.55;
       this.live[o + 3] = w.silty[i] * 2.55;
-      if (w.wall[i] || w.pool[i] > 9) C1[o] *= 0.15;
+      if (w.wall[i] || (w.pool[i] > 9 && !w.bio.sea)) C1[o] *= 0.15;
+      else if (w.bio.sea) C1[o] *= 1 - 0.94 * smooth(0.5, 9, w.flood[i]); // no meadow on the mud, whichever way the tide is
       if (layer === 'land') continue;
       d[o + 3] = 255;
       if (layer === 'mix') d.set(mixRGB(w, i), o);

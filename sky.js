@@ -84,7 +84,7 @@ void main(){
   // A rainbow, opposite the sun, as rain moves off
   if(uBow>.01){float a=acos(clamp(dot(d,-uSunDir),-1.,1.))*57.3;float t=(a-39.5)/3.2;vec3 rb=clamp(vec3(1.2-abs(t-.95)*2.6,1.1-abs(t-.55)*2.6,1.1-abs(t-.12)*2.4),0.,1.);c+=rb*uBow*day*.30*smoothstep(0.,.08,up)*step(-.4,t)*step(t,1.5);c*=1.+.06*uBow*step(a,39.);}
   // Mesas on the horizon
-  {float az=atan(d.x,d.z)/6.28318;vec3 hz=mix(uFogCol,uFogSun,(pow(max(sd,0.),3.)*.35+pow(max(sd,0.),18.)*.35)*(1.-uNight*.7));for(int i=0;i<3;i++){float f=float(i);float h=uCold>.5?peak(az+f*.31,3.7+f*2.3,2.+f)*(.085+f*.05)+.01:mesa(az+f*.31,3.7+f*2.3,2.+f)*(.088-f*.022)+.008;float e=smoothstep(h+.0018,h-.0018,up);
+  {float az=atan(d.x,d.z)/6.28318;vec3 hz=mix(uFogCol,uFogSun,(pow(max(sd,0.),3.)*.35+pow(max(sd,0.),18.)*.35)*(1.-uNight*.7));for(int i=0;i<3;i++){float f=float(i);float h=uCold>.5?peak(az+f*.31,3.7+f*2.3,2.+f)*(.085+f*.05)+.01:mesa(az+f*.31,3.7+f*2.3,2.+f)*(.088-f*.022)*(1.-.86*uSea*smoothstep(-.35,.25,d.x))+.008;float e=smoothstep(h+.0018,h-.0018,up);
      float layer=textureLod(uNoise,vec2(az*6.,up*9.+f),0.).r;vec3 rock=mix(mix(vec3(.56,.30,.27),vec3(.24,.24,.27),uAsh),vec3(.42,.37,.34),uLife*.6)*(uSunCol*.17+uSkyCol*.75)*(.86+.28*layer);if(uCold>.5)rock=mix(rock,vec3(.80,.85,.93)*(uSunCol*.24+uSkyCol*.72),smoothstep(h*.25,h*.62,up+(layer-.5)*h*1.1)*(1.-.5*uLife*smoothstep(h*.6,0.,up)));vec3 m=mix(rock,hz,.80-f*.13+.16*smoothstep(h,0.,up));c=mix(c,m,e);}
    c=mix(c,hz,smoothstep(.03,-.01,up));}
   gl_FragColor=vec4(max(c,0.),1.);}`,
@@ -133,12 +133,13 @@ void main(){
     this.uni.uPlanet.value.set(-Math.cos(a) * Math.cos(up), Math.sin(up), -Math.sin(a) * Math.cos(up) * (Math.sign(lat) || 1));
   }
   // Takes on the colours of a place
-  tint({ ash, haze, sky, dye, cold = 0, gold = 0 }) {
+  tint({ ash, haze, sky, dye, cold = 0, gold = 0, open = 0 }) {
+    U.uSea.value = open;
     U.uAsh.value = ash;
     U.uGold.value = gold;
     U.uCold.value = cold;
     if (dye) U.uDye.value.fromArray(dye);
-    this.pall = ash && !cold; // the crater is always under steam
+    this.pall = ash === 1 && !cold; // the crater is always under steam
     this.haze = haze;
     [Sky.d1, Sky.d2, Sky.d3].forEach((c, n) => c.copy(col(sky[n])));
   }

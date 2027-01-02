@@ -248,7 +248,7 @@ class World {
       ...['wet', 'pool', 'fx', 'fy', 'seep'], // water: see below
       ...['brim'], // the height of the water on a tile, or reaching into its low side from the next one. -99 for none
       ...['flood'], // how deep water usually stands here, in cm. It rises over days, so puddles hardly show
-      ...['salt', 'brine', 'sea', 'laid'], // salt in the ground and in the water that comes in, in % of sea water, and 1 where the sea stands right now
+      ...['salt', 'brine', 'sea', 'mud'], // salt in the ground and in the water that comes in, in % of sea water, and 1 where the sea stands right now
       ...['lee', 'walls', 'haven'], // wind and shade caused by the lie of the land
       ...['rime'], // snow of this winter in %, on top of what lies all year
       ...['snow', 'sunny', 'tarn'], // snow in %, how much the ground faces the sun (-1..1), and how deep the lake should be
@@ -480,7 +480,8 @@ class World {
   fill() {
     for (let i = 0; i < N; i++) {
       this.salt[i] = this.salty(i);
-      this.flood[i] = this.drowned(i);
+      const f = (this.flood[i] = this.drowned(i));
+      if (f > 0.5) this.wet[i] = this.water[i] = Math.max(this.wet[i], Math.min(100, 30 + f * 8));
     }
     this.flow();
   }
@@ -527,7 +528,7 @@ class World {
       const laid = 0.9e-4 * smooth(25, 90, grip[i]) * clamp((top - f) / 0.5) * (1 - this.cliff[i]);
       if (laid > 0 && elev[i] < MAX_H) {
         elev[i] += laid;
-        this.laid[i] += laid;
+        this.mud[i] += laid;
         silty[i] += (52 - silty[i]) * laid * 2;
         clay[i] += (24 - clay[i]) * laid * 2;
       }
@@ -2820,7 +2821,7 @@ class World {
       if (GRASS.has(this.sp[0][i]) || GRASS.has(this.sp[4][i])) s.grass += 1 / N1;
       if (this.hum[i] > 25) s.humid += 1 / N1;
       if (this.salt[i] > 104 && seen.some(Boolean)) s.brined++;
-      if (this.laid[i] > 0.1) s.built += 1 / N1;
+      if (this.mud[i] > 0.1) s.built += 1 / N1;
       if (MANGROVES.has(this.sp[2][i]) && this.size[2][i] > 0.3) s.swamp++;
       if (this.bio.sea && this.flood[i] > 1 && this.flood[i] < 55) tidal++;
       if (this.clay[i] > 35 && this.clay0[i] < 30 && this.pool[i] < POOL) s.baked += 1 / N1;
@@ -2879,7 +2880,7 @@ class World {
     ['vine', 2.5],
     ['snow', 2.5],
     ['salt', 1.8],
-    ['laid', 100],
+    ['mud', 100],
     ['rime', 2.5],
     ['mulch', 250],
   ];

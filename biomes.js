@@ -926,7 +926,7 @@ const SHORE = [
     reach: 3,
     mass: 1.6,
     note: 'Stands up to its waist in the tide and lets salt out through its leaves. Mud settles between the stems, so the ground under it rises.',
-    needs: { salt: [6, 20, 108, 126], water: [20, 42, 100, 101], shade: [_, _, 38, 64], wind: [_, _, 12, 17] },
+    needs: { salt: [19, 44, 108, 126], water: [20, 42, 100, 101], shade: [_, _, 38, 64], wind: [_, _, 12, 17] },
     gives: { shade: 0.16, block: 0.3, litter: 20, fix: 4, sweat: 0.2, hold: 0.2, bind: 0.85, loosen: 0.2 },
     seed: { start: 14, crop: 3, every: 150, way: 'creep' },
   },
@@ -1556,7 +1556,7 @@ const COAST_GOALS = [
   },
   {
     id: 'meadow',
-    gift: 'pancakes',
+    gift: 'pbj',
     text: 'Grow 60 tiles of eelgrass under the sea',
     hint: 'It has to stay wet, so plant it where there is still water when the tide is out. You can wade. It likes the full salt of the open sea.',
     test: (s) => [s.grown.eelgrass, 60],
@@ -1581,14 +1581,14 @@ const COAST_GOALS = [
   {
     id: 'land',
     gift: 'grapeice',
-    text: 'Build up 5% of the land out of the tide',
+    text: 'Build up 12% of the land out of the tide',
     hint: 'Every tide carries mud, and lets it go where stems and roots slow the water down. Fill the gaps, and wait.',
-    test: (s) => [s.built * 100, 5],
+    test: (s) => [s.built * 100, 12],
     unit: '%',
   },
   {
     id: 'pans',
-    gift: 'crackers',
+    gift: 'bounty',
     text: 'Cover 60 tiles of the saltiest ground',
     hint: 'Just above the reach of most tides the sun leaves the salt behind, more of it than there is in the sea. Purslane, glasswort and sea lavender can take it, and black mangrove follows.',
     test: (s) => [s.brined, 60],
@@ -1627,9 +1627,9 @@ const COAST_GOALS = [
   },
   {
     id: 'swamp',
-    text: 'Bring mangroves to 14% of the ground between the tides',
+    text: 'Bring mangroves to 25% of the ground between the tides',
     hint: 'Red ones on the brackish mud, black ones on the salt side, nipa and mangrove apple up the creek. The open shore stays marsh.',
-    test: (s) => [s.swamp * 100, 14],
+    test: (s) => [s.swamp * 100, 25],
     unit: '%',
   },
 ];
@@ -1837,13 +1837,15 @@ const BIOMES = {
     vines: 1.2,
     odds: { dust: 0, heat: 0.4, flood: 0, mist: 1.6 },
     look: {
-      ash: 0,
+      ash: 0.8,
+      open: 1, // nothing but sea to the east
+      dye: [1.5, 1.42, 1.26], // pale coral sand and reef stone
       haze: 0.7,
       ground: '#b9a07e',
       rock: '#8c8478',
-      map: [196, 172, 138],
-      crag: [150, 142, 128],
-      sky: ['#7fa9bd', '#f3d3b2', '#a9c1c4'],
+      map: [212, 200, 172],
+      crag: [158, 152, 138],
+      sky: ['#6fb0cf', '#e8e0c8', '#a4cdd2'],
     },
   },
 };

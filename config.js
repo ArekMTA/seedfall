@@ -194,6 +194,7 @@ const SKETCH = {
 };
 // How a goal is put once you have met it
 const DONE = {
+  Build: 'built',
   Break: 'broke',
   Bring: 'brought',
   Close: 'closed',
