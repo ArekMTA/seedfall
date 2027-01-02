@@ -45,7 +45,7 @@ const verbose = process.argv.includes('-v');
 
 // node test.js 2 crater: only that planet, and only that part. The parts can run side by side
 const picked = process.argv.slice(2).map(Number).filter(Boolean),
-  parts = ['desert', 'crater', 'highland'].filter((p) => process.argv.includes(p)),
+  parts = ['savanna', 'desert', 'crater', 'highland'].filter((p) => process.argv.includes(p)),
   seeds = (part) => (parts.length && !parts.includes(part) ? [] : picked.length ? picked : [1, 2, 3]);
 for (const seed of seeds('desert')) {
   // 1. Untouched desert stays desert; late species find no home in it
@@ -1373,6 +1373,95 @@ for (const seed of seeds('desert')) {
   );
 }
 // The steamy crater: bare lava stays bare, soil has to be made and held, and what you carry goes with you
+const { FIRST_PLACE } = require('./biomes.js');
+for (const seed of seeds('savanna')) {
+  assert.equal(FIRST_PLACE, 'savanna');
+  const DRY = BIOMES.savanna,
+    names = (w) => w.kinds.filter((k) => w.awake[k]).map((k) => SPECIES[k].id),
+    share = (w, k) => w.share(k);
+  let w = new World(seed, false, 'savanna');
+  assert(
+    w.kinds.length === 14 && w.kinds.filter((k) => BIOMES.desert.kinds.includes(k)).length === 9,
+    'shares plants with the next place',
+  );
+  assert(!w.course.length && w.cliff.filter((c) => c > 0.3).length < N * 0.05, 'flat, and no river');
+  assert(avg(w.rock) > 38 && avg(w.nitro) < 4 && avg(w.temp) > 38, 'stony, hungry and hot');
+  for (const id of DRY.starters) assert(names(w).includes(id) && share(w, idx(id)) > 0.4, id + ' can start here');
+  for (const id of ['oatgrass', 'acacia', 'melon', 'saguaro', 'baobab']) assert(!names(w).includes(id), id + ' has to wait');
+  const deep = w.ground0.filter((v) => v > 50).length / N;
+  assert(deep > 0.05 && deep < 0.15, `deep water in a few places only: ${deep}`);
+  assert(!w.fuelled, 'the cells are empty');
+  // Trees share deep water
+  {
+    const q = new World(seed, true, 'savanna'),
+      i = 32 * W + 30,
+      put = (k, at) => (q.place(k, at, undefined, undefined, 2), (q.size[2][at] = 1));
+    q.ground.fill(80);
+    q.ground0.fill(80);
+    put(idx('acacia'), i);
+    for (let t = 0; t < 300; t++) q.tick();
+    assert(q.water[i + 1] > q.water[i + 12] + 3, `wetter under an acacia: ${q.water[i + 1]} over ${q.water[i + 12]}`);
+    put(idx('acacia'), i - 2);
+    put(idx('acacia'), i + 2 * W);
+    assert(
+      q.hush(idx('acacia'), i + 1) === 1 && !q.hush(idx('acacia'), i + 12) && !q.hush(idx('oatgrass'), i + 1),
+      'trees need room, grass does not',
+    );
+  }
+  const ever = new Set();
+  let fuelled = 0;
+  for (let t = 0; t < 70 * LAP || (t < 100 * LAP && w.goal < DRY.goals.length); t++) {
+    rescue(w, t);
+    const R = 7 + (t / LAP) * 0.55,
+      spot = () => {
+        const x = Math.round(48 + (w.rand() * 2 - 1) * R * 1.3),
+          y = Math.round(32 + (w.rand() * 2 - 1) * R);
+        return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x;
+      };
+    if (t % 6 === 0) {
+      for (let n = 0, got = 0; n < 160 && got < 12; n++) {
+        const i = spot();
+        if (i >= 0) for (let l = 0; l < w.sp.length; l++) if (w.gather(l, i)) got++;
+      }
+      for (let n = 0; n < 25; n++) {
+        const i = spot();
+        if (i < 0) continue;
+        let pick = -1,
+          score = 0.5;
+        for (const k of w.kinds) {
+          const q = w.fit(k, i);
+          if (q <= 0.5 || !w.seeds[k] || !w.room(k, i)) continue;
+          const now = SPECIES[k].stage * 0.5 + q + w.rand() * 1.3;
+          if (now > score) ((score = now), (pick = k));
+        }
+        if (pick >= 0) w.plant(pick, i);
+      }
+    }
+    w.wait(1 / 1.6);
+    w.tick();
+    if (!fuelled && w.fuelled) fuelled = w.week;
+    if (w.spell) assert(['dust', 'heat', 'mist'].includes(w.spell.id), 'no rain in any weather: ' + w.spell.id);
+    if (t % 48 === 0) for (const id in w.stats.grown) if (w.stats.grown[id] > 2) ever.add(id);
+  }
+  const trees = w.sp[2].reduce((n, k, i) => n + (k > 0 && w.size[2][i] > 0.3), 0);
+  console.log(
+    `savanna ${seed}: goal ${w.goal} of ${DRY.goals.length}, cells full after ${(fuelled / 400).toFixed(1)} months, grown ${ever.size} of ${w.kinds.length}, grass ${w.stats.grass.toFixed(2)}, trees ${trees}, water ${avg(w.water).toFixed(0)}, ${avg(w.temp).toFixed(1)} °C`,
+  );
+  assert(!w.rained && !w.showers && !w.storms.length, 'it never rains');
+  assert(
+    w.pool.every((v) => v < POOL),
+    'and nothing floods',
+  );
+  assert(fuelled > 400 && fuelled < 8 * 400, 'the ship can leave after a good while');
+  assert.equal(ever.size, w.kinds.length, 'everything can grow there: ' + names(w).filter((id) => !ever.has(id)));
+  assert(w.goal >= DRY.goals.length - 1, 'and the last goals are within reach');
+  assert(w.stats.grass > 0.6 && trees < N * 0.05, `it ends as grassland with trees in it, not forest: ${trees} trees`);
+  assert(Math.max(...w.moss) < 5 && avg(w.water) < 26, 'and stays dry');
+  const z = World.load(JSON.parse(JSON.stringify(w.save())));
+  assert(z.bio === DRY && z.goal === w.goal && z.fuelled, 'it is saved as a savanna');
+  assert.deepEqual([...z.sp[2]], [...w.sp[2]]);
+  for (const a of [w.temp, w.hum, w.water, w.soil, w.nitro, w.elev]) assert(a.every(Number.isFinite));
+}
 for (const seed of seeds('crater')) {
   const names = (w) => w.kinds.filter((k) => w.awake[k]).map((k) => SPECIES[k].id);
   const home = new World(seed);

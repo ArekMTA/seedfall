@@ -9,7 +9,7 @@
     if (!world && data) Store.setAside();
     const fresh = !world,
       unread = fresh && !!data;
-    world ||= new World();
+    world ||= new World(undefined, false, FIRST_PLACE);
     let away = Store.read(Store.AWAY) || {}; // the other places on this planet, as they were left
     const prefs = {
       controls: 'auto',
@@ -132,20 +132,29 @@
       quilt.finish(world, ground, plants);
       plants.all(world, ground, me, quality);
     };
+    // Only the layers and orders that mean something in this place
+    function choices() {
+      const { cold, arid } = world.bio;
+      for (const b of $$('#layers button')) {
+        b.hidden = (b.classList.contains('cold') && !cold) || (b.dataset.l === 'brew' && !!arid);
+        if (b.dataset.l === 'moss') b.textContent = MOSS.name;
+      }
+      for (const o of $$('#sorts option'))
+        if (EFFECTS.some((e) => e.id === o.value)) o.hidden = !world.kinds.some((k) => SPECIES[k].gives[o.value] > 0);
+    }
     // Puts the world that is loaded on the screen
     function present() {
       const { look } = world.bio;
       sky.tint(look);
+      sky.hang(world.bio.at[0]);
       EARTH.sand.set(look.ground);
       EARTH.rock.set(look.rock);
       [SAND[0], SAND[1], SAND[2]] = look.map;
       LIE[0] = look.crag;
-      for (const b of document.querySelectorAll('#layers .cold')) b.hidden = !world.bio.cold;
-      for (const o of document.querySelectorAll('#sorts option[value=warm]')) o.hidden = !world.bio.cold;
+      LIE[2] = look.gold ? [196, 160, 78] : [128, 150, 72];
       Object.assign(MOSS, MOSSES[+!!world.bio.cold]);
       scanColours(clearer); // its colours on the map change with it
-      const mossy = $('#layers [data-l=moss]');
-      if (mossy) mossy.textContent = MOSS.name; // the first time round the buttons aren't there yet, and get the right name by themselves
+      choices();
       const fresh = plants.bring(world.kinds, gl, !!world.bio.winter);
       if (studio) studio.invite(fresh);
       ground.use(world);
@@ -279,6 +288,7 @@
     $('#sorts').innerHTML =
       `<button data-sort="stage">All</button><button data-only="ready">Ready here</button><button data-only="none">Not planted</button>` +
       `<select aria-label="Best plants for a job"><option value="">Best for\u2026</option>${EFFECTS.map((e) => `<option value="${e.id}">${e.name}</option>`).join('')}<option value="food">Gives food</option></select>`;
+    choices();
     $('#sorts select').addEventListener('change', (e) => sortBy(e.target.value || 'stage', only));
     const packets = SPECIES.map((s, k) => {
       const b = el('button', 'seed', photo(k));
@@ -1590,7 +1600,8 @@
         return world.week;
       },
       get planted() {
-        return notes.planted;
+        // By plant alone, wherever it is
+        return Object.fromEntries(world.kinds.map((k) => [SPECIES[k].id, notes.planted[noted(SPECIES[k])] || 0]));
       },
       hold(k) {
         size = 0;
@@ -1651,7 +1662,7 @@
           once(
             'fly',
             'The ship is ready to fly',
-            'Enough rain, enough sun, and the cells read full. There are other places on this planet. Go to your ship to see them',
+            `Enough ${world.bio.arid ? 'dew' : 'rain'}, enough sun, and the cells read full. There are other places on this planet. Go to your ship to see them`,
             9000,
           )
         )
@@ -1717,10 +1728,19 @@
     /* Flying to another place on this planet. The land you leave is put away first, and nothing moves until that is safely stored.
        Time stands still there until you come back. Seeds, food and notes come with you. */
     const been = (id) => id === world.bio.id || !!away[id],
-      canFly = () =>
-        world.rained > 0 && world.bio.id === 'desert' ? true : world.bio.id !== 'desert' || Object.keys(away).length > 0;
+      // The cells fill once a place has given enough water. After that the ship can always go back to where it has been
+      canFly = () => world.fuelled || Object.keys(away).length > 0,
+      /* New places open one after the other, in the order of BIOMES: each is as far as the cells get you from the one before.
+         Planets from before there was an order had them all open as soon as they had rain, and keep that. */
+      open = (id) => {
+        const all = Object.keys(BIOMES),
+          last = all[all.indexOf(id) - 1];
+        if (been(id) || !last || notes.seen.roam || (!been(FIRST_PLACE) && canFly())) return canFly();
+        return last === world.bio.id ? world.fuelled : !!away[last]?.fuelled;
+      };
     function fly(id) {
-      if (id === world.bio.id || !BIOMES[id] || !canFly() || flight.on) return;
+      if (id === world.bio.id || !BIOMES[id] || !open(id) || flight.on) return;
+      if (!been(FIRST_PLACE)) notes.seen.roam = 1;
       save();
       const from = world,
         old = away[id],
@@ -1728,7 +1748,13 @@
       if (!w) return toast("That place can't be opened", 'It is kept as it is');
       const packed = {
           ...away,
-          [from.bio.id]: { w: from.save(), me: { x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch }, hour, green: green() },
+          [from.bio.id]: {
+            w: from.save(),
+            me: { x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch },
+            hour,
+            green: green(),
+            fuelled: from.fuelled,
+          },
         },
         put = () => Store.write(Store.AWAY, packed),
         safe =
@@ -1833,7 +1859,7 @@
           : free
             ? 'Out of seeds? There is a way to find them'
             : 'Good food gives you ideas. Eat something new';
-      go.lastChild.textContent = canFly() ? 'Cells full. See the places on this planet' : 'Cells empty. No rain yet';
+      go.lastChild.textContent = canFly() ? 'Cells full. See the places on this planet' : 'Cells empty. Too dry here yet';
     }
     // How green each place looks from space
     function greened() {
@@ -1846,7 +1872,8 @@
       const all = Object.values(BIOMES),
         pics = Store.read(Store.AWAY_ALBUM) || {};
       if (!id) {
-        id = all.find((b) => b.id !== world.bio.id).id;
+        id = (all.findLast((b) => b.id !== world.bio.id && !been(b.id) && open(b.id)) || all.find((b) => b.id !== world.bio.id))
+          .id;
         greened();
         const pins = all.map((b) => {
           const pin = el(
@@ -1881,7 +1908,7 @@
             `. ${b.survey[0]} ${b.kinds.length} seeds in the vault would take.`,
         ),
       ];
-      if (!here && canFly()) {
+      if (!here && open(id)) {
         const go = el('button', 'big', 'Fly there');
         go.dataset.fly = id;
         card.push(go, el('p', 'fine', 'Your seeds and your pantry come along. Time stands still here until you are back.'));
@@ -1890,7 +1917,11 @@
           el(
             'p',
             'fine',
-            'The landing used up the last of the cells. There is sun enough on the panels, but they need water to work with, and it has never rained here.',
+            canFly()
+              ? 'Further than the cells will take you from here. It would have to be a stop on the way, and then another good while in the sun.'
+              : world.bio.arid
+                ? 'The landing used up the last of the cells. There is sun enough on the panels, but they need water to work with, and there is hardly any in this air.'
+                : 'The landing used up the last of the cells. There is sun enough on the panels, but they need water to work with, and it has never rained here.',
           ),
         );
       $('#spot').replaceChildren(...card);
@@ -1905,7 +1936,8 @@
         dirty = true;
         life.clear();
       }
-      if (world.bio.id !== 'desert') once('in-' + world.bio.id, 'The ' + world.bio.name.toLowerCase(), world.bio.start, 9000);
+      if (world.bio.id !== FIRST_PLACE && world.bio.start)
+        once('in-' + world.bio.id, 'The ' + world.bio.name.toLowerCase(), world.bio.start, 9000);
       notes.landed = 1;
       glide = { t: 0, p: cam.position.clone(), q: cam.quaternion.clone() };
       show('play');
@@ -2008,7 +2040,7 @@
       if (name === 'menu') {
         $('#blurb').textContent = !begun
           ? world.week
-            ? `${world.bio.id === 'desert' ? 'Year' : world.bio.name + ', year'} ${year(world.week)}. Your planet has been waiting for you.`
+            ? `${world.bio.id === FIRST_PLACE ? 'Year' : world.bio.name + ', year'} ${year(world.week)}. Your planet has been waiting for you.`
             : 'Years in space, and every meal came out of the printer. Below is a dead desert, and aboard is every seed you could need. Bring it to life, and make the food you remember.'
           : `${dated(world.week)}. Time waits while you are here.`;
         const last = Store.read(Store.LAST);
@@ -2016,7 +2048,7 @@
         if (last) $('#last').textContent = `Back to last planet, year ${year(last.w.week)}`;
         $('#go').textContent = !begun && !world.week && !notes.lesson ? 'Begin' : 'Carry on';
         $('#new').hidden = !begun && !world.week && !last; // nothing to start over yet
-        $('#learn').hidden = world.bio.id !== 'desert' || (!guide.on && !begun && newcomer()); // Begin starts it by itself
+        $('#learn').hidden = world.bio.id !== FIRST_PLACE || (!guide.on && !begun && newcomer()); // Begin starts it by itself
         $('#learn').textContent = guide.on ? 'Skip tutorial' : 'Tutorial';
         panel('');
         settings();
@@ -2612,7 +2644,7 @@
           // What is here becomes the last planet, and the one before that is let go
           for (const k of [Store.LAST, Store.AWAY_LAST, Store.ALBUM_LAST, Store.AWAY_ALBUM_LAST]) Store.drop(k);
           Store.swap();
-          land(new World());
+          land(new World(undefined, false, FIRST_PLACE));
         }
       }
       if (screen === 'play' && b.closest('#hud')) b.blur();
@@ -3309,7 +3341,11 @@ void main(){
       if (!world.salted)
         return toast(
           world.showers ? 'The ship is still making salts' : 'The air is too dry for clouds',
-          world.showers ? `Ready in about ${lasting(world.called + SALTS - world.week)}` : 'It has to have rained once',
+          world.showers
+            ? `Ready in about ${lasting(world.called + SALTS - world.week)}`
+            : world.bio.arid
+              ? 'There is nothing up there for the salts to work on'
+              : 'It has to have rained once',
         );
       world.call(x, y);
       sound.note('found');

@@ -68,9 +68,9 @@ const LESSONS = [
   },
   {
     title: 'The rest is up to you',
-    keys: 'Plants calm the wind and build soil. As the land gets kinder more seeds wake up, and one day it will rain. A grown plant that has all it needs sets new seeds: point at it to see what it lacks. Some give real food. Sow Indian wheat, take the grain to your ship and make flatbread: a good meal gives you ideas, and the workshop turns ideas into tools, a shovel first. Press <kbd>E</kbd> to read about any tool.',
+    keys: 'Plants calm the wind and build soil. As the land gets kinder more seeds wake up. It never rains on this plain, so shade and shelter are what keep the dew. A grown plant that has all it needs sets new seeds: point at it to see what it lacks. Some give real food. Sow Indian wheat, take the grain to your ship and make flatbread: a good meal gives you ideas, and the workshop turns ideas into tools, a shovel first. Press <kbd>E</kbd> to read about any tool.',
     touch:
-      'Plants calm the wind and build soil. As the land gets kinder more seeds wake up, and one day it will rain. A grown plant that has all it needs sets new seeds: point at it to see what it lacks. Some give real food. Sow Indian wheat, take the grain to your ship and make flatbread: a good meal gives you ideas, and the workshop turns ideas into tools, a shovel first.',
+      'Plants calm the wind and build soil. As the land gets kinder more seeds wake up. It never rains on this plain, so shade and shelter are what keep the dew. A grown plant that has all it needs sets new seeds: point at it to see what it lacks. Some give real food. Sow Indian wheat, take the grain to your ship and make flatbread: a good meal gives you ideas, and the workshop turns ideas into tools, a shovel first.',
     last: true,
     done: () => false,
   },

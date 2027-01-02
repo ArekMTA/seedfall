@@ -13,13 +13,14 @@ const wading = ({ wade: { deep, hold } }) =>
 function suitedTo(s) {
   const n = s.needs,
     out = [];
+  const taps = s.gives.lift > 0; // lives on water from far below
   out.push(
-    phrase(n.water[1], [
+    phrase(taps ? 0 : n.water[1], [
       [75, 'standing water'],
       [30, 'wet ground'],
       [14, 'damp ground'],
       [7, 'dry ground with some moisture'],
-      [0, 'very dry ground'],
+      [0, taps ? 'deep water under its roots' : 'very dry ground'],
     ]),
   );
   out.push(
@@ -94,7 +95,12 @@ function suitedTo(s) {
     );
   if (s.young && s.young.shade) out.push('shade while it is a seedling');
   const t = listed(out);
-  return t[0].toUpperCase() + t.slice(1) + '.' + (s.roots >= 0.6 ? ' Its deep roots do best over groundwater.' : '');
+  return (
+    t[0].toUpperCase() +
+    t.slice(1) +
+    '.' +
+    (taps ? ' The Groundwater layer shows where that is.' : s.roots >= 0.6 ? ' Its deep roots do best over groundwater.' : '')
+  );
 }
 
 /* Everything a plant can do for the land. `max` scales the bars; `words` runs from strong to weak. */
@@ -157,6 +163,15 @@ const EFFECTS = [
       [0.55, 'Traps the sun at its feet, and the snow draws back all round it'],
       [0.3, 'Keeps the ground under it warmer'],
       [0.12, 'Keeps a little warmth in'],
+    ],
+  },
+  {
+    id: 'lift',
+    name: 'Lifts deep water',
+    max: 1,
+    words: [
+      [0.8, 'Brings a lot of water up from far below at night, and shares it with everything under it'],
+      [0.3, 'Brings water up from below at night, and shares some of it'],
     ],
   },
   {

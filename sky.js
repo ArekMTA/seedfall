@@ -90,9 +90,18 @@ void main(){
     scene.add(this.dome);
   }
   /* hour 0-24; life 0-1 clears the dust from the air; storm 0-1 is rain overhead */
+  /* Where the ringed planet hangs for somebody at this latitude. It stands over the equator, so the nearer the pole you are, the lower it is.
+     South of the equator it is in the other half of the sky. */
+  hang(lat) {
+    const far = Math.abs(lat),
+      up = ((30 - far * 0.42) * Math.PI) / 180,
+      a = ((48 - far * 0.7) * Math.PI) / 180; // and the further round to the west
+    this.uni.uPlanet.value.set(-Math.cos(a) * Math.cos(up), Math.sin(up), -Math.sin(a) * Math.cos(up) * (Math.sign(lat) || 1));
+  }
   // Takes on the colours of a place
-  tint({ ash, haze, sky, dye, cold = 0 }) {
+  tint({ ash, haze, sky, dye, cold = 0, gold = 0 }) {
     U.uAsh.value = ash;
+    U.uGold.value = gold;
     U.uCold.value = cold;
     if (dye) U.uDye.value.fromArray(dye);
     this.pall = ash && !cold; // the crater is always under steam

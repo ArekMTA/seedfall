@@ -164,6 +164,10 @@ const FROM_ABOVE = { near: [0, 0, 0], mid: [0, 0, 40], far: [999, 999, 999] };
 const sketch = (sky, body) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient><radialGradient id="m"><stop stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><path fill="url(#s)" d="M0 0h320v180H0z"/>${body}</svg>`)}`;
 const SKETCH = {
+  savanna: sketch(
+    ['#8fb3c4', '#f8cf94'],
+    '<circle cx="86" cy="70" r="17" fill="#fff0c4"/><path fill="#c9906a" d="M0 108h34l8-9h46l7 9h94l9-13h58l8 13h56v72H0z"/><path fill="#cf9559" d="M0 116q160-10 320 0v64H0z"/><path fill="#dfae63" d="M0 136q150-16 320 2v42H0z"/><g fill="#5c4a34"><path d="M228 132l3-34-20-14 2-2 20 12 14-14 2 2-14 17 1 33z"/><ellipse cx="232" cy="80" rx="42" ry="7"/><ellipse cx="216" cy="74" rx="24" ry="5"/></g>',
+  ),
   desert: sketch(
     ['#7fb0cf', '#f6d2a6'],
     '<circle cx="236" cy="62" r="15" fill="#fff1cf"/><path fill="#c98d6c" d="M0 112l24-3 6-34h48l8 30 34 6h70l7-46h58l9 42 56 6v67H0z"/><path fill="#b5744f" d="M0 128q70-20 150-4t170-6v62H0z"/><path fill="#dba06c" d="M0 146q90-22 170-3t150-4v41H0z"/>',

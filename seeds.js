@@ -1,8 +1,8 @@
 /* A small picture of every plant's seed, drawn after the real ones, for the markers over ripe plants.
    All sit in one texture of COLS by ROWS squares, in the order of SPECIES. */
 const SEED_COLS = 8,
-  SEED_ROWS = 10, // the last four are for foods
-  SEED_FOOD = 48; // the square of the first food
+  SEED_ROWS = 11, // the last four are for foods
+  SEED_FOOD = 56; // the square of the first food
 // What every seed, food and dish is drawn with. All fit a square 134 across, with its middle at 0, 0
 const PEN = (() => {
   const PALE = 'rgba(255,240,205,.92)',
@@ -231,6 +231,62 @@ const SEED_ART = (() => {
       ])
         dot(c, x, y, 3.2, '#22101a', 4.4, x);
       shine(c, -29, -12, 3, 11, 0.2);
+    },
+    // A small disc with a hard pale rim
+    nopal(c) {
+      const p = P('M-6-42C22-46 44-22 42 6C40 32 16 44-8 40C-34 36-46 12-40-10C-36-28-24-40-6-42Z'),
+        q = P('M-4-26C14-28 28-12 26 6C24 22 8 28-6 25C-22 22-28 8-25-6C-22-18-14-25-4-26Z');
+      rim(c, [p]);
+      fill(c, p, '#ffe9b4', '#c99a52');
+      fill(c, q, '#b9854a', '#6d4420', -6, -6, 36);
+      line(c, 'M-25-6C-22-18-14-25-4-26', 'rgba(255,240,200,.7)', 3);
+      line(c, 'M30 26Q40 30 46 42', '#a8743a', 5);
+      shine(c, -24, -24, 3, 9, 0.7);
+    },
+    // A rust-red grain with a long awn that winds itself into the ground
+    oatgrass(c) {
+      const a = 'M4-10Q-10-26 6-36Q20-46 4-58',
+        h = hairs(2, 38, 1.0, 2.2, 7, 22),
+        p = P('M4-16C20 0 16 28 2 44C-14 28-14 0 4-16Z');
+      rim(c, [P(a), P(h), p]);
+      line(c, a, '#ffdf9a', 5);
+      line(c, h, '#ffe7b8', 3.5);
+      fill(c, p, '#e59a58', '#8a3f1e', -4, 6, 42);
+      line(c, 'M4-8Q8 16 2 38', 'rgba(90,34,14,.6)', 2.5);
+      shine(c, -5, 12, 2.5, 9, 0.1);
+    },
+    // A flat pip, dark at the edge
+    melon(c) {
+      const p = P('M0-50C14-44 34-10 32 16C30 38 14 48 0 48C-14 48-30 38-32 16C-34-10-14-44 0-50Z');
+      c.rotate(0.35);
+      rim(c, [p]);
+      fill(c, p, '#8a5a34', '#3a2014');
+      fill(c, P('M0-34C9-28 21-6 20 14C19 30 9 36 0 36C-9 36-19 30-20 14C-21-6-9-28 0-34Z'), '#d9a05c', '#8a5428', -6, 0, 42);
+      shine(c, -9, 0, 3, 12, 0.15);
+    },
+    // A glossy brown bean with a horseshoe on its side
+    acacia(c) {
+      const p = P('M0-46C24-46 36-22 36 2C36 30 20 46 0 46C-20 46-36 30-36 2C-36-22-24-46 0-46Z');
+      c.rotate(-0.4);
+      rim(c, [p]);
+      fill(c, p, '#a8703e', '#4a2714');
+      line(c, 'M-17 24C-26-8-14-28 0-28C14-28 26-8 17 24', 'rgba(255,214,150,.75)', 4);
+      shine(c, -22, -14, 3.5, 10, 0.3);
+    },
+    // Shaped like a kidney, still dusted with the white pulp it came in
+    baobab(c) {
+      const p = P('M-12-40C18-50 46-26 42 6C38 36 10 50-14 40C-32 32-30 16-18 8C-8 0-10-8-22-12C-36-18-32-34-12-40Z');
+      rim(c, [p]);
+      fill(c, p, '#8a5c3c', '#3c2216');
+      for (const [x, y, r, v] of [
+        [-8, -28, 9, 5],
+        [16, -22, 6, 4],
+        [26, 4, 7, 9],
+        [6, 30, 9, 5],
+        [-14, 28, 5, 4],
+      ])
+        dot(c, x, y, r, 'rgba(255,246,226,.85)', v, r);
+      shine(c, 8, -4, 4, 11, -0.3);
     },
     // A slim grain with one long bent awn
     deergrass(c) {

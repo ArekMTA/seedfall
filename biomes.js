@@ -681,18 +681,157 @@ const HIGHLAND = [
     seed: { start: 8, crop: 2, every: 176, way: 'creep' },
   },
 ];
+/* The open desert, where the game begins. It never rains here. Plants live on dew, on shade, and on the deep water that big trees lift at night.
+   `lift` (0-1) in gives: how much of that water a tree lets out into the ground around it. */
+const SAVANNA = [
+  {
+    id: 'nopal',
+    name: 'Prickly pear',
+    stage: 1,
+    layer: 1,
+    grow: 0.075,
+    life: 3500,
+    roots: 0.05,
+    spread: 0.006,
+    reach: 2,
+    mass: 9,
+    note: 'Every pad that drops off can root where it lands. Thickets of it break the wind and ask for almost nothing.',
+    needs: {
+      clay: [_, _, 28, 52],
+      rock: [6, 14, X, X],
+      water: [3, 7, 38, 56],
+      soil: [2, 5, X, X],
+      wind: [_, _, 9.5, 13],
+      shade: [_, _, 45, 72],
+      temp: [_, _, 40.5, 46],
+    },
+    gives: { shade: 0.24, block: 0.42, litter: 12, fix: 0, sweat: 0.03, hold: 0.2, bind: 0.55, loosen: 0.05 },
+    seed: { start: 4, crop: 2, every: 208, way: 'creep' },
+  },
+  {
+    id: 'oatgrass',
+    name: 'Red oat grass',
+    stage: 2,
+    layer: 0,
+    grow: 0.17,
+    life: 700,
+    roots: 0.1,
+    spread: 0.03,
+    reach: 3,
+    mass: 1.6,
+    note: 'The tall gold of open country. Once it takes hold the whole plain moves when the wind does.',
+    needs: {
+      clay: [_, _, 60, 110],
+      rock: [_, _, 60, 84],
+      water: [6, 10, 55, 75],
+      soil: [4, 8, X, X],
+      nitro: [4, 8, X, X],
+      wind: [_, _, 8.5, 12],
+      shade: [_, _, 38, 62],
+      temp: [_, _, 38.8, 43.5],
+    },
+    gives: { shade: 0.1, block: 0.2, litter: 23, fix: -2, sweat: 0.1, hold: 0.35, bind: 0.9, loosen: 0.5 },
+    seed: { start: 8, crop: 2, every: 160, way: 'creep' },
+  },
+  {
+    id: 'melon',
+    name: 'Tsamma melon',
+    stage: 2,
+    layer: 0,
+    grow: 0.3,
+    life: 260,
+    roots: 0.1,
+    spread: 0.02,
+    reach: 3,
+    mass: 2,
+    note: 'Runs along the ground between the grasses and hoards water in its fruit. In a dry year, this was the well.',
+    needs: {
+      clay: [_, _, 45, 80],
+      rock: [_, _, 56, 80],
+      water: [7, 12, 50, 70],
+      soil: [6, 11, X, X],
+      nitro: [6, 11, X, X],
+      wind: [_, _, 7.2, 9.8],
+      shade: [_, _, 48, 75],
+      temp: [_, _, 38, 42.5],
+    },
+    gives: { shade: 0.14, block: 0.03, litter: 15, fix: 0, sweat: 0.1, hold: 0.3, bind: 0.45, loosen: 0.3 },
+    seed: { start: 5, crop: 3, every: 112, way: 'drop', n: 3, far: 4, luck: 0.35, keep: 10 * 48, apart: [2, 3] },
+  },
+  {
+    id: 'acacia',
+    name: 'Umbrella acacia',
+    stage: 2,
+    layer: 2,
+    tall: 6.5,
+    wide: 2,
+    grow: 0.07,
+    life: 12000,
+    roots: 0.85,
+    spread: 0.003,
+    reach: 5,
+    mass: 420,
+    note: 'Its roots go down as far as the tree is wide, and at night they let go of some of what they find. Everything does better under one. Give each room: it hates the shade of its neighbours.',
+    needs: {
+      clay: [_, _, 60, 110],
+      rock: [_, _, 70, 94],
+      water: [21, 28, 60, 80],
+      soil: [5, 9, X, X],
+      nitro: [2, 5, X, X],
+      wind: [_, _, 8, 11],
+      shade: [_, _, 22, 46],
+      temp: [_, _, 38.8, 43.5],
+    },
+    gives: { shade: 0.52, block: 0.3, litter: 20, fix: 15, sweat: 0.12, hold: 0.2, bind: 0.5, loosen: 0.4, lift: 0.6 },
+    seed: { start: 3, crop: 3, every: 224, way: 'drop', n: 4, far: 7, luck: 0.1, keep: 15 * 48 },
+  },
+  {
+    id: 'baobab',
+    name: 'Baobab',
+    stage: 3,
+    layer: 2,
+    tall: 11,
+    wide: 2,
+    grow: 0.045,
+    life: 40000,
+    roots: 0.9,
+    spread: 0.002,
+    reach: 6,
+    mass: 9000,
+    note: 'A water tank with branches. It will still be standing here when nobody remembers who planted it.',
+    needs: {
+      clay: [_, _, 50, 90],
+      rock: [_, _, 64, 88],
+      water: [24, 31, 60, 80],
+      soil: [9, 15, X, X],
+      nitro: [8, 13, X, X],
+      wind: [_, _, 6.6, 9.2],
+      shade: [_, _, 45, 72],
+      temp: [_, _, 37.5, 41.5],
+    },
+    gives: { shade: 0.4, block: 0.5, litter: 30, fix: 0, sweat: 0.15, hold: 0.3, bind: 0.5, loosen: 0.3, lift: 1 },
+    seed: { start: 2, crop: 2, every: 320, way: 'drop', n: 3, far: 8, luck: 0.25, apart: [7, 2] },
+  },
+];
 // Where else a plant can grow, because its minerals are found there too
 const ALSO = {
-  lupine: ['crater', 'highland'],
+  wheat: ['savanna'],
+  saltbush: ['savanna'],
+  galleta: ['savanna'],
+  brittle: ['savanna'],
+  agave: ['savanna'],
+  ocotillo: ['savanna'],
+  saguaro: ['savanna'],
+  lupine: ['savanna', 'crater', 'highland'],
   fern: ['crater'],
   fig: ['crater'],
   kapok: ['crater'],
-  crust: ['highland'],
+  crust: ['savanna', 'highland'],
   peanut: ['desert'],
   mint: ['crater'],
 };
 for (const s of SPECIES) s.home = 'desert';
-for (const [home, plants] of Object.entries({ crater: CRATER, highland: HIGHLAND }))
+for (const [home, plants] of Object.entries({ crater: CRATER, highland: HIGHLAND, savanna: SAVANNA }))
   for (const s of plants) {
     s.home = home;
     s.seed.most = Math.max(24, s.seed.start * 6);
@@ -721,6 +860,84 @@ for (const s of SPECIES) {
   s.needs.flood = upTo(s.wade.deep * 100);
   if (s.wade.deep) s.young = { ...s.young, flood: upTo(s.wade.deep * 50) };
 }
+
+const SAVANNA_GOALS = [
+  {
+    id: 'pioneers',
+    gift: 'crackers',
+    text: 'Establish pioneers on 3% of the land',
+    hint: 'It never rains here, but living crust, Indian wheat and saltbush can live on dew. Plant them close together.',
+    test: (s) => [s.cover[0] * 100, 3],
+    unit: '%',
+  },
+  {
+    id: 'feed',
+    gift: 'popcorn',
+    text: 'Feed 5% of the land',
+    hint: 'The ground has hardly any nitrogen in it, and nothing sets seed while it is hungry. Living crust makes some out of thin air. Lay it under and between everything else. The Nitrogen layer shows where it is building.',
+    test: (s) => [s.fed * 100, 5],
+    unit: '%',
+  },
+  {
+    id: 'builders',
+    gift: 'jelly',
+    text: 'Bring builders to 5% of the land',
+    hint: 'Prickly pear, agave and ocotillo like it stony. Galleta grass and brittlebush want the sandier places.',
+    test: (s) => [s.cover[1] * 100, 5],
+    unit: '%',
+  },
+  {
+    id: 'dew',
+    gift: 'jam',
+    text: 'Keep the dew on 8% of the land',
+    hint: 'Every night leaves a little water, and every day the sun and the wind take it back. Shade the ground, slow the wind and build soil, and some of it stays. The Soil water layer shows where.',
+    test: (s) => [s.dewy * 100, 8],
+    unit: '%',
+  },
+  {
+    id: 'grass',
+    text: 'Grow grassland on 15% of the land',
+    hint: 'Red oat grass spreads by itself once there is a little soil and nitrogen. Lupine and crust keep it fed.',
+    test: (s) => [s.grass * 100, 15],
+    unit: '%',
+  },
+  {
+    id: 'acacia',
+    gift: 'caramel',
+    text: 'Raise 8 established acacias',
+    hint: 'They live on deep water, and there are only a few pockets of it under this plain. The Groundwater layer shows where. Plant them well apart, in full sun. Each one lifts water from far below and shares it with what grows underneath.',
+    test: (s) => [s.grown.acacia, 8],
+    unit: '',
+  },
+  {
+    id: 'cool',
+    text: 'Cool 20% of the land by 3 °C',
+    hint: 'Shade does most of it, and damp ground helps. The crowns of acacias reach a long way. Put saltbush and brittlebush between them.',
+    test: (s) => [s.cool * 100, 20],
+    unit: '%',
+  },
+  {
+    id: 'saguaro',
+    text: 'Raise 15 established saguaros',
+    hint: 'A seedling cooks out in the open. Tuck it under a brittlebush or an acacia.',
+    test: (s) => [s.grown.saguaro, 15],
+    unit: '',
+  },
+  {
+    id: 'plain',
+    text: 'Grow grassland on 50% of the land',
+    hint: 'Follow it outwards. The grass moves in by itself wherever something has gone ahead of it, and the melons come after.',
+    test: (s) => [s.grass * 100, 50],
+    unit: '%',
+  },
+  {
+    id: 'baobab',
+    text: 'Raise 5 established baobabs',
+    hint: 'Deep water, the deepest soil you have, no wind, and a lot of time.',
+    test: (s) => [s.grown.baobab, 5],
+    unit: '',
+  },
+];
 
 const CRATER_GOALS = [
   {
@@ -884,15 +1101,64 @@ const HIGHLAND_GOALS = [
    survey: what the sensors found in the ground, and a word for it. hand: the seed you hold when you step out.
    pan: how much clay, in %, open ground with no stones in it ends up with. moss: the humidity at which lichen, and then moss, come by themselves.
    odds: how the chances of each kind of weather differ. cold: snow lies here, and so many °C are added where warmth dries the ground.
+   leave: the goal that fills the ship's cells, so it can go on to the next place. lean: how much nitrogen bare ground has, in %, if not 5.
+   arid: it never rains, whatever you grow. dew: the most water a night leaves. thirst: how much faster ground dries under plants. sear: how
+   much faster the sun burns organic matter away. lull: m/s, under which the wind counts as calm.
    look: colours of the ground, the map and the dusty sky; ash swaps sandstone for a stone of the colour dye. */
 const BIOMES = {
+  // Where every planet begins. The key of the next one is still `desert`, from when it was the first: saves are full of it
+  savanna: {
+    name: 'Open desert',
+    at: [24, -44],
+    still: 'The plain kept still. Warm stone, and more stars than sky.',
+    empty:
+      'Nothing grows here yet. Saltbush, wheat and living crust can live on dew. Everything else is waiting for them to go first.',
+    line: 'Flat, stony and hot all the way to the horizon. It has never rained here, and it is not going to.',
+    survey: ['Quartz, iron, salt. Hardly any nitrogen.', 'stone'],
+    hand: 'saltbush',
+    starters: STARTERS,
+    goals: SAVANNA_GOALS,
+    stages: ['Pioneers', 'Builders', 'Grassland', 'Savanna'],
+    leave: 'dew',
+    arid: true,
+    temp: 39.2,
+    swing: 6,
+    hum: 10,
+    wind: 7.6,
+    lull: 4.8,
+    lean: 2.4,
+    rains: 0,
+    wash: 0,
+    sweat: 0.3,
+    dew: 0.3,
+    thirst: 0.012,
+    sear: 1.6,
+    silt: 1.2,
+    heave: true,
+    pan: 0,
+    moss: [19, 70],
+    odds: { thunder: 0, soak: 0, mist: 1.4, flood: 0 },
+    look: {
+      ash: 0,
+      gold: 1,
+      haze: 0.9,
+      ground: '#c98f5c',
+      rock: '#8a5f4a',
+      map: [214, 152, 102],
+      crag: [150, 104, 84],
+      sky: ['#a98a86', '#f4c48d', '#b89f92'],
+    },
+  },
   desert: {
-    name: 'Desert',
+    name: 'Riverlands',
+    start:
+      'Mesas, and a riverbed with nothing in it yet. The air here can learn to hold clouds. Start with living crust, wheat and saltbush',
+    leave: 'rain',
     at: [14, -24],
     still: 'The desert kept still. Wind, sand and a good many stars.',
     empty:
       'Nothing grows here yet. Saltbush, wheat and living crust can stand the bare sand. Everything else is waiting for them to go first.',
-    line: 'Mesas, a dry riverbed, and wind. Everything has to be earned, even rain.',
+    line: 'Mesas, wind, and the bed of a river that is not there. Everything has to be earned, even rain.',
     survey: ['Quartz, gypsum, traces of iron.', 'sand'],
     hand: 'saltbush',
     starters: STARTERS,
@@ -922,8 +1188,9 @@ const BIOMES = {
   },
   crater: {
     name: 'Steamy crater',
+    leave: 'sweet',
     start: 'It rains here already, but the ground is bare lava and rain washes soil off it. Start with lichen, fern and ohia',
-    at: [-16, 26],
+    at: [-6, 26],
     still: 'The crater kept still. Rain on stone, and steam among the stars.',
     empty:
       'Nothing grows here yet. Lava lichen, sword fern and ohia can live on bare rock. Everything else is waiting for them to go first.',
@@ -1010,4 +1277,5 @@ for (const id in BIOMES) {
   b.kinds = SPECIES.map((s, k) => k).filter((k) => SPECIES[k].lives.includes(id));
   b.first = SPECIES.findIndex((s) => s.id === b.hand);
 }
-if (typeof module !== 'undefined') module.exports = { BIOMES };
+const FIRST_PLACE = Object.keys(BIOMES)[0]; // where a new planet begins
+if (typeof module !== 'undefined') module.exports = { BIOMES, FIRST_PLACE };

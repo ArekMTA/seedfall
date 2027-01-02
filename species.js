@@ -463,19 +463,20 @@ const OLD_KINDS =
      n: seeds that land somewhere each time, far: tiles, luck: the chance that one in a good spot comes up.
      keep: weeks a seed can lie asleep in the soil until conditions suit it, 0 for none.
      guard: [how much it holds back seedlings, 0..1, tiles around it]. bold: seedlings that take no notice of that. */
+// apart: in the driest place, how many of its own kind fit within so many tiles, for those that only mind their own (see World.crowd)
 const SEEDING = {
   crust: { start: 16, crop: 3, every: 160, way: 'creep' },
   wheat: { start: 16, crop: 3, every: 96, way: 'drop', n: 3, far: 4, luck: 0.4, keep: 5 * 48 },
   saltbush: { start: 10, crop: 3, every: 176, way: 'wind', n: 7, far: 7, luck: 0.3 },
   galleta: { start: 10, crop: 2, every: 176, way: 'creep' },
   lupine: { start: 10, crop: 3, every: 96, way: 'drop', n: 3, far: 3, luck: 0.25, keep: 25 * 48 },
-  brittle: { start: 6, crop: 2, every: 176, way: 'wind', n: 8, far: 9, luck: 0.45, guard: [0.75, 1] },
-  agave: { start: 4, crop: 2, every: 240, way: 'creep' },
+  brittle: { start: 6, crop: 2, every: 176, way: 'wind', n: 8, far: 9, luck: 0.45, guard: [0.75, 1], apart: [3, 3] },
+  agave: { start: 4, crop: 2, every: 240, way: 'creep', apart: [3, 3] },
   ocotillo: { start: 4, crop: 2, every: 208, way: 'wind', n: 6, far: 8, luck: 0.3 },
   cattail: { start: 6, crop: 3, every: 176, way: 'wind', n: 30, far: 26, luck: 0.6 },
   paloverde: { start: 3, crop: 3, every: 224, way: 'drop', n: 4, far: 4, luck: 0.06, keep: 10 * 48 },
   mesquite: { start: 3, crop: 3, every: 224, way: 'water', n: 4, far: 26, luck: 0.15, keep: 15 * 48, guard: [0.45, 1] },
-  saguaro: { start: 3, crop: 3, every: 192, way: 'drop', n: 6, far: 6, luck: 0.5, bold: 1 },
+  saguaro: { start: 3, crop: 3, every: 192, way: 'drop', n: 6, far: 6, luck: 0.5, bold: 1, apart: [5, 2] },
   deergrass: { start: 8, crop: 2, every: 176, way: 'creep', bold: 1 },
   willow: { start: 3, crop: 3, every: 208, way: 'wind', n: 14, far: 16, luck: 0.25 },
   cottonwood: { start: 2, crop: 3, every: 208, way: 'wind', n: 34, far: 32, luck: 0.15 },

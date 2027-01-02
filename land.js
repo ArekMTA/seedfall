@@ -6,6 +6,7 @@ const HEIGHT_GLSL = `uniform sampler2D uHigh;
 float hAt(ivec2 p){return texelFetch(uHigh,clamp(p,ivec2(0),ivec2(${FW - 1},${FH - 1})),0).r;}
 float high(vec2 xz){vec2 p=(xz/uSize+.5)*vec2(${FW}.,${FH}.)-.5,f=fract(p);ivec2 i=ivec2(floor(p));return mix(mix(hAt(i),hAt(i+ivec2(1,0)),f.x),mix(hAt(i+ivec2(0,1)),hAt(i+ivec2(1,1)),f.x),f.y);}\n`;
 const REACHES = 40; // points along each ribbon of river outside the plot
+const GRAVEL = 1040; // extra rocks on the stony plain
 class Ground {
   constructor(scene) {
     const NX = FW + 2,
@@ -64,13 +65,13 @@ vec3 sand=mix(vec3(.60,.325,.190),vec3(.76,.500,.330),smoothstep(.25,.75,A.r*.6+
 sand=mix(sand,vec3(.56,.44,.33),smoothstep(.15,.6,lv.a)*.4);float cl=smoothstep(.16,.55,lv.b+(D.r-.5)*.10);sand=mix(sand,mix(vec3(.44,.205,.135),vec3(.56,.30,.205),B.g*.6+D.g*.4),cl*.8);
 vec3 rocky=mix(vec3(.33,.205,.155),vec3(.50,.345,.26),B.g);vec3 soil=mix(vec3(.105,.062,.038),vec3(.21,.13,.078),D.g*.7+B.r*.3);
 sand=mix(ash(sand),vec3(.25,.105,.065),uAsh*(1.-uCold)*smoothstep(.56,.74,A.b)*.55);rocky=ash(rocky);
-alb=mix(sand,rocky,smoothstep(.12,.85,mx.r+(D.r-.5)*.35)*.8);alb=mix(alb,soil,smoothstep(.05,.85,org+(D.g-.5)*.45*org));
+if(uGold>.5)rocky=mix(rocky,mix(vec3(.235,.125,.085),vec3(.47,.285,.19),D.g*.6+B.r*.4),.75);alb=mix(sand,rocky,smoothstep(.12,mix(.85,.58,uGold),mx.r+(D.r-.5)*.35+(B.g-.5)*.3*uGold)*.8);alb=mix(alb,soil,smoothstep(.05,.85,org+(D.g-.5)*.45*org));
 alb=mix(alb,mix(vec3(.24,.185,.17),vec3(.33,.31,.2),D.r),smoothstep(.35,.8,cv.g+(D.g-.5)*.5)*.7);
-vec3 moss=mix(vec3(.085,.155,.045),vec3(.245,.355,.105),B.r*.55+D.r*.45);moss=mix(moss,vec3(.42,.40,.16),smoothstep(.5,.2,mx.a*2.2+B.g*.4)*.55);alb=mix(alb,moss,grass*.9);
+vec3 moss=mix(vec3(.085,.155,.045),vec3(.245,.355,.105),B.r*.55+D.r*.45);moss=mix(moss,vec3(.42,.40,.16),smoothstep(.5,.2,mx.a*2.2+B.g*.4)*.55);moss=mix(moss,mix(vec3(.36,.27,.105),vec3(.62,.47,.20),B.r*.5+D.r*.5),uGold*.9);alb=mix(alb,moss,grass*(.9-.25*uGold));
 // Moss on the ground, in soft cushions where it is shaded and humid
 float gm=smoothstep(.92-.62*lv.g,1.04-.60*lv.g,D.g*.55+B.r*.45)*step(.02,lv.g)*(1.-trail)*(1.-det.r)*(1.-crag);alb=mix(alb,mossy(mix(vec3(.075,.135,.03),vec3(.27,.37,.09),D.r),D.r,B.g),gm*.8);
 vec3 bump=vec3(0.);float sandy=(1.-smoothstep(.2,.7,mx.r))*(1.-org)*(1.-max(det.r,det.g))*(1.-steep)*(1.-grass)*(1.-smoothstep(.12,.35,mx.a));
-sandy*=1.-cl;
+sandy*=(1.-cl)*(1.-.75*uGold);
 if(cl*close>.02){vec2 cp=vW.xz*1.55+(D.rg-.5)*.7,ci=floor(cp),cf=fract(cp);float d1=9.,d2=9.;for(int b=-1;b<2;b++)for(int a=-1;a<2;a++){vec2 g=vec2(float(a),float(b)),h=ci+g,o=fract(sin(vec2(dot(h,vec2(127.1,311.7)),dot(h,vec2(269.5,183.3))))*43758.5)*.8+.1;float q=length(g+o-cf);if(q<d1){d2=d1;d1=q;}else d2=min(d2,q);}
  float ck=(1.-smoothstep(.03,.075+mp*1.6,d2-d1))*cl*close*(1.-smoothstep(.12,.32,mx.a))*(1.-org)*(1.-grass)*(1.-steep)*.06/(.06+mp);alb*=1.-.55*ck;}
 // Wind ripples, wandering and breaking up
@@ -105,7 +106,7 @@ alb=mix(alb,mix(alb*.80,ash(vec3(.50,.34,.225)),.35),trail*.75);if(det.r>.02)alb
 // Stones, half sunk, as many as there is rock
 vec2 p=(vW.xz+vW.y*vec2(.8,.6))*2.6,pdx=dFdx(p),pdy=dFdy(p);float ro=(nz(p*.13).r-.5)*.34;
 if(near_>0.&&mx.r>.05&&uScan<.5&&grass<.9){float top=0.,edge=.13,seen=1.;vec2 bo=vec2(0.);vec3 tint=vec3(0.);vec2 g0=floor(p-.5);
- for(int b=0;b<2;b++)for(int a=0;a<2;a++){vec2 id=g0+vec2(a,b);float q=h21(id+3.7);if(q>mx.r*.8*(1.-trail)*(1.-crag))continue;float z=h21(id+9.1),rad=.09+.33*z*z*(.6+mx.r*.6);vec2 o=p-id-.5-(vec2(h21(id+1.3),h21(id+5.9))-.5)*.55;float an=z*40.;o=mat2(cos(an),sin(an),-sin(an),cos(an))*o*vec2(1.,1.25+z*.4)+ro*rad*2.2;float e=1.-length(o)/rad;
+ for(int b=0;b<2;b++)for(int a=0;a<2;a++){vec2 id=g0+vec2(a,b);float q=h21(id+3.7);if(q>mx.r*(.8+.55*uGold)*(1.-trail)*(1.-crag))continue;float z=h21(id+9.1),rad=(.09+.33*z*z*(.6+mx.r*.6))*(1.+.45*uGold);vec2 o=p-id-.5-(vec2(h21(id+1.3),h21(id+5.9))-.5)*.55;float an=z*40.;o=mat2(cos(an),sin(an),-sin(an),cos(an))*o*vec2(1.,1.25+z*.4)+ro*rad*2.2;float e=1.-length(o)/rad;
   // How many stone-widths one pixel spans, across the stone in this direction
   float px1=(length(pdx)+length(pdy))/rad,px2=min(px1,(abs(dot(pdx,p-id-.5))+abs(dot(pdy,p-id-.5)))/(rad*max(length(p-id-.5),.02))),vis=1.-smoothstep(.35,1.3,px1);if(e+px2*.5>top&&vis>0.){top=e+px2*.5;edge=.13+px2;seen=vis;bo=(mat2(cos(an),-sin(an),sin(an),cos(an))*o)/rad;tint=mix(vec3(.27,.17,.135),vec3(.56,.40,.30),h21(id+7.7));}
   ao*=1.-.4*near_*vis*smoothstep(-.45,.0,e)*(1.-smoothstep(-.01-px2*.5,.01+px2*.5,e))*in_;}
@@ -353,7 +354,7 @@ gl_FragColor=vec4(air(col,vW),clamp(smoothstep(-.01,.05,dep)*mix(.62,.94,max(d,s
     this.rockKinds = [5, 23, 41, 67].map((s) => {
       // Smooth up close, simple when it is only a few pixels across
       return [4, 1].map((detail) =>
-        crowd(scene, shape(s, detail), this.rockMat, 130, false, { castShadow: true, receiveShadow: true }),
+        crowd(scene, shape(s, detail), this.rockMat, 130 + GRAVEL / 4, false, { castShadow: true, receiveShadow: true }),
       );
     });
     const r = rng(12);
@@ -373,7 +374,7 @@ gl_FragColor=vec4(air(col,vW),clamp(smoothstep(-.01,.05,dep)*mix(.62,.94,max(d,s
     });
     this.rockAt.forEach((k, i) => k.push(i % 4));
     this.rock0 = this.rockAt;
-    this.rockPose = new Float32Array(this.rockAt.length * 16);
+    this.rockPose = new Float32Array((this.rockAt.length + GRAVEL) * 16);
     this.rockWait = 0;
   }
   /* A carpet of short grass and small flowers around you. It follows the green map, so it thickens as the land recovers. */
@@ -451,7 +452,7 @@ float d=length(g-mid);k*=1.-uScan*.7;{vec4 dt=texture2D(uDetail,at);k*=1.-.8*smo
 if(k<.01){w=vec4(g.x,-900.,g.y,1.);vC=vec3(0.);vQ=vec2(0.);}else{      // nothing grows here: skip the rest
 float an=aOff.w*40.,c=cos(an),s=sin(an);vec3 p=position;p.xz=mat2(c,s,-s,c)*p.xz;float tall=(.7+.85*aOff.z)*(.75+.6*cv.r);p*=vec3(1.1,tall,1.1)*k;if(fl&&k>0.)p*=1.25;
 w=vec4(g.x+p.x,high(g)+p.y-.012,g.y+p.z,1.);float gu=gust(g),ph=uTime*.6-g.x*.45-g.y*.13;w.x+=(gu*.55*(.6+.4*sin(ph))+.02*sin(uTime*.7+an))*p.y;w.z+=gu*.2*sin(ph*.7)*p.y;{vec2 q=w.xz-uEye.xz;float r=length(q);w.xz+=q/(r+.01)*smoothstep(1.1,.15,r)*p.y*1.3;w.y-=p.y*smoothstep(.8,.1,r)*.45;}
-wn=normalize(vec3(0.,1.,0.)+vec3(mat2(c,s,-s,c)*normal.xz,0.).xzy*.35);vC=color;float dry=smoothstep(.45,.15,mx.a*2.2+bn.g*.4);vC=mix(vC,vC*vec3(1.6,1.18,.8),dry*.6);vC*=.75+.5*dn.g;
+wn=normalize(vec3(0.,1.,0.)+vec3(mat2(c,s,-s,c)*normal.xz,0.).xzy*.35);vC=color;float dry=smoothstep(.45,.15,mx.a*2.2+bn.g*.4);vC=mix(vC,vC*vec3(1.6,1.18,.8),dry*.6);vC=mix(vC,mix(vec3(.30,.22,.07),vec3(.72,.54,.24),aK.y),uGold*(.72+.28*bn.r));vC*=.75+.5*dn.g;
 if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?vec3(1.,.93,.88):h<.8?vec3(.98,.52,.70):vec3(.66,.56,1.));}vQ=vec2(aK.x,aK.y);}`,
       fhead: 'varying vec3 vC;varying vec2 vQ;',
       frag: 'alb=vC;ao=mix(.42,1.,vQ.y);soft=.75;through=.7*vQ.y;',
@@ -654,6 +655,16 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
       }
       return k;
     });
+    // The stony plain has many more, in loose fields
+    if (w.bio.arid)
+      for (let i = 0, x = 0, y = 0, wide = 1; i < GRAVEL; i++) {
+        if (i % 13 === 0) [x, y, wide] = [r() * (W + 50) - 25, r() * (H + 50) - 25, 1.5 + r() * 5];
+        const a = r() * 6.28,
+          d = wide * Math.sqrt(r()),
+          at = [x + Math.cos(a) * d, y + Math.sin(a) * d];
+        if (Math.hypot(at[0] - W / 2, at[1] - H / 2) < 5) at[0] += 9;
+        this.rockAt.push([...at, 0.11 + r() ** 3 * (i % 13 ? 0.7 : 1.9), r() * 6.28, r(), i % 4]);
+      }
   }
   skirt() {
     const f = this.far.geometry,
@@ -1013,7 +1024,7 @@ if(aK.x>6.5){float h=fract(aOff.w*173.);vC=color*(h<.3?vec3(1.,.82,.30):h<.55?ve
 }
 Ground.stone = `vec4 a=nz(vW.xz*.09+vW.y*.05),b=nz(vec2(vW.x+vW.z,vW.y)*.42),s=nz(vec2(vW.y*.55+a.r*.22,(vW.x+vW.z)*.015));alb=mix(vec3(.38,.215,.150),vec3(.66,.445,.305),s.r*.7+a.g*.3);alb=mix(alb,vec3(.30,.19,.16),smoothstep(.55,.7,s.g)*.5);alb=ash(alb)*(.78+.44*b.r);
 vec4 e=nz(vec2(vW.x-vW.z,vW.y*1.3)*1.1);N=normalize(N+vec3(b.g-.5,e.r-.5,b.r-.5)*.55);ao=.55+.45*smoothstep(-.5,.7,N.y);soft=.15;
-vec4 cv=texture2D(uCov,vW.xz/uSize+.5);float m=smoothstep(.35,.75,N.y+(b.g-.5)*.7)*smoothstep(.15,.6,cv.r+(a.r-.5)*.4);alb=mix(alb,mix(vec3(.13,.18,.06),vec3(.33,.37,.12),e.g),m*.9);alb=mix(alb,vec3(.55,.52,.36),smoothstep(.09,.03,nz(vW.xz*.9+vW.y*.7).b)*.35);gloss=uDamp*.2;
+vec4 cv=texture2D(uCov,vW.xz/uSize+.5);float m=smoothstep(.35,.75,N.y+(b.g-.5)*.7)*smoothstep(.15,.6,cv.r+(a.r-.5)*.4)*(1.-uGold);alb=mix(alb,mix(vec3(.13,.18,.06),vec3(.33,.37,.12),e.g),m*.9);alb=mix(alb,vec3(.55,.52,.36),smoothstep(.09,.03,nz(vW.xz*.9+vW.y*.7).b)*.35);gloss=uDamp*.2;
 if(uCold>.5){float sn=snowAt(vW);alb=mix(alb,SNOW,smoothstep(.25,.55,N.y+(b.g-.5)*.5-.45*(1.-sn))*smoothstep(.1,.5,sn));}
 vec2 lv=texture2D(uLive,vW.xz/uSize+.5).rg;vec4 g1=nz(vec2(vW.x+vW.z*.6,vW.y+vW.z*.8)*.9),g2=nz(vec2(vW.x-vW.z*.7,vW.y*1.1-vW.x*.5)*2.3);float li=smoothstep(.78-.40*lv.r,.84-.38*lv.r,g1.g*.6+g2.r*.4)*step(.02,lv.r);
 alb=mix(alb,mix(mix(vec3(.38,.42,.29),vec3(.58,.57,.44),g2.g),uCold>.5?vec3(.36,.38,.33):vec3(.62,.40,.09),smoothstep(.55,.66,g1.r)*.8),li*.7);

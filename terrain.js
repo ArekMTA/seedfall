@@ -145,6 +145,44 @@ class Terrain {
     return h;
   }
 }
+/* A stony plain with nothing on it to stop the wind: a swell you feel more than see, pans where water might have stood once, and here and
+   there a heap of boulders. The only heights are tables far out on the horizon. */
+class Savanna extends Terrain {
+  constructor(seed) {
+    super(seed);
+    this.spires = this.spires.slice(0, 4).map((s, n) => ({ ...s, r: 4 + (s.r - 1.8) * 2.2, h: 2.6 + (s.h - 5) * 0.45, n }));
+  }
+  bed() {
+    return 0;
+  }
+  h(x, z) {
+    const n = (a, b) => this.n(a, b),
+      d = Math.hypot(x, z);
+    if (d < 9) return 0;
+    const open = smooth(9, 34, d),
+      out = Math.max(Math.abs(x) - 96, Math.abs(z) - 64, 0),
+      pan = smooth(0.2, 0.42, n(x * 0.019 + 60, z * 0.019));
+    let h = (n(x * 0.011, z * 0.011) * 1.9 + n(x * 0.04, z * 0.04) * 0.5 + n(x * 0.17, z * 0.17) * 0.14 - pan * 0.55) * open;
+    // Boulders heaped on each other, rounded by the wind
+    for (const s of this.spires) {
+      const q = Math.hypot(x - s.x, z - s.z);
+      if (q > s.r * 2) continue;
+      const u = q / s.r + n(x * 0.3 + s.s, z * 0.3) * 0.5,
+        lump = Math.abs(n(x * 0.34 + s.s, z * 0.34)) * 1.5 + Math.abs(n(x * 0.8, z * 0.8 + s.s)) * 0.5;
+      h += s.h * (1 - smooth(0.35, 1.15, u)) * (0.62 + lump);
+    }
+    if (out > 60) {
+      const m = n(x * 0.0052 + 12, z * 0.0052) + n(x * 0.03, z * 0.03 + 4) * 0.1,
+        far = smooth(60, 190, out);
+      for (const [t, s] of [
+        [0.2, 9],
+        [0.3, 13],
+      ])
+        h += s * far * smooth(t, t + 0.045, m);
+    }
+    return h;
+  }
+}
 /* The inside of an old volcano: a wide floor of lava benches inside an unbroken ring of cliffs. Rain soaks away through the lava, so there is no river. */
 class Crater extends Terrain {
   constructor(seed) {
@@ -261,4 +299,4 @@ class Highland extends Terrain {
     return h;
   }
 }
-if (typeof module !== 'undefined') module.exports = { Terrain, Crater, Highland, rng, clamp, smooth };
+if (typeof module !== 'undefined') module.exports = { Terrain, Savanna, Crater, Highland, rng, clamp, smooth };
