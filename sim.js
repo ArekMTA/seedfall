@@ -2816,8 +2816,8 @@ class World {
     } else if (d.sd)
       // Nobody kept track of lost seeds before the seed finder, so the ship tops you up once, as it used to
       w.kinds.forEach((k) => (w.seeds[k] = Math.max(w.seeds[k], Math.min(4, SPECIES[k].seed.start))));
-    // Plants that no longer belong here are gone: nothing would draw them
-    if (d.n)
+    // Plants that no longer belong here are gone: nothing would draw them. (Old riverlands begin again, see `anew`)
+    if (!w.bio.mud)
       for (let l = 0; l < PLACES.length; l++)
         for (let i = 0; i < N; i++) {
           if (w.sp[l][i] && !w.kinds.includes(w.sp[l][i] - 1)) w.sp[l][i] = w.size[l][i] = 0;
