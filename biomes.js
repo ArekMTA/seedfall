@@ -813,25 +813,102 @@ const SAVANNA = [
     seed: { start: 2, crop: 2, every: 320, way: 'drop', n: 3, far: 8, luck: 0.25, apart: [7, 2] },
   },
 ];
+/* The riverlands' own plants. They live on mud: two of them break it up, and the third does not mind it. */
+const RIVERSIDE = [
+  {
+    id: 'radish',
+    name: 'Wild radish',
+    stage: 0,
+    layer: 0,
+    grow: 0.36,
+    life: 200,
+    roots: 0,
+    spread: 0.03,
+    reach: 3,
+    mass: 0.3,
+    note: 'Drives a root as thick as your wrist straight down through hard clay, then rots and leaves a hole for the rain. Sow it before anything fussy.',
+    needs: {
+      clay: [_, _, 90, 140],
+      rock: [_, _, 52, 80],
+      water: [4, 8, 62, 80],
+      wind: [_, _, 8.8, 12],
+      shade: [_, _, 35, 62],
+      temp: [_, _, 40, 46],
+    },
+    gives: { shade: 0.06, block: 0.05, litter: 13, fix: -1, sweat: 0.1, hold: 0.3, bind: 0.3, loosen: 1 },
+    seed: { start: 14, crop: 3, every: 96, way: 'drop', n: 3, far: 4, luck: 0.4, keep: 8 * 48 },
+  },
+  {
+    id: 'rivergrass',
+    name: 'Giant sacaton',
+    stage: 1,
+    layer: 0,
+    grow: 0.17,
+    life: 700,
+    roots: 0.15,
+    spread: 0.016,
+    reach: 3,
+    mass: 5,
+    note: 'The tall grass of the flood plain. Its roots hold the mud and crack it at the same time, and it needs the sun to itself.',
+    needs: {
+      clay: [_, _, 80, 130],
+      rock: [_, _, 52, 78],
+      water: [10, 17, 66, 84],
+      soil: [4, 9, X, X],
+      nitro: [5, 10, X, X],
+      wind: [_, _, 7.6, 10.5],
+      shade: [_, _, 50, 76],
+      temp: [_, _, 38.5, 43],
+    },
+    gives: { shade: 0.14, block: 0.25, litter: 24, fix: -3, sweat: 0.2, hold: 0.45, bind: 0.9, loosen: 0.75 },
+    seed: { start: 10, crop: 3, every: 112, way: 'creep', bold: 1 },
+  },
+  {
+    id: 'wolfberry',
+    name: 'Wolfberry',
+    stage: 1,
+    layer: 1,
+    grow: 0.13,
+    life: 1200,
+    roots: 0.3,
+    spread: 0.005,
+    reach: 4,
+    mass: 9,
+    note: 'A thorny tangle with small purple flowers, and then berries as red as they come. Stands in clay that would stop most shrubs.',
+    needs: {
+      clay: [_, _, 72, 120],
+      water: [8, 14, 60, 78],
+      soil: [3, 7, X, X],
+      wind: [_, _, 8, 11],
+      shade: [_, _, 45, 72],
+      temp: [_, _, 39, 44],
+    },
+    gives: { shade: 0.34, block: 0.5, litter: 17, fix: 0, sweat: 0.18, hold: 0.25, bind: 0.6, loosen: 0.4 },
+    seed: { start: 6, crop: 3, every: 176, way: 'drop', n: 4, far: 8, luck: 0.3 },
+  },
+];
 // Where else a plant can grow, because its minerals are found there too
 const ALSO = {
   wheat: ['savanna'],
   saltbush: ['savanna'],
-  galleta: ['savanna'],
-  brittle: ['savanna'],
-  agave: ['savanna'],
-  ocotillo: ['savanna'],
-  saguaro: ['savanna'],
   lupine: ['savanna', 'crater', 'highland'],
   fern: ['crater'],
   fig: ['crater'],
-  kapok: ['crater'],
   crust: ['savanna', 'highland'],
-  peanut: ['desert'],
   mint: ['crater'],
 };
-for (const s of SPECIES) s.home = 'desert';
-for (const [home, plants] of Object.entries({ crater: CRATER, highland: HIGHLAND, savanna: SAVANNA }))
+// Plants of the first list that the riverlands no longer have
+const MOVED = {
+  galleta: 'savanna',
+  brittle: 'savanna',
+  agave: 'savanna',
+  ocotillo: 'savanna',
+  saguaro: 'savanna',
+  kapok: 'crater',
+};
+const FORMER = SPECIES.map((s, k) => k); // every kind of that list
+for (const s of SPECIES) s.home = MOVED[s.id] || 'desert';
+for (const [home, plants] of Object.entries({ crater: CRATER, highland: HIGHLAND, savanna: SAVANNA, desert: RIVERSIDE }))
   for (const s of plants) {
     s.home = home;
     s.seed.most = Math.max(24, s.seed.start * 6);
@@ -842,7 +919,7 @@ for (const s of SPECIES) s.lives = [s.home, ...(ALSO[s.id] || [])];
 /* Standing water keeps air from the roots. deep: metres of it a plant can stand in for good. hold: how many steps it lasts in deeper
    water before it drowns. Plants of dry land give up within days, those of river banks sit out a flood of weeks or months. */
 const WADING = {
-  cattail: { deep: 0.6, hold: 270 },
+  cattail: { deep: 0.95, young: 0.7, hold: 270 }, // shoots come up from the roots of the others, so they can start fairly deep
   fig: { deep: 0.35, hold: 1200 }, // stands on roots of its own making
   cottongrass: { deep: 0.2, hold: 400 }, // a plant of bog pools
   mint: { deep: 0.08, hold: 400 },
@@ -858,7 +935,7 @@ for (const s of SPECIES) {
   // In cm, as the land measures it. A seedling is short, so it needs shallower water than it can stand in later
   const upTo = (cm) => [_, _, 5 + cm, 8 + cm];
   s.needs.flood = upTo(s.wade.deep * 100);
-  if (s.wade.deep) s.young = { ...s.young, flood: upTo(s.wade.deep * 50) };
+  if (s.wade.deep) s.young = { ...s.young, flood: upTo(s.wade.deep * 100 * (s.wade.young || 0.5)) };
 }
 
 const SAVANNA_GOALS = [
@@ -1105,6 +1182,30 @@ const HIGHLAND_GOALS = [
    arid: it never rains, whatever you grow. dew: the most water a night leaves. thirst: how much faster ground dries under plants. sear: how
    much faster the sun burns organic matter away. lull: m/s, under which the wind counts as calm.
    look: colours of the ground, the map and the dusty sky; ash swaps sandstone for a stone of the colour dye. */
+// The riverlands' goals: those it always had, in its own plants, with the clay in place of the cactus
+const RIVER_HINTS = {
+  pioneers:
+    'It never rains here yet, but living crust, Indian wheat, wild radish and saltbush can live on dew. Plant them close together.',
+  calm: 'Plant saltbush and wolfberry in lines running north to south, or raise ridges. The wind blows east, so shelter forms on the east side.',
+  builders: 'Wait for pioneers to make a little soil, then follow them with giant sacaton, lupine and wolfberry.',
+  rich: 'Giant sacaton builds soil fastest. Lupine keeps it fertile.',
+  trees:
+    'Palo verde stands the dry ground, a little apart from the next one. Mesquite, willow and the palms want to be near the river.',
+  cottonwood: 'They want the wet, still ground along the banks, and no clay. Sow deergrass or radish under them.',
+  fern: 'Deep shade under the trees by the river. Nowhere else here stays damp enough.',
+};
+const RIVER_GOALS = GOALS.map((g) =>
+  g.id === 'saguaro'
+    ? {
+        id: 'loam',
+        gift: 'tart',
+        text: 'Keep the clay out of 45% of the flood plain',
+        hint: 'Every flood leaves mud on the low ground by the river, and it sets into clay. Wild radish, giant sacaton, deergrass and lupine break it up. Most trees do not, so mix them.',
+        test: (s) => [s.loam * 100, 45],
+        unit: '%',
+      }
+    : { ...g, hint: RIVER_HINTS[g.id] || g.hint },
+);
 const BIOMES = {
   // Where every planet begins. The key of the next one is still `desert`, from when it was the first: saves are full of it
   savanna: {
@@ -1151,22 +1252,26 @@ const BIOMES = {
   desert: {
     name: 'Riverlands',
     start:
-      'Mesas, and a riverbed with nothing in it yet. The air here can learn to hold clouds. Start with living crust, wheat and saltbush',
+      'Mesas, and a riverbed with nothing in it yet. The air here can learn to hold clouds. Start with living crust, wheat, radish and saltbush',
     at: [14, -24],
     still: 'The desert kept still. Wind, sand and a good many stars.',
     empty:
-      'Nothing grows here yet. Saltbush, wheat and living crust can stand the bare sand. Everything else is waiting for them to go first.',
-    line: 'Mesas, wind, and the bed of a river that is not there. Everything has to be earned, even rain.',
+      'Nothing grows here yet. Saltbush, wheat, radish and living crust can stand the bare sand. Everything else is waiting for them to go first.',
+    line: 'Mesas, and the bed of a river that is not there. Bring it back, and it brings its mud with it.',
     survey: ['Quartz, gypsum, traces of iron.', 'sand'],
     hand: 'saltbush',
-    starters: STARTERS,
-    goals: GOALS,
+    starters: ['crust', 'wheat', 'saltbush', 'radish'],
+    goals: RIVER_GOALS,
     stages: STAGES,
     temp: 37.5,
     swing: 6,
     hum: 12,
     wind: 9.2,
     rains: 0,
+    spells: 0.4,
+    dew: 0.3,
+    thirst: 0.03,
+    mud: 0.01,
     wash: 0,
     sweat: 1.05,
     silt: 1.2,
@@ -1274,5 +1379,16 @@ for (const id in BIOMES) {
   b.kinds = SPECIES.map((s, k) => k).filter((k) => SPECIES[k].lives.includes(id));
   b.first = SPECIES.findIndex((s) => s.id === b.hand);
 }
+/* Riverlands from before the river decided what grows where. Such planets keep the rules they grew up under */
+const FORMERLY = {
+  ...BIOMES.desert,
+  starters: STARTERS,
+  goals: GOALS,
+  kinds: [...FORMER, kindOf('peanut')],
+  spells: 1,
+  dew: undefined,
+  thirst: 0,
+  mud: 0,
+};
 const FIRST_PLACE = Object.keys(BIOMES)[0]; // where a new planet begins
-if (typeof module !== 'undefined') module.exports = { BIOMES, FIRST_PLACE };
+if (typeof module !== 'undefined') module.exports = { BIOMES, FORMERLY, FIRST_PLACE };

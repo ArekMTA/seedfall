@@ -690,6 +690,7 @@
         bar = mixBar(world, i);
         const none = world.load < 0.05;
         chips.push(['', lay()]);
+        if (world.plain[i] > 0.5) chips.push(['', 'Flood plain']);
         if (world.clay[i] > 28 && world.pool[i] < POOL) chips.push(['poor', `${Math.round(world.clay[i])}% clay`]);
         if (tool in TERRA) chips.push([none && tool === 'raise' ? 'poor' : '', none ? 'Hopper empty' : carrying()]);
         if (world.mulch[i] > 0.1) chips.push(['ok', `${Math.round(world.mulch[i] * 100)}% mulched`]);
@@ -989,7 +990,9 @@
           'baked',
           () => s.baked > 0.12,
           'The open ground is turning to clay',
-          'Rain seals land that nothing covers. Saltbush, galleta and mesquite can root through it, or dig rubble from a cliff and pour it on',
+          world.muddy
+            ? 'Floods leave mud near the river, and bare ground seals. Wild radish and giant sacaton root through it, or dig rubble from a cliff and pour it on'
+            : 'Rain seals land that nothing covers. Saltbush, galleta and mesquite can root through it, or dig rubble from a cliff and pour it on',
         ],
       ])
         if (!notes.seen[id] && on() && once(id) && status.ready) {

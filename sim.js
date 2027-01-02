@@ -222,9 +222,9 @@ const cells = (i) =>
 const SMOOTH = new Set(['fanpalm', 'saguaro', 'banana']); // trunks that nothing can climb
 
 class World {
-  constructor(seed = (Math.random() * 1e9) | 0, flat = false, biome = 'desert') {
+  constructor(seed = (Math.random() * 1e9) | 0, flat = false, biome = 'desert', former = false) {
     this.seed = seed;
-    this.bio = BIOMES[biome]; // which place this is
+    this.bio = former ? FORMERLY : BIOMES[biome]; // which place this is
     this.lean = this.bio.lean ?? 5; // nitrogen in bare ground, %
     this.kinds = this.bio.kinds; // the SPECIES that belong here, by number
     this.flat = flat;
@@ -235,6 +235,7 @@ class World {
     for (const k of [
       ...['land', 'cliff', 'high', 'lofty', 'gravel'], // the lie of the land: see carve and shape
       ...['temp', 'hum', 'wind', 'water', 'soil', 'nitro', 'shade', 'shadeShrub', 'shadeTree', 'brew'], // conditions
+      ...['plain', 'verge'], // how far into the flood plain a tile lies, and how close to the banks, 0..1
       ...['risen'], // deep water that tree roots let out around them at night, 0..1
       ...['mulch'], // how much of the ground lies under it, 0..1
       ...['rock', 'dead', 'grip', 'silt'], // rock in %, litter not yet rotted, how firmly the ground is held in %, and earth carried by water in metres
@@ -306,6 +307,7 @@ class World {
     this.surge = 0; // the flood still coming down from the hills
     this.steady = 0; // steps the river has run without a break
     this.river();
+    if (this.bio.mud && this.course.length) this.flats();
     // Plants, per place in the tile (see PLACES): species index + 1, size 0..1, health 0..1, age in weeks
     this.sp = PLACES.map(() => new Uint8Array(N));
     for (const k of ['size', 'hp', 'age']) this[k] = PLACES.map(f);
@@ -617,6 +619,30 @@ class World {
     if (low(ends[0]) < low(ends[1])) ends.reverse();
     [this.source, this.mouth] = ends;
   }
+  /* The land as the river made it: a flood plain that follows it, and groundwater close to its banks. Away from there only a few
+     pockets have any, and the ground is stonier. Going uphill counts as going further. */
+  flats() {
+    const { course, land } = this;
+    this.muddy = true;
+    let low = 0;
+    for (const i of course) low += land[i] / course.length;
+    for (let i = 0; i < N; i++) {
+      const x = i % W,
+        y = (i / W) | 0;
+      let d = 1e9;
+      for (const c of course) d = Math.min(d, (x - (c % W)) ** 2 + (y - ((c / W) | 0)) ** 2);
+      d = Math.sqrt(d) + Math.max(0, land[i] - low - 2.5) * 1.6 + this.vary[i] * 7;
+      this.plain[i] = 1 - smooth(9, 21, d);
+      const near = (this.verge[i] = 1 - smooth(2, 9, d));
+      this.ground0[i] = Math.max(85 * near, this.ground0[i] * (this.ground0[i] > 75 ? 0.6 : 0.12));
+      this.stone0[i] = this.stone[i] = clamp(
+        this.stone0[i] * (1 - 0.45 * this.plain[i]) + 0.12 * (1 - this.plain[i]),
+        0.04,
+        0.92,
+      );
+    }
+    this.ground.set(this.ground0);
+  }
   get season() {
     return Math.sin(((this.week % YEAR) / YEAR) * Math.PI * 2 - Math.PI / 2);
   } // -1 winter .. 1 summer
@@ -884,6 +910,8 @@ class World {
           const rest = Math.max(clay0[i], loam, this.rained ? this.pan(i) * clamp(open) : 0);
           clay[i] += (rest - clay[i]) * (clay[i] > rest ? CRUMBLE : BAKE);
         }
+        // On the flood plain every flood leaves more, whether anything grows there or not
+        if (this.muddy && this.rained) clay[i] += Math.max(0, this.bio.pan - clay[i]) * this.bio.mud * this.plain[i];
         if (this.bio.heave && stone[i] < stone0[i] * 0.6) stone[i] += (stone0[i] * 0.6 - stone[i]) * 0.006;
       }
       if (silty[i] > 100 - clay[i]) silty[i] = 100 - clay[i];
@@ -899,7 +927,7 @@ class World {
     for (let i = 0; i < N; i++) {
       if (pool[i] > POOL || cliff[i] > 0.4) continue;
       if (this.bio.heave) stone[i] = Math.max(stone[i], stone0[i] * 0.5);
-      clay[i] = Math.min(clay[i], Math.max(clay0[i], LOAM_CLAY, this.pan(i)));
+      clay[i] = Math.min(clay[i], Math.max(clay0[i], LOAM_CLAY, this.plain[i] ? this.bio.pan : this.pan(i)));
       silty[i] = Math.min(silty[i], LOAM_SILT + 8, 100 - clay[i]);
       this.rock[i] = stone[i] * (100 - this.soil[i]);
     }
@@ -917,7 +945,7 @@ class World {
     this.storms = this.storms.filter((q) => --q.left > 0);
     if (!this.rained) return; // the air is still too hot and dry to hold a cloud
     // Summer and winter are a little wetter. Vegetation feeds moisture back and makes rain likelier.
-    const p = (0.2 + 0.12 * s * s) * (1 + this.green * 1.3) * (this.bio.rains || 1);
+    const p = (0.2 + 0.12 * s * s) * (1 + this.green * 1.3) * (this.bio.rains || 1) * (this.bio.spells || 1);
     const first = this.showers === 0; // the first rain always comes, and falls where you are
     if (r() > p && !first) return;
     if (first && this.winter) return; // it waits for spring
@@ -925,7 +953,7 @@ class World {
     if (first) Object.assign(q, { x: this.guest[0], y: this.guest[1], rad: 28, amt: 13, left: 4 });
     if (!this.showers++) this.records.note(this.week, 'The first rain');
     this.surge = Math.min(1.6, this.surge + 1);
-    this.table = Math.min(1, this.table + 0.017);
+    this.table = Math.min(1, this.table + 0.017 / (this.bio.spells || 1)); // it still rains in the hills when it stays dry here
     this.shower(q);
   }
   // One storm lets go of its rain
@@ -1842,7 +1870,7 @@ class World {
 
     // Water, air, soil
     const { temp: T0, hum: H0, wash, cold = 0, thirst = 0, sear = 1, dew: most = DEW_MAX } = this.bio,
-      { warmth, chill, snowfall: falling } = this,
+      { warmth, chill, snowfall: falling, muddy } = this,
       baseHum = H0 + this.green * 9,
       { warm = 0, dry = 1, damp = 0 } = this.air || {},
       hot = (1 + this.season * this.bio.swing * 0.02) * dry; // a season lasts long enough to feel, so it is gentle
@@ -1892,7 +1920,7 @@ class World {
           ground[i] * 0.0016 +
           this.seep[i] * 0.007 +
           risen[i] * ground[i] * 0.01 * clamp((34 - wet[i]) / 12) -
-          wet[i] * (evap + thirst * cover + 0.011 * drink * (1 - (hum[i] - H0) * 0.01));
+          wet[i] * (evap + thirst * (muddy ? 1.2 - this.plain[i] : 1) * cover + 0.011 * drink * (1 - (hum[i] - H0) * 0.01));
         water[i] += (wet[i] - water[i]) * 0.05;
         const wetness = Math.min(1, (water[i] + ground[i] * 0.3) / 30);
         const up = x ? hum[i - 1] : baseHum,
@@ -2002,7 +2030,7 @@ class World {
               brisk *
               (0.15 + 0.85 * well) *
               (1 - (size[i] / cap) ** 2 + 0.02) *
-              (young ? 1 - (this.bio.arid ? 0.97 : 0.6) * this.hush(k, i) : 1),
+              (young ? 1 - (this.bio.arid || this.muddy ? 0.97 : 0.6) * this.hush(k, i) : 1),
           );
         // New growth in a cold wind stays low. It is an average over all a plant has grown, so it never gets shorter. Shelter lets it straighten up
         if (this.bio.cold) {
@@ -2175,10 +2203,12 @@ class World {
   // How much the plants around hold back a seedling here, 0..1
   hush(k, i) {
     const near = SPECIES[k].seed.bold ? 0 : this.guard[i];
-    return this.bio.arid ? Math.max(near, this.crowd(k, i)) : near;
+    if (this.bio.arid) return Math.max(near, this.crowd(k, i));
+    // In the riverlands they stand closer towards the banks, but never so close that the ground goes dark
+    return this.muddy && EACH.layer[k] ? Math.max(near, this.crowd(k, i, 0.5 + 3.9 * this.verge[i])) : near;
   }
-  // Where it never rains, roots need room, and a seedling among too many others hardly grows. 0 with nobody about, 1 where there are as many trees, shrubs or melons near as the ground can water
-  crowd(k, i) {
+  // Away from water, roots need room, and a seedling among too many others hardly grows. 0 with nobody about, 1 where there are as many trees, shrubs or melons near as the ground can water
+  crowd(k, i, more = 1) {
     const l = EACH.layer[k],
       x = i % W,
       y = (i / W) | 0,
@@ -2188,7 +2218,7 @@ class World {
           nearby(x, y, r, (j) => {
             if (j !== i) for (const q of ROOMS[l]) if (this.size[q][j] > 0.15 && (!same || this.sp[q][j] === k + 1)) n++;
           });
-        return n && n / most;
+        return n && n / (most * more);
       },
       { apart } = SPECIES[k].seed;
     return Math.min(1, apart ? count(apart, true) : count(APART[l])); // some only mind their own kind
@@ -2565,6 +2595,7 @@ class World {
       fed: 0,
       cool: 0,
       dewy: 0,
+      loam: 0,
       grass: 0,
       made: this.made,
     };
@@ -2604,11 +2635,16 @@ class World {
       if (GRASS.has(this.sp[0][i]) || GRASS.has(this.sp[4][i])) s.grass += 1 / N1;
       if (this.hum[i] > 25) s.humid += 1 / N1;
       if (this.clay[i] > 35 && this.clay0[i] < 30 && this.pool[i] < POOL) s.baked += 1 / N1;
+      if (this.plain[i] > 0.5 && this.clay[i] < 35 && this.pool[i] < POOL && seen.some(Boolean)) s.loam++;
       if (this.rock[i] < 65) s.broken += 1 / N1;
       if (this.grip[i] > 60) s.held += 1 / N1;
       if (this.shadeTree[i] > 40) s.roofed += 1 / N1;
     }
     s.grown = Object.fromEntries(SPECIES.map((p, k) => [p.id, grown[k]]));
+    s.loam /= this.lowland ??= Math.max(
+      1,
+      this.plain.reduce((n, v, i) => n + (v > 0.5 && this.cliff[i] <= 0.5 && this.gravel[i] <= 0.5), 0),
+    );
     s.kinds = grown.filter(Boolean).length;
     for (let i = 0; i < N; i++) this.asleep[i] = Math.max(this.left[0][i], this.left[1][i], this.left[2][i]) * WAIT;
     // The river: how much of its bed is under water, and for how long that has lasted
@@ -2673,6 +2709,7 @@ class World {
     return {
       v: 4,
       bio: this.bio.id,
+      rv: +!!this.bio.mud, // riverlands where the river decides
       t: this.flat ? 0 : 1,
       u: this.buried.map((b) => b[3]).join(''),
       k: paths,
@@ -2714,7 +2751,7 @@ class World {
   }
   static load(d) {
     if (!d || !(d.v >= 1 && d.v <= 4)) return null;
-    const w = new World(d.seed, !d.t, BIOMES[d.bio] ? d.bio : 'desert'),
+    const w = new World(d.seed, !d.t, BIOMES[d.bio] ? d.bio : 'desert', (d.bio || 'desert') === 'desert' && !d.rv),
       { goals } = w.bio;
     World.F.forEach(([k, m], n) => d.f[n] && unpack(d.f[n], w[k], m));
     if (w.bio.cold) w.temp.forEach((v, i) => (w.temp[i] = v - FROST));

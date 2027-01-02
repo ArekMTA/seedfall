@@ -800,20 +800,17 @@ for (const seed of seeds('desert')) {
       c.food.fill(9);
       assert.deepEqual(Object.keys(c.known), [FIRST]);
       assert(!c.make(DISHES.find((d) => d.id === 'tart')), 'you cannot make what you do not know');
-      const [first, second] = [c.mix(F('fig', 'grain')), c.mix(F('fig', 'syrup'))];
-      assert(
-        /run down the sides/.test(first.say) && !first.near && c.food[F('fig')[0]] === 7,
-        'first a tasting note: ' + first.say,
-      );
+      const [first, second] = [c.mix(F('fig', 'grain')), c.mix(F('grain', 'wolfberry'))];
+      assert(/bright red note/.test(first.say) && !first.near && c.food[F('fig')[0]] === 8, 'first a tasting note: ' + first.say);
       assert(/So close/.test(second.say) && !c.hunch.tart, second.say);
       const third = c.mix(F('fig', 'grain'));
-      assert(/sweet and sticky/.test(third.say) && third.near === 'tart', 'then what it is like: ' + third.say);
+      assert(/near a tomato/.test(third.say) && third.near === 'tart', 'then what it is like: ' + third.say);
       const named = new RegExp(FOODS.map((f) => f.name.toLowerCase()).join('|'));
       for (const q of [first, second, third]) assert(!named.test(q.say), 'no names yet: ' + q.say);
       c.mix(F('fig', 'grain'));
       assert(named.test(c.mix(F('fig', 'grain')).say), 'and after a few more tries, the food itself');
-      assert.equal(c.mix(F('fig', 'grain', 'syrup')).fresh, true);
-      assert(c.known.tart && !c.hunch.tart && !c.mix(F('fig', 'grain', 'syrup')).fresh);
+      assert.equal(c.mix(F('fig', 'grain', 'wolfberry')).fresh, true);
+      assert(c.known.tart && !c.hunch.tart && !c.mix(F('fig', 'grain', 'wolfberry')).fresh);
       c.mix(F('pod', 'salt'));
       const kept = World.load(JSON.parse(JSON.stringify(c.save())));
       assert.deepEqual([kept.known, kept.hunch, [...kept.tried]], [c.known, c.hunch, [...c.tried]]);
@@ -909,7 +906,7 @@ for (const seed of seeds('desert')) {
       }
       // Whatever you put in, it goes wrong in a way that has a name, and always the same way
       const seen = {};
-      for (let m = 1; m < 1 << FOODS.length; m += 1 + ((m * 7) % 4001)) {
+      for (let m = 1; m < 2 ** FOODS.length; m += 1 + ((m * 7) % 16001)) {
         const ks = FOODS.map((f, k) => k).filter((k) => (m >> k) & 1);
         if (ks.length > TRAY || dishOf(ks) >= 0) continue;
         const f = flopOf(ks);
@@ -1040,7 +1037,7 @@ for (const seed of seeds('desert')) {
   // Clay: open desert seals up once it rains, plants and stones prevent it, clay breakers can start in the worst of it,
   // and rubble from a cliff mends it. Planets clogged by the old rules start to heal when they are opened.
   {
-    const p = new World(seed),
+    const p = new World(seed, false, 'desert', true), // as it was before the flood plain
       open = Array.from({ length: N }, (_, i) => i).filter((i) => p.cliff[i] < 0.1 && p.gravel[i] < 0.1 && p.clay0[i] < 12),
       mean = (a, on) => on.reduce((t, i) => t + a[i], 0) / on.length,
       [sandy, stony] = [open.filter((i) => p.stone[i] < 0.2), open.filter((i) => p.stone[i] > 0.7)],
@@ -1074,7 +1071,7 @@ for (const seed of seeds('desert')) {
       }
     assert(p.seal(i) > 0.9 && p.seal(kept[0]) < 0.1, 'wild seeds bounce off hard clay');
     // Rubble
-    const young = new World(seed),
+    const young = new World(seed, false, 'desert', true),
       h = young.hopper;
     let v = 0;
     for (let c = 0; c < FN && v < 3; c++)
@@ -1092,7 +1089,7 @@ for (const seed of seeds('desert')) {
     const old = p.save();
     delete old.cal;
     const q = World.load(JSON.parse(JSON.stringify(old))),
-      full = new World(seed);
+      full = new World(seed, false, 'desert', true);
     full.clay.fill(100);
     full.silty.fill(0);
     const d = full.save();
@@ -1106,6 +1103,45 @@ for (const seed of seeds('desert')) {
     for (let t = 0; t < 30; t++) m.tick();
     for (const [k] of World.F) assert(m[k].every(Number.isFinite), `${k} stays a number on solid clay`);
     assert(m.pool.every(Number.isFinite) && m.elev.every(Number.isFinite));
+  }
+
+  // The flood plain: it follows the river, mud comes back under trees, and plants that break clay keep it out.
+  // Trees and shrubs stand apart away from the banks. Planets from before it keep their rules, plants and goals
+  {
+    const p = new World(seed),
+      all = Array.from({ length: N }, (_, i) => i).filter((i) => p.cliff[i] < 0.1 && p.gravel[i] < 0.1),
+      [low, high] = [all.filter((i) => p.plain[i] > 0.9), all.filter((i) => p.plain[i] < 0.05)],
+      mean = (a, on) => on.reduce((t, i) => t + a[i], 0) / on.length;
+    assert(low.length > N * 0.1 && high.length > N * 0.1, `flood plain ${low.length}, upland ${high.length}`);
+    assert(mean(p.ground0, low) > mean(p.ground0, high) * 1.5, 'deep water follows the river');
+    for (const i of all) [p.sp[2][i], p.size[2][i]] = [idx('cottonwood') + 1, 0.8];
+    const mixed = low.filter((i) => i % 2);
+    for (const i of mixed) [p.sp[0][i], p.size[0][i]] = [idx('deergrass') + 1, 1];
+    p.water.fill(30);
+    p.soil.fill(25);
+    p.rained = 1;
+    for (let t = 0; t < 1000; t++) p.weather();
+    const [trees, both, dry] = [low.filter((i) => !(i % 2)), mixed, high].map((on) => mean(p.clay, on));
+    console.log(
+      `   flood plain: clay under trees ${trees.toFixed(0)}%, with deergrass ${both.toFixed(0)}%, upland ${dry.toFixed(0)}%`,
+    );
+    assert(trees > 42 && both < 38 && dry < 25, 'mud comes back unless something breaks it up');
+    // Three trees about: up there they fill the ground, on the bank there is room for more
+    const q = new World(seed),
+      inside = (i) => i % W > 6 && i % W < W - 6 && i > 6 * W && i < N - 6 * W,
+      [up, bank] = [high.find(inside), all.find((i) => inside(i) && p.verge[i] > 0.9)];
+    for (const i of [up, bank]) for (const d of [-2, 2, W * 2]) [q.sp[2][i + d], q.size[2][i + d]] = [idx('mesquite') + 1, 0.8];
+    assert(q.hush(idx('willow'), up) > 0.9 && q.hush(idx('willow'), bank) < 0.6, 'trees stand closer on the banks');
+    const again = World.load(JSON.parse(JSON.stringify(p.save())));
+    assert(again.muddy && again.plain.every((v, i) => v === p.plain[i]), 'the plain is there again');
+    const was = new World(seed, false, 'desert', true),
+      then = World.load(JSON.parse(JSON.stringify(was.save())));
+    for (const o of [was, then])
+      assert(!o.muddy && o.kinds.includes(idx('kapok')) && o.bio.goals.some((g) => g.id === 'saguaro') && o.bio.id === 'desert');
+    assert(!p.kinds.includes(idx('kapok')) && p.kinds.includes(idx('radish')));
+    const unmarked = was.save();
+    delete unmarked.rv;
+    assert(!World.load(JSON.parse(JSON.stringify(unmarked))).muddy, 'saves from before keep the old rules');
   }
 
   // Erosion, one force at a time. Plants are frozen in place so only the ground changes.
@@ -1280,7 +1316,9 @@ for (const seed of seeds('desert')) {
             q > 0.5 &&
             w.seeds[k] &&
             w.room(k, i) &&
-            (now = s.stage * 0.5 + q + w.rand() * 1.3 + (GOALS[w.goal] && GOALS[w.goal].text.includes(s.id) ? 1.5 : 0)) > score
+            (now =
+              s.stage * 0.5 + q + w.rand() * 1.3 + (w.bio.goals[w.goal] && w.bio.goals[w.goal].text.includes(s.id) ? 1.5 : 0)) >
+              score
           ) {
             score = now;
             pick = k;
@@ -1301,7 +1339,7 @@ for (const seed of seeds('desert')) {
           JSON.stringify(w.stats.grown),
       );
   }
-  const nth = GOALS.findIndex((g) => g.id === 'rain') + 1;
+  const nth = w.bio.goals.findIndex((g) => g.id === 'rain') + 1;
   console.log('   first rain: year', (w.rained / LAP).toFixed(1), 'showers since', w.showers, `goal ${reached[nth]}`);
   assert(w.rained > 2 * LAP && w.rained < 20 * LAP, 'rain should be earned, but not take for ever');
   console.log(
@@ -1381,7 +1419,7 @@ for (const seed of seeds('savanna')) {
     share = (w, k) => w.share(k);
   let w = new World(seed, false, 'savanna');
   assert(
-    w.kinds.length === 14 && w.kinds.filter((k) => BIOMES.desert.kinds.includes(k)).length === 9,
+    w.kinds.length === 14 && w.kinds.filter((k) => BIOMES.desert.kinds.includes(k)).length === 4,
     'shares plants with the next place',
   );
   assert(!w.course.length && w.cliff.filter((c) => c > 0.3).length < N * 0.05, 'flat, and no river');
@@ -1484,7 +1522,7 @@ for (const seed of seeds('crater')) {
   const home = new World(seed);
   let w = new World(seed, false, 'crater');
   assert(
-    w.kinds.every((k) => SPECIES[k].lives.includes('crater')) && w.kinds.filter((k) => home.kinds.includes(k)).length === 5,
+    w.kinds.every((k) => SPECIES[k].lives.includes('crater')) && w.kinds.filter((k) => home.kinds.includes(k)).length === 3,
     'its own plants grow there, and a few that suit both places',
   );
   // Hardly a breath of wind, no river, and vents where nothing can root

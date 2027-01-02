@@ -35,6 +35,9 @@ const FOODS = [
   { id: 'baobab', name: 'Baobab fruit', is: 'chalky, and sour enough to tingle', from: { baobab: 5 } },
   { id: 'birch', name: 'Birch syrup', is: 'dark and sweet, tapped from a trunk', from: { birch: 3 } },
   { id: 'juniper', name: 'Juniper berries', is: 'that tastes the way a forest smells', from: { juniper: 3 } },
+  // And the riverlands
+  { id: 'radish', name: 'Radishes', is: 'crisp and peppery', from: { radish: 2 } },
+  { id: 'wolfberry', name: 'Wolfberries', is: 'red and bright, somewhere near a tomato', from: { wolfberry: 3 } },
 ];
 // What older pantries held, and what it counts as now
 const SWAPS = { heart: 'syrup', pea: 'bean', seed: 'grain', nut: 'peanut', shoot: 'salt', fern: 'salt', lupini: 'beans' };
@@ -103,7 +106,7 @@ const DISHES = [
   {
     id: 'caramel',
     name: 'Caramel ice cream',
-    need: { pod: 4, syrup: 2, salt: 1 },
+    need: { pod: 4, date: 2, salt: 1 },
     wish: 'something cold, running down my wrist',
     memory: 'It is running down my wrist faster than I can eat it. I am five, and there is a whole afternoon left.',
   },
@@ -178,14 +181,14 @@ const DISHES = [
   {
     id: 'pudding',
     name: 'Sticky date pudding',
-    need: { date: 4, grain: 2, syrup: 2 },
+    need: { date: 4, grain: 2, pod: 1 },
     wish: 'something sticky, with two spoons',
     memory: 'Two spoons, one bowl. You are looking at the last bit. I am looking at you looking.',
   },
   {
     id: 'tart',
     name: 'Fig tart',
-    need: { fig: 4, grain: 2, syrup: 1 },
+    need: { fig: 4, grain: 2, wolfberry: 1 },
     wish: 'that bakery window',
     memory: 'A bakery window, in a town I am only passing through. The train is not for an hour.',
   },
@@ -199,7 +202,7 @@ const DISHES = [
   {
     id: 'cookies',
     name: 'Cookies, still soft',
-    need: { grain: 3, pod: 3, syrup: 1 },
+    need: { grain: 3, pod: 3 },
     wish: 'the plate that was only for visitors',
     memory: 'The good plate, out for visitors. There are no visitors. You slide it one inch closer.',
   },
@@ -227,16 +230,59 @@ const DISHES = [
   {
     id: 'fruit',
     name: 'Fruit salad',
-    need: { pear: 2, fig: 2, date: 2 },
+    need: { wolfberry: 2, fig: 2, date: 2 },
     wish: 'the bowl with the chip in it',
     memory: 'The bowl with the chip in it. Somebody has been through already and had all the good bits.',
   },
   {
     id: 'cake',
     name: 'Birthday cake',
-    need: { grain: 4, syrup: 3, pear: 2, fig: 2, date: 2 },
+    need: { grain: 4, date: 3, fig: 2, wolfberry: 2 },
     wish: 'candles',
     memory: 'Somebody gets the lights. Everyone breathes in to sing.',
+  },
+  {
+    id: 'pickles',
+    name: 'Pickled radishes',
+    need: { radish: 3, salt: 2 },
+    wish: 'the jar at the back, the one nobody could open',
+    memory: 'You tap the lid on the worktop twice and hand it to me, as if that helped. It opens. You say you loosened it.',
+  },
+  {
+    id: 'toastie',
+    name: 'Radishes on toast',
+    need: { radish: 2, grain: 2, salt: 1 },
+    wish: 'something standing up, before anyone else was awake',
+    memory: 'Eaten standing up, by the back door, in somebody else’s boots. The tap is still running outside.',
+  },
+  {
+    id: 'tacos',
+    name: 'Tacos',
+    need: { radish: 2, bean: 3, grain: 3 },
+    wish: 'food you have to lean over',
+    memory: 'Three of us on one wall, all leaning forward. Most of it is on the pavement. Same again?',
+  },
+  {
+    id: 'jug',
+    name: 'Red cordial',
+    drink: true,
+    need: { wolfberry: 4 },
+    wish: 'a jug on the grass, and a wasp to go with it',
+    memory: 'A jug on the grass with a saucer over it. Your top lip is red. So is everybody’s.',
+  },
+  {
+    id: 'leather',
+    name: 'Fruit leather',
+    need: { wolfberry: 3, fig: 2 },
+    wish: 'something flat, swapped at a school gate',
+    memory: 'You want two of mine for one of yours. We have been over this. It is not worth two.',
+  },
+  {
+    id: 'granola',
+    name: 'Granola',
+    need: { grain: 3, wolfberry: 2, date: 1 },
+    wish: 'a Sunday with nothing in it',
+    memory: 'The radio is on low. Nobody has anywhere to be. You are picking the red ones out of mine.',
   },
   // Things that need the crater, some of them together with the desert
   {
@@ -650,6 +696,7 @@ const FIRST = 'bread'; // the one recipe the ship comes with
 const REAL = DISHES.filter((d) => !d.secret); // the ones that count
 const PARTS = DISHES.map((d) => FOODS.map((f, k) => k).filter((k) => d.need[FOODS[k].id])); // the foods in each dish, as places in FOODS
 const dishOf = (ks) => DISHES.findIndex((d, n) => PARTS[n].length === ks.length && ks.every((k) => PARTS[n].includes(k)));
+// One bit for each food, so there is room for 32 of them
 const maskOf = (ks) => ks.reduce((a, k) => a | (1 << k), 0);
 /* The dish you were nearest to. hidden(n): it is still to be found, and every food in it can be had.
    Returns [its place in DISHES, what it shares with the tray, what it lacks, what doesn't belong], or null */
@@ -701,6 +748,8 @@ const TASTE = {
   gum: ['It gives up at the first bite. It ought to put up a fight.', 'You are still chewing. You will be for some time.'],
   baobab: ['Too polite. It should tingle at the sides of your tongue.', 'Chalky, and it makes one eye shut.'],
   birch: ['It is missing a dark, woody sort of sweetness.', 'Like licking a very sweet tree.'],
+  radish: ['Too gentle. It wants a cold, peppery bite.', 'It snaps, and then it stings.'],
+  wolfberry: ['There is a bright red note missing, halfway to a tomato.', 'Tart, and oddly like ketchup.'],
   juniper: ['There is no outdoors in it. It wants a breath of the woods.', 'Like a hedge.'],
   pinenut: ['It could be richer. A buttery crunch, now and then.', 'Oily, and it gets between your teeth.'],
 };
@@ -786,13 +835,13 @@ const FLOPS = [
   { id: 'wobble', of: ['salt', 'bean', 'blossom'], names: ['Pond', 'Salad, technically', 'It moved first'], sound: 'splat' },
   {
     id: 'puddle',
-    of: ['pear', 'fig', 'banana', 'pineapple', 'strawberry', 'blueberry', 'apple', 'melon'],
+    of: ['pear', 'fig', 'banana', 'pineapple', 'strawberry', 'blueberry', 'apple', 'melon', 'wolfberry'],
     names: ['Puddle of the day', 'Smoothie, sort of', '{a}, but flatter'],
     sound: 'splat',
   },
   {
     id: 'fizz',
-    of: ['ginger', 'vanilla', 'mint', 'baobab', 'juniper'],
+    of: ['ginger', 'vanilla', 'mint', 'baobab', 'juniper', 'radish'],
     names: ['It should not be hissing', 'Hold it away from your face', 'Lively'],
     sound: 'hiss',
   },

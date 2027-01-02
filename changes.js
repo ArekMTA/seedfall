@@ -2,6 +2,24 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 15,
+    date: '2 January 2027',
+    title: 'The river decides',
+    parts: {
+      New: [
+        'The Riverlands grow in bands now: shady woods along the banks, tall golden grass across the flood plain, and dry scrub under the mesas.',
+        'Floods keep leaving mud on the low ground, and it sets into clay. Trees on their own stay stunted in it. Mix in plants that break it up.',
+        'Three new plants: wild radish, giant sacaton and wolfberry. The cactuses and other dry plants live in the open desert, and the kapok in the crater.',
+        'Two new ingredients and six new dishes.',
+      ],
+      Better: [
+        'Cattails grow taller, and can stand in water up to about a metre deep.',
+        'The six sweet dishes of the Riverlands can be made from what grows there. Recipes you know stay known.',
+        'Planets you began in the Riverlands before this keep their old land and plants. Begin a new planet to see the new one.',
+      ],
+    },
+  },
+  {
     id: 14,
     date: '2 January 2027',
     title: 'The open desert',

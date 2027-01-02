@@ -294,7 +294,7 @@ const SPECIES = [
     note: 'Fills in beneath the trees, where the pioneers can no longer get enough sun.',
     needs: {
       clay: [_, _, 75, 130],
-      water: [13, 20, 75, 92],
+      water: [19, 28, 75, 92],
       soil: [13, 20, X, X],
       nitro: [11, 17, X, X],
       wind: [_, _, 5.5, 8],
@@ -317,7 +317,7 @@ const SPECIES = [
     reach: 5,
     note: 'Wants damp ground and softer air. A sign that the climate itself is turning.',
     needs: {
-      clay: [_, _, 38, 68],
+      clay: [_, _, 35, 62],
       water: [19, 28, 90, 99],
       soil: [14, 22, X, X],
       nitro: [13, 20, X, X],
@@ -326,7 +326,7 @@ const SPECIES = [
       shade: [_, _, 60, 88],
       temp: [_, _, 35.2, 39],
     },
-    gives: { shade: 0.72, block: 0.6, litter: 42, fix: 2, sweat: 0.95, hold: 0.35, bind: 0.7, loosen: 0.45 },
+    gives: { shade: 0.72, block: 0.6, litter: 42, fix: 2, sweat: 0.95, hold: 0.35, bind: 0.7, loosen: 0.15 },
   },
   {
     id: 'cottonwood',
@@ -342,7 +342,7 @@ const SPECIES = [
     reach: 6,
     note: 'A giant that breathes out water by the barrel. Needs deep soil, and humid air to start in.',
     needs: {
-      clay: [_, _, 60, 110],
+      clay: [_, _, 32, 58],
       water: [28, 40, 96, X],
       soil: [21, 30, X, X],
       nitro: [15, 22, X, X],
@@ -351,7 +351,7 @@ const SPECIES = [
       shade: [_, _, 65, 90],
       temp: [_, _, 33.8, 37.4],
     },
-    gives: { shade: 0.88, block: 0.85, litter: 52, fix: -3, sweat: 1, hold: 0.45, bind: 0.75, loosen: 0.6 },
+    gives: { shade: 0.88, block: 0.85, litter: 52, fix: -3, sweat: 1, hold: 0.45, bind: 0.75, loosen: 0.15 },
   },
   {
     id: 'fanpalm',
@@ -375,7 +375,7 @@ const SPECIES = [
       shade: [_, _, 55, 85],
       temp: [_, _, 36.8, 41],
     },
-    gives: { shade: 0.5, block: 0.4, litter: 30, fix: 0, sweat: 0.72, hold: 0.25, bind: 0.5, loosen: 0.2 },
+    gives: { shade: 0.5, block: 0.4, litter: 30, fix: 0, sweat: 0.72, hold: 0.25, bind: 0.5, loosen: 0.1 },
   },
   {
     id: 'fig',
@@ -391,7 +391,7 @@ const SPECIES = [
     reach: 5,
     note: 'Spreads wider than it is tall, propped on roots that hang from its branches. One old tree is a whole grove.',
     needs: {
-      clay: [_, _, 60, 110],
+      clay: [_, _, 32, 58],
       water: [28, 41, 97, X],
       soil: [16, 26, X, X],
       nitro: [7, 14, X, X],
@@ -400,7 +400,7 @@ const SPECIES = [
       shade: [_, _, 88, 100],
       temp: [_, _, 33.8, 37.4],
     },
-    gives: { shade: 0.88, block: 0.8, litter: 50, fix: 5, sweat: 1, hold: 0.45, bind: 0.85, loosen: 0.6 },
+    gives: { shade: 0.88, block: 0.8, litter: 50, fix: 5, sweat: 1, hold: 0.45, bind: 0.85, loosen: 0.15 },
   },
   {
     id: 'kapok',
@@ -439,7 +439,7 @@ const SPECIES = [
     reach: 2,
     note: 'Lives only in deep shade, still air and wet soil. If this grows, the desert has become an oasis.',
     needs: {
-      clay: [_, _, 42, 72],
+      clay: [_, _, 34, 62],
       water: [25, 35, 98, X],
       soil: [30, 40, X, X],
       hum: [23, 31, X, X],

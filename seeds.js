@@ -243,6 +243,43 @@ const SEED_ART = (() => {
       line(c, 'M30 26Q40 30 46 42', '#a8743a', 5);
       shine(c, -24, -24, 3, 9, 0.7);
     },
+    // Nearly round, with the crease where the root will come out
+    radish(c) {
+      const p = P('M-4-42C22-46 44-26 42 2C40 30 20 44-4 42C-30 40-44 20-42-4C-40-26-26-40-4-42Z');
+      rim(c, [p]);
+      fill(c, p, '#e09a72', '#8a3c2c');
+      line(c, 'M30-26Q4-8 12 34', 'rgba(90,30,20,.55)', 4);
+      for (let i = 0; i < 9; i++)
+        dot(c, Math.cos(i * 2.4) * 8 * Math.sqrt(i) - 8, Math.sin(i * 2.4) * 8 * Math.sqrt(i), 1.9, 'rgba(90,30,20,.4)');
+      shine(c, -18, -22, 4, 10, 0.7);
+    },
+    // A slim grain, still between its two husks
+    rivergrass(c) {
+      const l = P('M-2 50C-34 34-34-14-12-52C-2-30 2 10-2 50Z'),
+        r = P('M2 50C34 34 34-14 12-52C2-30-2 10 2 50Z'),
+        p = P('M0-34C14-18 14 24 0 42C-14 24-14-18 0-34Z');
+      rim(c, [l, r, p]);
+      fill(c, l, '#fbe9b4', '#c9a050');
+      fill(c, r, '#f3dc9c', '#b88d42');
+      line(c, 'M-14-38Q-26-4-10 38M14-38Q26-4 10 38', 'rgba(130,88,36,.5)', 2.5);
+      fill(c, p, '#e2a55e', '#8f5526', -3, -10, 44);
+      shine(c, -3, -8, 2.2, 9, 0.05);
+    },
+    // Flat and bent like a kidney, with a pitted skin
+    wolfberry(c) {
+      const p = P('M-14-40C18-48 44-24 40 8C36 36 8 46-16 38C-34 32-32 14-20 6C-12 0-16-8-26-12C-40-18-34-36-14-40Z');
+      rim(c, [p]);
+      fill(c, p, '#ffe6a0', '#cf9440');
+      for (let i = 0; i < 12; i++)
+        dot(
+          c,
+          10 + Math.cos(i * 2.4) * 7.4 * Math.sqrt(i),
+          Math.sin(i * 2.4) * 9.5 * Math.sqrt(i) - 2,
+          2.2,
+          'rgba(140,86,30,.5)',
+        );
+      shine(c, -6, -28, 9, 3.5, -0.2);
+    },
     // A rust-red grain with a long awn that winds itself into the ground
     oatgrass(c) {
       const a = 'M4-10Q-10-26 6-36Q20-46 4-58',

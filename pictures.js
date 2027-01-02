@@ -903,6 +903,63 @@ const { FOOD_ART, DISH_ART, DECK_ART, flopArt } = (() => {
         part(put(tile(32, 14, 4), -7, -41), '#d9a870', '#8a5430'),
       );
     },
+    // A bunch of three, tied by their leaves
+    radish: (c) => {
+      const r = (x, y, a, s) => [
+        cord(`M${x + Math.sin(-a) * 22 * s} ${y + Math.cos(a) * 22 * s}q${-a * 14} 12 ${-a * 10} 24`, 3.5, '#f6e6ea'),
+        part(
+          put('M0-22C18-22 24-6 20 8C16 20 6 26 0 32C-6 26-16 20-20 8C-24-6-18-22 0-22Z', x, y, a, s),
+          '#ff8fa6',
+          '#c22c55',
+          (c) => {
+            c.save();
+            c.translate(x, y);
+            c.rotate(a);
+            c.scale(s, s);
+            fill(c, P('M-22 14Q0 4 22 14L0 40Z'), '#fff6f4', '#f0c4d0', 0, 16, 26);
+            shine(c, -10, -8, 3, 7, 0.4);
+            c.restore();
+          },
+          x - 6,
+          y - 8,
+          34 * s,
+        ),
+      ];
+      paint(
+        c,
+        part(put(leafy(46, 15), -6, -12, -0.75), '#b6dc7c', '#3f7f3f'),
+        part(put(leafy(46, 15), 6, -12, 0.75), '#a9d274', '#3a7a3c'),
+        part(put(leafy(50, 15), 0, -12, 0), '#c4e48a', '#4a8a42', (c) => line(c, 'M0-14V-52', 'rgba(50,100,50,.5)', 3)),
+        r(-25, 6, 0.42, 0.92),
+        r(25, 6, -0.42, 0.92),
+        r(0, 12, 0, 1.05),
+      );
+    },
+    // Long red berries hanging from a twig
+    wolfberry: (c) => {
+      const b = (x, y, a) =>
+        part(
+          put('M0-20C11-18 13 2 9 13C6 22-6 22-9 13C-13 2-11-18 0-20Z', x, y, a),
+          '#ff9a62',
+          '#c3221f',
+          (c) => shine(c, x - 3, y - 6, 2.4, 6, 0.2),
+          x - 3,
+          y - 8,
+          30,
+        );
+      paint(
+        c,
+        cord('M-52-34Q-4-52 52-30', 6, '#a07a52'),
+        part(put(leafy(34, 10), -34, -40, -0.5), '#c0dc98', '#5f8a4a'),
+        part(put(leafy(34, 10), 6, -44, 0.35), '#b4d488', '#557f44'),
+        part(put(leafy(30, 9), 38, -36, 0.9), '#c0dc98', '#5f8a4a'),
+        cord('M-32-38V-20M-10-43V-8M14-42V-22M36-36V-10', 3, '#8a9a5a'),
+        b(-32, 0, 0.1),
+        b(36, 10, -0.12),
+        b(14, -2, 0),
+        b(-10, 16, 0.05),
+      );
+    },
     // Blue and dusty, between needles
     juniper: (c) => {
       const b = (x, y, r) =>
@@ -2128,6 +2185,147 @@ const { FOOD_ART, DISH_ART, DECK_ART, flopArt } = (() => {
         part(oval(27, 7, 0, -38), '#fbfff6', '#c4dccc'),
         part(put(leafy(28, 9), -6, -36, -0.55), '#b4ecae', '#3c9a64'),
         part(put(leafy(25, 8), -4, -36, 0.35), '#a2e0a4', '#358f5c'),
+      );
+    },
+    // A jar with the lid off
+    pickles: (c) => {
+      const d = (x, y, a) => [
+        part(oval(13, 11, x, y), '#ffe6ec', '#f09ab2', (c) => {
+          c.strokeStyle = '#d83a66';
+          c.lineWidth = 4;
+          c.stroke(oval(12, 10, x, y));
+          line(c, `M${x - 4} ${y}h8M${x} ${y - 4}v8`, 'rgba(216,58,102,.35)', 2);
+        }),
+      ];
+      paint(
+        c,
+        part('M-34-26C-42-20-42-10-42 0V36Q-42 52-26 52H26Q42 52 42 36V0C42-10 42-20 34-26Z', '#fff0f2', '#eab0c0'),
+        d(-20, 32),
+        d(8, 36),
+        d(26, 18),
+        d(-4, 12),
+        d(-26, 4),
+        d(18, -6),
+        part('M-36-42H36V-26H-36Z', '#fffaf0', '#cbbfae', (c) => line(c, 'M-36-34H36', 'rgba(120,96,66,.4)', 3)),
+      );
+      line(c, 'M-35-6V34', 'rgba(255,255,255,.85)', 5);
+    },
+    // Two, leaning on each other
+    tacos: (c) => {
+      const t = (x, y, a) => [
+        part(put('M-36 4C-40-20-20-38 2-38C26-38 42-18 36 4Z', x + 5, y - 7, a), '#a9d86a', '#4f8f3a'),
+        ...[
+          [-20, -26],
+          [0, -33],
+          [20, -25],
+        ].map(([u, v]) =>
+          part(put(oval(9, 8), x + u + 4, y + v - 2, a), '#ffdfe6', '#e0557c', (c) => dot(c, x + u + 4, y + v - 2, 5, '#fff4f4')),
+        ),
+        part(put(oval(6, 8), x - 9, y - 29, a + 0.4), '#c98a5a', '#6a3a22'),
+        part(put(oval(6, 8), x + 12, y - 30, a - 0.4), '#c98a5a', '#6a3a22'),
+        part(put('M-40 16C-42-14-22-30 0-30C22-30 42-14 40 16Q0 24-40 16Z', x, y, a), '#ffe2a0', '#d39a48', (c) =>
+          strew(c, 10, x, y, 32, 18, (u, v, i) => dot(c, u, v, 2.4 + (i % 3), 'rgba(160,96,36,.35)')),
+        ),
+      ];
+      paint(c, plate(40), t(-8, 10, -0.16), t(14, 28, 0.1));
+    },
+    jug: (c) => {
+      paint(
+        c,
+        part('M-27-34L-20 46Q0 56 20 46L27-34Z', '#fff2ea', '#e9c4b6', (c) => {
+          fill(c, P('M-30-14Q0-8 30-14L22 60H-22Z'), '#ff8a66', '#c0282a', -8, 0, 60);
+          for (const [x, y, a] of [
+            [-8, 2, 0.3],
+            [9, 14, -0.4],
+          ]) {
+            c.fillStyle = 'rgba(255,255,255,.45)';
+            c.fill(put(tile(16, 16, 4), x, y, a));
+          }
+          shine(c, -17, 10, 2.8, 16, -0.08);
+        }),
+        part(oval(27, 7, 0, -34), '#fffaf4', '#e6cfc0', null, -8, -36, 40),
+        part(put(leafy(26, 9), 16, -34, 0.6), '#b6dc7c', '#3f7f3f'),
+        part(put('M0-14C8-12 9 2 6 9C4 15-4 15-6 9C-9 2-8-12 0-14Z', 20, -30, -0.5), '#ff9a62', '#c3221f'),
+      );
+    },
+    // A strip of it, already unrolling
+    leather: (c) => {
+      paint(
+        c,
+        part('M-14 28C14 20 34 34 58 20V42C34 54 10 42-14 50Z', '#ff8a5e', '#b3202c', (c) =>
+          strew(c, 9, 22, 35, 32, 8, (x, y) => dot(c, x, y, 1.9, '#ffe0a8')),
+        ),
+        part('M-52-22C-52-38 12-38 12-22V36C12 52-52 52-52 36Z', '#ff8a5e', '#a81c2a', (c) => {
+          strew(c, 14, -20, 14, 28, 26, (x, y) => dot(c, x, y, 1.9, '#ffe0a8'));
+          shine(c, -42, 6, 3.5, 16, 0);
+        }),
+        part(oval(32, 12, -20, -22), '#ffb48a', '#d04a3a', (c) => {
+          c.strokeStyle = 'rgba(140,20,30,.65)';
+          c.lineWidth = 3;
+          for (const k of [0.74, 0.46, 0.2]) c.stroke(oval(32 * k, 12 * k, -20, -22));
+        }),
+      );
+    },
+    // Radishes, butter-pale, in a row on bread
+    toastie: (c) => {
+      paint(
+        c,
+        plate(38),
+        part(
+          'M-44-22C-56-44-20-50 0-44C20-50 56-44 44-22C50 0 46 22 40 34Q0 44-40 34C-46 22-50 0-44-22Z',
+          '#ffe7b4',
+          '#c08a46',
+          (c) =>
+            fill(
+              c,
+              P('M-36-22C-44-36-16-42 0-36C16-42 44-36 36-22C42-2 38 18 33 27Q0 35-33 27C-38 18-42-2-36-22Z'),
+              '#fff8dc',
+              '#f0d494',
+              -10,
+              -14,
+              60,
+            ),
+        ),
+        [
+          [-20, -18],
+          [4, -22],
+          [24, -12],
+          [-24, 6],
+          [0, 2],
+          [22, 12],
+        ].map(([x, y]) =>
+          part(oval(13, 12, x, y), '#fffafa', '#f6d3dc', (c) => {
+            c.strokeStyle = '#d83a66';
+            c.lineWidth = 5;
+            c.stroke(oval(13, 12, x, y));
+            strew(c, 4, x, y, 7, 6, (u, v) => {
+              c.fillStyle = '#c9b8b0';
+              c.fillRect(u, v, 2.4, 2.4);
+            });
+          }),
+        ),
+      );
+    },
+    granola: (c) => {
+      paint(
+        c,
+        bowl('#f6ead0', '#b99a6c', '#fffdf4', '#e8dcc0', '#c9603c'),
+        [
+          [-28, -6],
+          [-12, -11],
+          [6, -6],
+          [22, -11],
+          [32, -3],
+          [-18, 1],
+          [14, 2],
+          [-2, 2],
+        ].map(([x, y], i) => part(put(oval(9, 6), x, y, i), '#f0c27a', '#a8682e')),
+        [
+          [-22, -14],
+          [0, -15],
+          [25, -14],
+        ].map(([x, y], i) => part(put(oval(5, 8), x, y, 0.8 - i), '#ff9a62', '#c3221f')),
+        cord('M30-10L50-44', 7, '#e3dccb'),
       );
     },
     // The lid has just come off

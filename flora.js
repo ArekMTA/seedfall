@@ -1254,9 +1254,9 @@ const FLORA = {
       ring(clumps, (a, d) => {
         const x = Math.cos(a) * d * wide,
           z = Math.sin(a) * d * wide,
-          tall = g.dice(0.66, 1.2),
+          tall = g.dice(1, 1.7),
           heads = Math.floor(g.dice(0, 5.4));
-        g.tuft(x, z, g.less(g.dice(12, 21)), 1.95 * tall, 0.42, 0.032, C('#3f7a48', '#4f8b4d'), C('#92c06a', '#aace78'), {
+        g.tuft(x, z, g.less(g.dice(12, 21)), 1.95 * tall, 0.46, 0.036, C('#3f7a48', '#4f8b4d'), C('#92c06a', '#aace78'), {
           droop: 0.3,
           ao: 0.3,
         });
