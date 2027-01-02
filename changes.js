@@ -2,6 +2,21 @@
    id goes up by one each time. Whoever has not seen the newest is shown it when the game opens (`news` in main.js). */
 const CHANGES = [
   {
+    id: 16,
+    date: '2 January 2027',
+    title: 'A planet worth looking at',
+    parts: {
+      New: [
+        'The planet has seas, rivers and ice caps now. It starts out barren, and every goal you meet shows from space: green around that place, then clouds, then green along the coasts.',
+        'Places you finished keep spreading as the others come alive. There are seven stages between barren and lush.',
+        'When you open the travel page you see the planet as you last saw it, and then what has changed.',
+      ],
+      Better: [
+        'A new tutorial for the open desert: shelter, feeding the ground, asking a plant what it lacks, and then your first grain, your first meal and your first tool, in your own time. You can replay it from the menu.',
+      ],
+    },
+  },
+  {
     id: 15,
     date: '2 January 2027',
     title: 'The river decides',

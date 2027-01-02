@@ -677,6 +677,12 @@
           chips.push(['', g.word]);
           if (g.held) chips.push(['poor', g.held]);
         }
+      } else if (!tool && found.length) {
+        // Empty hands: how the plant you are looking at is doing
+        const l = found[0],
+          k = world.sp[l][i] - 1;
+        t = here.join(', ');
+        progress(k, l, i, world.stature(l, i));
       } else if (tool in TERRA && world.cliff[i] > 0.5) {
         t = 'Cliff';
         if (tool === 'dig')
@@ -1607,6 +1613,19 @@
       get arriving() {
         return !!glide;
       },
+      // Whether a plant is in the crosshair
+      get looking() {
+        return !!aim && TALLEST.some((l) => world.sp[l][aim.i]);
+      },
+      get grain() {
+        return world.food[0];
+      },
+      get fed() {
+        return Object.keys(world.made).length > 0;
+      },
+      get tools() {
+        return Object.keys(world.tech).length;
+      },
       get week() {
         return world.week;
       },
@@ -1618,6 +1637,7 @@
         size = 0;
         setSeed(k, true);
       },
+      rest: () => setTool(null, true),
       scan: (on) => setLayer(on ? 'fit' : 'land'),
       time: setSpeed,
       praise: () => sound.note('pick', 5),
@@ -1645,7 +1665,7 @@
         hint(); // a month on one goal: show how to reach it again
       }
       // Enough for the first meal
-      if (!Object.keys(world.made).length && world.canMake(DISHES[0]))
+      if (!guide.going && !Object.keys(world.made).length && world.canMake(DISHES[0]))
         if (
           once(
             'bread',
@@ -1656,7 +1676,7 @@
         )
           return;
       // The first ripe seeds nearby
-      if (!notes.seen.ripe && !notes.seen.gather && tool !== 'gather') {
+      if (!guide.going && !notes.seen.ripe && !notes.seen.gather && tool !== 'gather') {
         const e = sower.ripe(world).find((e) => Math.hypot(e.x - me.x, e.z - me.z) < NEAR);
         if (e) {
           once(
@@ -1866,11 +1886,29 @@
             : 'Good food gives you ideas. Eat something new';
       go.lastChild.textContent = canFly() ? 'See the places on this planet' : 'The engine is broken. The workshop could fix it';
     }
-    // How green each place looks from space
+    // The share of its goals each place has met. It decides how the planet looks from space
+    const progress = () =>
+      Object.values(BIOMES).map((b) => {
+        const w = away[b.id]?.w;
+        return b === world.bio ? goalShare(b, world.goal) : w && !(b.mud && !w.rv) ? goalShare(b, w.goal) : 0;
+      });
+    /* Opening the travel page shows the planet as you last saw it, and then what has changed since */
+    const turnt = { from: [0, 0, 0, 0], to: [0, 0, 0, 0], t: 1 };
     function greened() {
-      flight.grown.set(
-        ...Object.keys(BIOMES).map((id) => clamp((id === world.bio.id ? green() : away[id] ? (away[id].green ?? 0.5) : 0) * 1.3)),
-      );
+      turnt.to = progress();
+      turnt.from = turnt.to.map((v, n) => Math.min(v, notes.planet?.[n] ?? 0));
+      turnt.t = still || turnt.to.every((v, n) => v === turnt.from[n]) ? 1 : -0.35; // a moment to take it in first
+      notes.planet = turnt.to;
+      const { stage } = planetOf(turnt.to),
+        { name, say } = PLANET[stage];
+      $('#stage').replaceChildren(el('b', '', name), say);
+      regreen(0);
+    }
+    function regreen(dt) {
+      turnt.t = Math.min(1, turnt.t + dt / 4);
+      const q = Math.max(0, turnt.t),
+        k = q * q * (3 - 2 * q);
+      flight.paint(planetOf(turnt.to.map((v, n) => turnt.from[n] + (v - turnt.from[n]) * k)));
     }
     // The planet with its places. Choose one to read about it; the first is somewhere you are not
     function places(id) {
@@ -2051,8 +2089,8 @@
         if (last) $('#last').textContent = `Back to last planet, year ${year(last.w.week)}`;
         $('#go').textContent = !begun && !world.week && !notes.lesson ? 'Begin' : 'Carry on';
         $('#new').hidden = !begun && !world.week && !last; // nothing to start over yet
-        $('#learn').hidden = world.bio.id !== FIRST_PLACE || (!guide.on && !begun && newcomer()); // Begin starts it by itself
-        $('#learn').textContent = guide.on ? 'Skip tutorial' : 'Tutorial';
+        $('#learn').hidden = world.bio.id !== FIRST_PLACE || (!guide.going && !begun && newcomer()); // Begin starts it by itself
+        $('#learn').textContent = guide.going ? 'Skip tutorial' : 'Tutorial';
         panel('');
         settings();
       }
@@ -2527,8 +2565,8 @@
               'The workshop in your ship can make one',
             );
       else if (k === 'Space') jump();
-      else if (guide.on && k === 'Enter') guide.next();
-      else if (guide.on && k === 'KeyK') guide.end();
+      else if (guide.going && k === 'Enter') guide.next();
+      else if (guide.going && k === 'KeyK') guide.end();
       else if (k === 'KeyH') hush(!quiet);
       else if (k === 'KeyT') setSpeed({ 0: 1, 1: 3, 3: 8, 8: 1 }[speed]);
       else if (k === 'KeyP') act.pause();
@@ -2611,7 +2649,7 @@
           show('flight');
         } else settleIn();
       } else if (b.id === 'learn') {
-        if (guide.on) guide.end();
+        if (guide.going) guide.end();
         else {
           if (!tool) setTool('plant', true);
           guide.begin();
@@ -2920,12 +2958,16 @@ void main(){
         z = clamp(C1.z + dirV.z * f, toZ(0.5), toZ(H - 0.5));
       }
       const i0 = hit ? tileAt(x, z) : -1;
-      if (i0 < 0 || quiet || (!tool && layer === 'land')) {
+      // Empty hands point at nothing but plants, and leave no circle
+      const to = i0 >= 0 && !tool && layer === 'land' ? sower.nearest(world, x, z) : null;
+      if (i0 < 0 || quiet || to?.d > 1.3) {
         if (aim) unaim();
         marks.visible = tool === 'gather' && !quiet;
         return;
       }
-      const key = `${i0},${tool},${seed},${size}` + (picking() ? `,${me.yaw.toFixed(2)},${me.pitch.toFixed(2)}` : ''),
+      const key =
+          `${to ? to.i * 6 + to.l : i0},${tool},${seed},${size}` +
+          (picking() ? `,${me.yaw.toFixed(2)},${me.pitch.toFixed(2)}` : ''),
         shaping = tool in TERRA;
       const exact = tool === 'plant' || tool === 'clear' || picking();
       if (!aim || aim.key !== key || aim.week !== world.week || (exact && Math.hypot(aim.x - x, aim.z - z) > 0.03)) {
@@ -2986,7 +3028,10 @@ void main(){
           aim.doomed = '';
           ground.uni.uRingCol.value.copy(ringTone);
           encircle([]);
-        } else encircle([]);
+        } else {
+          if (to) Object.assign(aim, { i: to.i, only: to.l });
+          encircle([]);
+        }
         ground.highlight(
           aim.tiles.filter((j) => world.wall[j]),
           () => RED,
@@ -3948,6 +3993,7 @@ void main(){
         }
       }
       if (screen === 'travel') {
+        if (turnt.t < 1) regreen(dt);
         globe.draw(dt, cam, clock, still);
         frames++;
         post.last.uniforms.blurK.value = 0;

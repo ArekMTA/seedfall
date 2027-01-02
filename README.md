@@ -58,7 +58,7 @@ A slow first-person game about bringing a dead desert planet back to life with s
 
 ## The tutorial
 
-- `guide.js` holds nine lessons, each with its words for keys and touch, what glows, and when it is done. Edit `LESSONS` to change them and `ARRIVES` for when each part of the screen appears.
+- `guide.js` holds the lessons: ten to do one after the other, then a few `quiet` ones (grain, flatbread, the first tool) that wait for the land while the game goes on (`guide.on` is false then, `guide.going` is not). Each has its words for keys and touch, what glows, and when it is done. Edit `LESSONS` to change them and `ARRIVES` for when each part of the screen appears.
 - It starts by itself on a player's first empty planet, resumes after a reload (`notes.lesson`), and can be replayed from the menu. `prefs.guided` means it was finished or skipped.
 - `nudges()` in `main.js` gives the few later tips: a reminder after a while on one goal, and what to do when a kind you planted has died out.
 
@@ -128,6 +128,12 @@ A slow first-person game about bringing a dead desert planet back to life with s
 - It runs on hydrogen, made from water by its solar panels. The game never explains this outright: there are only the panels and cells beside the ship. Keep it that way.
 - Travel is a workshop idea, `engine` in `tech.js`, paid for with inspiration. `World.price` makes sure it can always be earned in the place you are. After that, each place opens once you have been to the one before it (`open` in `main.js`). `home.cells` are lights that come on when the engine is mended.
 - Its sensors decide what the vault opens: only plants whose minerals are in the ground (`bio.survey`). That is why places share a few plants and not all.
+
+## The planet from space
+
+- `planet.js` decides how alive it looks. `goalShare` is the share of its goals a place has met, and `planetOf` turns the four shares into a stage (`PLANET`), how far the green of each place goes (`reach`), clouds, green elsewhere and blue. Values drift between the stages, so every goal shows a little.
+- The planet itself is one shader in `flight.js` (`paint` feeds it): seas below a level, rivers in the low canyons, ice at the poles. `land()` in it keeps every place on dry ground.
+- Opening the travel page starts from how you last saw it (`notes.planet`) and grows into how it is now (`greened` in `main.js`).
 
 ## Food
 

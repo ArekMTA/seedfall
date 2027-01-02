@@ -1790,4 +1790,25 @@ for (const seed of seeds('highland')) {
   assert(Math.abs(snowy(z) - snowy(w)) < 0.02 && Math.abs(avg(z.temp) - avg(w.temp)) < 0.2, 'with its snow and its warmth');
   for (const a of [w.temp, w.hum, w.water, w.soil, w.nitro, w.elev, w.snow]) assert(a.every(Number.isFinite));
 }
+// The planet from space: barren with nothing done, lush with everything done, and every goal shows
+{
+  const { PLANET, planetOf, goalShare } = require('./planet.js'),
+    bios = Object.values(BIOMES),
+    all = bios.flatMap((b, n) => b.goals.map((_, g) => bios.map((_, m) => (m < n ? 1 : m === n ? (g + 1) / b.goals.length : 0))));
+  let was = planetOf([0, 0, 0, 0]);
+  assert(was.stage === 0 && !was.cloud && !was.lush && was.reach.every((r) => !r));
+  for (const shares of all) {
+    const now = planetOf(shares);
+    for (const k of ['stage', 'cloud', 'lush', 'blue']) assert(now[k] >= was[k], `${k} never goes back`);
+    assert(now.reach.every((r, n) => r >= was.reach[n]) && now.reach.some((r, n) => r > was.reach[n]), 'every goal shows');
+    was = now;
+  }
+  assert(was.stage === PLANET.length - 1 && was.lush === 1);
+  for (const b of bios) {
+    const w = new World(1, false, b.id);
+    assert(goalShare(b, w.goal) === 0 && goalShare(b, w.save().goal) === 0);
+    w.goal = b.goals.length;
+    assert(goalShare(b, w.goal) === 1 && goalShare(b, w.save().goal) === 1);
+  }
+}
 console.log('ok');

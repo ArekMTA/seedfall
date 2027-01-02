@@ -1479,6 +1479,11 @@ body.learning #goal,
 body.learning #card {
   display: none;
 }
+@media (max-width: 760px), (max-height: 480px) {
+  #tl:has(#guide:not([hidden])) #goal {
+    display: none;
+  }
+}
 #hud .later {
   opacity: 0;
   visibility: hidden;
@@ -2033,6 +2038,19 @@ body.free #acts [data-do='size'] {
 }
 #travel header {
   text-shadow: var(--dusk);
+}
+#stage {
+  max-width: 230px;
+  margin: 6px 0 12px -10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--glass);
+  font-size: calc(15px * var(--fs));
+  line-height: 1.4;
+}
+#stage b {
+  display: block;
+  color: var(--sun);
 }
 #hud:has(#toast.on) #board {
   opacity: 0;
@@ -2835,7 +2853,7 @@ body.free #acts [data-do='size'] {
     width: 270px;
   }
   /* The date waits for its lesson, so the panel stands clear of the walking stick */
-  body.learning:not([data-lesson='7'], [data-lesson='8']) #season {
+  body.learning:not([data-lesson='7'], [data-lesson='8'], [data-lesson='9']) #season {
     display: none;
   }
   body.learning #tag {
